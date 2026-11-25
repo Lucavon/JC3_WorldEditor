@@ -1,0 +1,119 @@
+{
+ "kernels": {
+  "texel": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "classify",
+      "memberships",
+      "_spread",
+      "material_weights",
+      "painted_weights",
+      "forest_cover",
+      "smoothstep",
+      "_noise",
+      "Noise.value",
+      "Noise.fbm"
+     ],
+     "constants": [
+      "SEA",
+      "CLASSES",
+      "ZONE_CLASSES",
+      "BANK_CLASSES",
+      "VARIANT_SCALES",
+      "VARIANT_STRENGTH"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_coast.py",
+     "functions": [
+      "Coast.__init__",
+      "Coast.dist",
+      "Coast._sample",
+      "Coast._kinds",
+      "Coast.river_bed",
+      "Coast.kind_dist",
+      "Coast.bank",
+      "beach_factor",
+      "_smoothstep"
+     ],
+     "constants": [
+      "STEP",
+      "FAR",
+      "PROBE"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_climate.py",
+     "functions": [
+      "Climate.shares",
+      "Climate.uniform",
+      "Climate.pick",
+      "Climate.blend",
+      "Climate.bank_share",
+      "Climate.bed_share",
+      "Climate.active_zones"
+     ],
+     "constants": [
+      "DITHER_SCALE",
+      "BANK_EDGES",
+      "ZONE_CLASSES",
+      "BANK_CLASSES"
+     ]
+    },
+    {
+     "file": "tools/re/earth_climate.py",
+     "functions": [
+      "Climate._window",
+      "Climate.weights"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_waters.py",
+     "functions": [
+      "Waters.reach",
+      "Waters.mask"
+     ],
+     "constants": [
+      "EDGE"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_sites.py",
+     "functions": [
+      "smoothstep",
+      "Sites.corridor_dist",
+      "Sites.outside",
+      "Sites.clear",
+      "Sites.floor",
+      "Sites.road",
+      "Sites.surface",
+      "shape_outside",
+      "edge"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_paint.py",
+     "functions": [
+      "Paint.share",
+      "Paint._nodes",
+      "Paint._clumped",
+      "Paint._clump_noise",
+      "Paint.apply",
+      "Paint.cover",
+      "Paint.veg_shares",
+      "Paint.veg",
+      "_box"
+     ],
+     "constants": [
+      "TILE",
+      "STEP",
+      "LOCKED"
+     ]
+    }
+   ],
+   "hash": "4040259656fa4a6427f86580ddda11602ca45550"
+  }
+ }
+}

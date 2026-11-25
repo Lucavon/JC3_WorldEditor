@@ -1,0 +1,186 @@
+# What the public source repository takes from this one. Read by tools/release/make_public.py.
+#
+#   + pattern    take these files          - pattern    but not these (a "-" always wins over a "+")
+#   ! pattern    take these files even where a "-" matches
+#
+# Same pattern rules as manifest.txt. Only tracked files (and new files git does not ignore) can match, so the PDBs, extracted game
+# data, build outputs and the user's own projects never come along. The public repository holds our code (the DLL, the kernels, the
+# tools, the editor, the installer and the release tooling), its tests and the example projects; no research notes, no handbook
+# (it shows the game's art), nothing read from the game's files beyond the name lists the release already ships (installer plan P2).
+
++ *
+
+# notes, research and reports: private
+- docs/*
+# but the release notes are public: a release made from this repository's tag needs them (make_release.py gate "version")
+! docs/releases/*
+- build/*
+- HANDOFF.md
+- AGENTS.md
+- CLAUDE.md
+- .claude/*
+
+# developer tools that carry this PC's paths or the private host
+- tools/editor/pack_pc.py
+
+# one-off research scripts that read superseded symbol files no public tree refers to
+- tools/re/o6_guess_addr.py
+- tools/re/x1_props.py
+
+# ---- developer-only: what the shipped parts never reach (2026-11-15: imports and file names followed from the editor,
+# the setup, build.py, its steps, the merger and the release tools; a kept file must not import one of these)
+# Ghidra scripts (reverse engineering)
+- tools/ghidra-scripts/*
+# in-game test scripts of the developers' sessions
+- tools/harness-scripts/*
+# ocean wave lab (research)
+- tools/wavelab/*
+# end-to-end drivers that take the real mouse (with tools/editor/e2e.py)
+- godot/editor/tests/e2e/*
+# handbook screenshot drivers (the handbook is not public)
+- godot/editor/tests/handbook/*
+# benchmarks and the build corpus; kept: the PC check users run, and what kept code imports
+- tools/bench/*
+! tools/bench/pc_check.py
+! tools/bench/stage_timers.py
+! tools/bench/patchdiff.py
+# reverse-engineering, survey and one-off research scripts (nothing the editor, the setup or a build runs)
+- tools/re/ai_overlay.py
+- tools/re/asset_classes.py
+- tools/re/b1_scan.py
+- tools/re/beachroad_survey.py
+- tools/re/cell_objects.py
+- tools/re/decomp_bench.py
+- tools/re/diag_noao.py
+- tools/re/disasm.py
+- tools/re/duplex_remap.py
+- tools/re/earth_check.py
+- tools/re/earth_depthfix_run.py
+- tools/re/earth_depthscan.py
+- tools/re/earth_lakes_pilot.py
+- tools/re/earth_lakes_run.py
+- tools/re/earth_layer_write.py
+- tools/re/earth_preview.py
+- tools/re/earth_variants.py
+- tools/re/eiffel_build.py
+- tools/re/eiffel_census.py
+- tools/re/eiffel_disasm.py
+- tools/re/eiffel_dump.py
+- tools/re/eiffel_gen.py
+- tools/re/eiffel_prefab.py
+- tools/re/eiffel_sym.py
+- tools/re/eiffel_where.py
+- tools/re/fpv_ee.py
+- tools/re/fpv_scan.py
+- tools/re/g4_adfdump.py
+- tools/re/g4_chaos_wiring.py
+- tools/re/g4_peek.py
+- tools/re/g5_rules.py
+- tools/re/gs_census.py
+- tools/re/gs_graph.py
+- tools/re/gs_labels.txt
+- tools/re/gs_names.txt
+- tools/re/gs_write.py
+- tools/re/hang_dump.py
+- tools/re/heightmap_synth.py
+- tools/re/horizon_clone.py
+- tools/re/import_xrefs.py
+- tools/re/lt_bench.py
+- tools/re/lt_click_bench.py
+- tools/re/lt_dump.py
+- tools/re/lt_payload_stub.py
+- tools/re/lt_probe_check.py
+- tools/re/mat_forest.py
+- tools/re/mat_slope.py
+- tools/re/navmesh_cutcheck.py
+- tools/re/o6_callers.py
+- tools/re/o6_extract.py
+- tools/re/o6_mdic_survey.py
+- tools/re/o6_riprefs.py
+- tools/re/objects_clone.py
+- tools/re/occ_edit.py
+- tools/re/pda_sheet.py
+- tools/re/pdb_dump_names.py
+- tools/re/pdb_final_names.py
+- tools/re/pdb_transfer.py
+- tools/re/pe_imports.py
+- tools/re/r1_edit_location.py
+- tools/re/r3_chaos_parts.py
+- tools/re/r4_cmd.py
+- tools/re/r4_split_index.py
+- tools/re/r4b_dumpmem.py
+- tools/re/r4b_minidump.py
+- tools/re/r4b_terrmat_patch.py
+- tools/re/r4b_veg_patch.py
+- tools/re/r5_scan.py
+- tools/re/road_blocks_proto.py
+- tools/re/road_graph_exe.py
+- tools/re/road_ground_survey.py
+- tools/re/save_state.py
+- tools/re/shader_dump.py
+- tools/re/sp_census.py
+- tools/re/t5_test.py
+- tools/re/t6_caves.py
+- tools/re/t6_census.py
+- tools/re/t6_fold.py
+- tools/re/t6_quads.py
+- tools/re/t7_occluders.py
+- tools/re/tab_find.py
+- tools/re/test_gs_write.py
+- tools/re/test_lt_fast.py
+- tools/re/vtable_diff.py
+- tools/re/vtable_rtti.py
+- tools/re/world_heightmap_export.py
+- tools/re/world_roads_export.py
+- tools/re/x1_cover.py
+- tools/re/x1_dump.py
+- tools/re/x1_survey.py
+- tools/re/x1_vtables.py
+# terrain blend research and debug shaders
+- tools/re/blend/blend_emu.py
+- tools/re/blend/blend_slots.py
+- tools/re/blend/blend_world.py
+- tools/re/blend/debug_bundle.py
+- tools/re/blend/debug_slots.hlsl
+- tools/re/blend/duplex_load.py
+# developer tools and the tests of dropped code
+- tools/editor/cache_reach.py
+- tools/editor/e2e.py
+- tools/editor/import_hm_island.py
+- tools/editor/test_cache_keys.py
+- tools/editor/test_rd4.py
+- tools/editor/test_sh1.py
+- tools/editor/test_w0a.py
+# tests of dropped code
+- tools/modmerge/test_rd4_graph.py
+# the kernel corpus run (needs the developers' reference corpus)
+- tools/native/parity/corpus_patch.py
+- tools/native/parity/test_patch_wiring.py
+# developer launchers
+- tools/asset-test.cmd
+- tools/dropzone-install.cmd
+- tools/ghidra-headless.cmd
+- tools/manual_spots.py
+# checks that drive the running game, screenshot drivers
+- godot/editor/tests/live_gz_check.gd
+- godot/editor/tests/live_gz_check.gd.uid
+- godot/editor/tests/live_l1d_check.gd
+- godot/editor/tests/live_l1d_check.gd.uid
+- godot/editor/tests/live_landing_check.gd
+- godot/editor/tests/live_landing_check.gd.uid
+- godot/editor/tests/live_pick_check.gd
+- godot/editor/tests/live_pick_check.gd.uid
+- godot/editor/tests/live_rl5_check.gd
+- godot/editor/tests/live_rl5_check.gd.uid
+- godot/editor/tests/live_rl5_held_check.gd
+- godot/editor/tests/live_rl5_held_check.gd.uid
+- godot/editor/tests/live_ui8b_check.gd
+- godot/editor/tests/live_ui8b_check.gd.uid
+- godot/editor/tests/shot_climate.gd
+- godot/editor/tests/shot_climate.gd.uid
+
+# never, whatever a "+" says
+- *.pyc
+- */__pycache__/*
+- *.local.txt
+- *.local.json

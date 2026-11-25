@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "L-shaped yard",
+ "category": "Pads",
+ "source": {
+  "type": "svg",
+  "file": "l_yard.svg"
+ },
+ "size_m": [
+  48,
+  48
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "level",
+  "target": "median",
+  "profile": "smooth",
+  "feather_m": 8.0,
+  "edge": 0.0
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Mesa",
+ "category": "Hills",
+ "source": {
+  "type": "param",
+  "shape": "ellipse"
+ },
+ "size_m": [
+  160,
+  120
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": 40.0,
+  "profile": "cliff",
+  "feather_m": 14.0,
+  "edge": 1.0
+ }
+}

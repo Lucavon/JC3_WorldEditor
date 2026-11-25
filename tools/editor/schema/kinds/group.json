@@ -1,0 +1,6 @@
+{
+  "label": "Group",
+  "tooltip": "Transform node without game output. Moving it moves its children.",
+  "transform": ["pos", "yaw", "tilt", "roll"],
+  "props": []
+}

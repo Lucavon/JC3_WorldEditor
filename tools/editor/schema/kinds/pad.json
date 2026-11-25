@@ -1,0 +1,19 @@
+{
+ "label": "Pad (car park, yard)",
+ "transform": ["pos", "yaw"],
+ "common": {"pos": {"show_axes": "xz", "tooltip": "The pad's centre (x, z); its height comes from the ground (or Pad height)."}, "yaw": {"label": "Heading", "tooltip": "Direction of the pad's length (0 = along +X)."}},
+ "tooltip": "A flat rectangle of ground without a building: a car park, a yard, a helipad. The ground is levelled to one height (the median ground under it, or Pad height) and blends back into the slope over Blend; nothing grows on it or within Clear of it. Surface paints it with asphalt, gravel or bare dirt. Build and Play show it; a road may run over it. pos = centre (x, z; y ignored), yaw = the direction of the length.",
+ "props": [
+  {"name": "size", "type": "vec2", "label": "Size", "unit": "m", "default": [30, 20], "min": 2, "max": 1000, "tooltip": "Length (along the heading) and width of the flat rectangle."},
+  {"name": "shape", "type": "enum", "label": "Shape", "default": "rect",
+   "options": [{"value": "rect", "label": "rectangle"}, {"value": "rounded", "label": "rounded rectangle"}, {"value": "ellipse", "label": "ellipse / circle"}, {"value": "hexagon", "label": "hexagon"}],
+   "tooltip": "The outline of the flat ground inside the Size box. Rectangle = as before. The ground levels, the blend, the cleared trees and the surface follow the outline."},
+  {"name": "corner", "type": "float", "label": "Corner", "default": 0.25, "min": 0, "max": 1, "slider": [0, 1], "advanced": true, "tooltip": "Rounded rectangle: how round the corners are (1 = a stadium / circle)."},
+  {"name": "surface", "type": "enum", "label": "Surface", "default": "asphalt",
+   "options": [{"value": "asphalt", "label": "asphalt (car park)"}, {"value": "gravel", "label": "gravel"}, {"value": "dirt", "label": "bare dirt"}],
+   "tooltip": "What the rectangle looks like from above. Asphalt is the road material (cars park on it); gravel and dirt are bare ground that spawns no plants."},
+  {"name": "blend", "type": "float", "label": "Blend", "unit": "m", "default": 10, "min": 0.5, "max": 200, "tooltip": "Slope blend from the pad's edge into the surrounding ground. Wider = a gentler bank."},
+  {"name": "clear", "type": "float", "label": "Clear radius", "unit": "m", "default": 8, "min": 0, "max": 200, "advanced": true, "tooltip": "No trees or bushes within this distance of the pad's edge (grass stays)."},
+  {"name": "pad_y", "type": "float", "label": "Pad height", "unit": "m", "optional": true, "advanced": true, "tooltip": "World height of the flat pad (1024 = sea level). Absent = the median ground under the pad."}
+ ]
+}

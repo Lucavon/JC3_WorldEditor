@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "class": "CTrainRoute",
+ "about": "rails.blo route object (r6_build.build_rail); template Region3TrainRoute (F-rows of R9_roads)",
+ "exposed": {
+  "number_of_trains": "rail.trains",
+  "spawn_tags": "rail.spawn_tags"
+ },
+ "derived": {
+  "is_reversed": "rail.routes[].reverse (picks the Reversed template, '1')"
+ }
+}

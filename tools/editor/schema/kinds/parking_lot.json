@@ -1,0 +1,182 @@
+{
+ "label": "Parking lot",
+ "tooltip": "A row (or two rows back to back) of parking slots, each a parked-car spawn rule (CPlacementRule) like the vanilla town car parks: slots 3.8 m apart, cars side by side, chance 0.3. When the player comes near and the time / status conditions hold, each slot rolls its chance once and gets one random vehicle matching the tags, snapped to the ground. The game's vehicle pool caps how many stand at once (25 vehicles incl. traffic), so a big lot is never full. Vanilla: 7,663 parked-car rules, 490 lots of 3+ slots (355 perpendicular rows, 38 parallel, 24 angled).",
+ "transform": ["pos", "yaw"],
+ "props": [
+  {
+   "name": "ground",
+   "type": "bool",
+   "label": "Snap to ground",
+   "default": true,
+   "tooltip": "On: every slot stands on the ground under it (its height is added to the ground's). Off: one height above sea level for all slots."
+  },
+  {
+   "name": "slots",
+   "type": "int",
+   "label": "Slots per row",
+   "default": 6,
+   "min": 1,
+   "max": 24,
+   "slider": [1, 16],
+   "tooltip": "Parking slots in a row (rows x slots at most 48: the largest vanilla lot has 48 rules)."
+  },
+  {
+   "name": "rows",
+   "type": "enum",
+   "label": "Rows",
+   "default": 1,
+   "options": [
+    {"value": 1, "label": "one row"},
+    {"value": 2, "label": "two rows, back to back"}
+   ],
+   "tooltip": "Two rows stand back to back (the second row faces the other way), with the drive lanes on the outer sides."
+  },
+  {
+   "name": "layout",
+   "type": "enum",
+   "label": "Layout",
+   "default": "perpendicular",
+   "options": [
+    {"value": "perpendicular", "label": "side by side (3.8 m)"},
+    {"value": "angled", "label": "angled 45 degrees (4.4 m)"},
+    {"value": "parallel", "label": "nose to tail, kerbside (6.5 m)"}
+   ],
+   "tooltip": "How the cars stand in the row. The row runs across the entity's facing; side by side the cars face the entity's direction (the yaw arrow), nose to tail they face along the row."
+  },
+  {
+   "name": "vehicles",
+   "type": "enum",
+   "label": "Vehicles",
+   "default": "civilian",
+   "options": [
+    {"value": "civilian", "label": "civilian cars"},
+    {"value": "military", "label": "military cars"},
+    {"value": "rebel", "label": "rebel cars"},
+    {"value": "trucks", "label": "old commercial trucks"},
+    {"value": "military_trucks", "label": "military trucks"},
+    {"value": "custom", "label": "custom tags"}
+   ],
+   "tooltip": "Vanilla tag sets: civilian = 'civilian car, ambient oppressed' while the town is oppressed and 'civilian car, ambient' once liberated (the vanilla pair, see Settlement status); military 'military,vehicle,ground,car,unarmored' (433 outpost rules); rebel 'rebel,vehicle,ground,car,unarmored' (234); trucks 'truck commercial old' (68); military trucks 'military,truck,unarmored' (236)."
+  },
+  {
+   "name": "tags",
+   "type": "string",
+   "label": "Vehicle tags",
+   "optional": true,
+   "tooltip": "Tag expression of your own (all tags must match, '-tag' excludes); overrides the preset. Checked against the game's vehicle definitions when you build: an expression that selects none is refused.",
+   "vanilla": "CPlacementRule.spawn_tags"
+  },
+  {
+   "name": "chance",
+   "type": "float",
+   "label": "Chance per slot",
+   "optional": true,
+   "default": 0.3,
+   "min": 0.01,
+   "max": 1,
+   "slider": [0.05, 1],
+   "tooltip": "Probability that a slot gets a car when its rule activates (rolled once per activation, i.e. each time the lot streams in). Vanilla lots: 0.3.",
+   "vanilla": "CPlacementRule.chance"
+  },
+  {
+   "name": "time",
+   "type": "enum",
+   "label": "When",
+   "optional": true,
+   "default": "any",
+   "options": [
+    {"value": "any", "label": "any time"},
+    {"value": "day", "label": "day (9:00-21:00)"},
+    {"value": "night", "label": "night (21:00-9:00)"}
+   ],
+   "tooltip": "Time window of the slots (CSpawnRule time_start / time_end). Vanilla town lots: day on 60 %, any time on the rest.",
+   "vanilla": "CSpawnRule.time_start"
+  },
+  {
+   "name": "status",
+   "type": "enum",
+   "label": "Settlement status",
+   "optional": true,
+   "default": "any",
+   "options": [
+    {"value": "any", "label": "any"},
+    {"value": "oppressed", "label": "oppressed (not liberated)"},
+    {"value": "liberated", "label": "liberated"},
+    {"value": "follow", "label": "follow the town (vanilla pair: oppressed cars, then liberated cars)"}
+   ],
+   "tooltip": "Which state of the nearest settlement the slots need. 'follow' writes two rules per slot like vanilla (civilian only): oppressed-town cars at status 1 and nicer cars at status 2. Outside any settlement the game skips this test, so 'follow' would put two cars on one slot there: use it only inside a settlement.",
+   "vanilla": "CSpawnRule.settlement_status"
+  },
+  {
+   "name": "facing",
+   "type": "enum",
+   "label": "Facing",
+   "optional": true,
+   "default": "same",
+   "advanced": true,
+   "options": [
+    {"value": "same", "label": "all the same way"},
+    {"value": "mixed", "label": "mixed (some backed in, as vanilla rows)"}
+   ],
+   "tooltip": "Mixed turns about half of the cars by 180 degrees (fixed per slot, not random per load)."
+  },
+  {
+   "name": "spacing",
+   "type": "float",
+   "label": "Slot spacing",
+   "unit": "m",
+   "optional": true,
+   "min": 2.5,
+   "max": 12,
+   "advanced": true,
+   "tooltip": "Distance between neighbouring slots along the row. Absent = the layout's vanilla value (3.8 / 4.4 / 6.5 m)."
+  },
+  {
+   "name": "row_gap",
+   "type": "float",
+   "label": "Row distance",
+   "unit": "m",
+   "optional": true,
+   "min": 2,
+   "max": 20,
+   "advanced": true,
+   "tooltip": "Distance between the two rows' slot centres. Absent = 5.6 m side by side, 6 m angled, 2.6 m nose to tail."
+  },
+  {
+   "name": "distance_limit",
+   "type": "float",
+   "label": "Reach",
+   "unit": "m",
+   "optional": true,
+   "default": 1200,
+   "min": 50,
+   "max": 100000,
+   "advanced": true,
+   "tooltip": "The slots only spawn while the player is within this distance (vanilla 1200).",
+   "vanilla": "CSpawnRule.distance_limit"
+  },
+  {
+   "name": "location",
+   "type": "string",
+   "label": "Location file",
+   "optional": true,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Location (streamed set of objects, its own files, AABB and index row) this entity goes to: a lower-case name in the layer's locations.folder. Absent = the layer's locations.population. A name used by another step (props, statics, roads, ai, a building) is refused."
+  },
+  {
+   "name": "location_grid",
+   "type": "float",
+   "label": "Location grid",
+   "unit": "m",
+   "optional": true,
+   "min": 64,
+   "max": 4096,
+   "slider": [128, 1024],
+   "step": 64,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Split into grid cells: the location name gets the suffix _<ix>x<iz> of the cell this size (counted from the world corner -16384) the entity stands in. Absent = no split."
+  }
+ ]
+}

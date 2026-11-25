@@ -1,0 +1,39 @@
+{
+ "format": 1,
+ "class": "CDynamicLightObject",
+ "about": "light entities (make_light; template = the rural street light's light_spot). As a sub-object of a prop prefab it is prefab content. R9_objects LT1-LT16.",
+ "prefab": "sub-object of a copied vanilla prefab (children policy P8, R9_objects \u00c2\u00a73): copied whole, exposure comes with the per-class child filters (O1/O2/D8/D9)",
+ "exposed": {
+  "diffuse": "light.color",
+  "multiplier": "light.multiplier",
+  "radius": "light.radius",
+  "is_spot_light": "light.spot",
+  "is_shadow_caster": "light.shadow",
+  "spot_angle": "light.spot_angle",
+  "spot_inner_angle": "light.spot_inner_angle",
+  "cull_distance": "light.cull_distance",
+  "on_during_daytime": "light.on_during_daytime",
+  "falloff_start": "light.falloff_start",
+  "volumetric_mode": "light.volumetric_mode",
+  "fade_in_duration": "light.fade_in",
+  "volume_intensity": "light.volume_intensity",
+  "fade_out_duration": "light.fade_out",
+  "duration": "light.duration",
+  "near_cap": "light.near_cap",
+  "priority": "light.priority",
+  "specular_multiplier": "light.specular_multiplier",
+  "has_distant_lod": "light.distant (O6a; 1 = an entry in the distant-light list when the layer's lights.distant is auto / all, else 0)",
+  "2EDC1454": "light.rtpc (raw override; vanilla values in schema/vanilla/CDynamicLightObject.json)",
+  "08B484C3": "light.rtpc (raw override; vanilla values in schema/vanilla/CDynamicLightObject.json)",
+  "D43E40DF": "light.rtpc (raw override; vanilla values in schema/vanilla/CDynamicLightObject.json)"
+ },
+ "derived": {
+  "name": "jc3mod_light",
+  "name_hash": "hash of that name"
+ },
+ "hardcoded": {
+  "enabled": "always 1 (LT15)",
+  "B2B3447E": "projected texture index, forced 0 (LT14)",
+  "49C101EC": "projection flag, forced 0 (LT14)"
+ }
+}

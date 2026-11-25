@@ -1,0 +1,535 @@
+{
+  "entities": [
+    {
+      "id": "ent_732736a385a2",
+      "kind": "building",
+      "name": "island_church",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [2172, 0, 1892],
+      "yaw": -60,
+      "props": {
+        "source": "locations/region_02/civilian/town_01/town_01",
+        "boxes": [[-425, 2325, -378, 2378]],
+        "match": "^romanesque_",
+        "src_axis": [[-410.3, 2343.9], [-391.9, 2362.6]],
+        "ground_y": 1133.1,
+        "margin": 4,
+        "blend": 18,
+        "clear": 22
+      }
+    },
+    {
+      "id": "ent_c4f0a3d91b27",
+      "kind": "building",
+      "name": "island_church_fountain",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [2147.23, 0, 1872.61],
+      "yaw": -60,
+      "props": {
+        "source": "locations/region_02/civilian/town_01/town_01",
+        "boxes": [[-435, 2331, -421, 2346]],
+        "match": "^fountain_a_",
+        "src_axis": [[-410.3, 2343.9], [-391.9, 2362.6]],
+        "ground_y": 1133.1,
+        "pad_y": 1765.51,
+        "margin": 2,
+        "blend": 6,
+        "clear": 8
+      }
+    },
+    {
+      "id": "ent_59872228e2fe",
+      "kind": "building",
+      "name": "island_house_a",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [1772, 0, 1808],
+      "yaw": 20,
+      "props": {
+        "source": "locations/world_locations/50x53/50x53_single_farm",
+        "boxes": [[9380, 11018, 9405, 11042]],
+        "match": "^(?!rural_wall|rural_gate|grass|flower|bush|rocks_)",
+        "src_axis": [[0, 0], [1, 0]],
+        "ground_y": 1066.2,
+        "margin": 3,
+        "blend": 14,
+        "clear": 16
+      }
+    },
+    {
+      "id": "ent_2fe0262908ec",
+      "kind": "building",
+      "name": "island_house_b",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [2727, 0, 1781],
+      "yaw": -35,
+      "props": {
+        "source": "locations/world_locations/51x49/51x49_house",
+        "boxes": [[9893, 9143, 9917, 9170]],
+        "match": "^(?!rural_wall|rural_gate|grass|flower|bush|rocks_)",
+        "src_axis": [[0, 0], [1, 0]],
+        "ground_y": 1126.7,
+        "margin": 3,
+        "blend": 14,
+        "clear": 16
+      }
+    },
+    {
+      "id": "ent_20ad285583af",
+      "kind": "building",
+      "name": "island_house_c",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [2488, 0, 1196],
+      "yaw": -100,
+      "props": {
+        "source": "locations/world_locations/48x41/48x41_ridge_settlement",
+        "boxes": [[8490, 5154, 8512, 5174]],
+        "match": "^(?!rural_wall|rural_gate|grass|flower|bush|rocks_)",
+        "src_axis": [[0, 0], [1, 0]],
+        "ground_y": 1138.2,
+        "margin": 3,
+        "blend": 14,
+        "clear": 16
+      }
+    },
+    {
+      "id": "ent_813d130b92bd",
+      "kind": "group",
+      "name": "house_c_yard",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [2488, 0, 1196],
+      "yaw": 0,
+      "props": {}
+    },
+    {
+      "id": "ent_93ef37f06145",
+      "kind": "prop",
+      "name": "rock_boulder_03",
+      "parent": "ent_813d130b92bd",
+      "pos": [-24, 0, -4],
+      "yaw": 30,
+      "props": {"asset": "models/jc_environments/biome_global/rocks/rock_boulders/rock_boulder_03.lod", "ground": true}
+    },
+    {
+      "id": "ent_b068798508e1",
+      "kind": "prop",
+      "name": "rocks_generic_02_mdm_01",
+      "parent": "ent_813d130b92bd",
+      "pos": [24, 0, 8],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/biome_global/rocks/rocks_generic_02/rocks_generic_02_mdm_01.lod",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_8041f3034278",
+      "kind": "prop",
+      "name": "ammo_caches_cache_02_crate",
+      "parent": "ent_813d130b92bd",
+      "pos": [10, 0, -20],
+      "yaw": 15,
+      "props": {"asset": "models/jc_environments/props/military/ammo_caches/ammo_caches_cache_02_crate.lod", "ground": true}
+    },
+    {
+      "id": "ent_ddf9c9126549",
+      "kind": "prop",
+      "name": "cargo_container_a_full",
+      "parent": "ent_813d130b92bd",
+      "pos": [-15, 0, -30],
+      "yaw": 10,
+      "props": {
+        "asset": "models/jc_environments/structures/industrial/cargo_container_a/cargo_container_a_full.lod",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_d21ce8142857",
+      "kind": "prop",
+      "name": "metal_fence_a_4m_01",
+      "parent": "ent_813d130b92bd",
+      "pos": [0, 0, -34],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/urban_tuscan/metal_fence_a/metal_fence_a_4m_01.lod",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_f06515e09696",
+      "kind": "prop",
+      "name": "streetlight_rural_a",
+      "parent": "ent_813d130b92bd",
+      "pos": [0, 0, 20],
+      "yaw": 90,
+      "props": {
+        "asset": "models/jc_environments/structures/infrastructure/streetlight/streetlight_rural_a.lod",
+        "with": "group",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_bb01ef4a4a4a",
+      "kind": "prop",
+      "name": "hesco_barrier_large_a_stack_01",
+      "parent": "ent_813d130b92bd",
+      "pos": [24, 0, -30],
+      "yaw": 10,
+      "props": {
+        "asset": "models/jc_environments/structures/military/hesco_barrier_large/hesco_barrier_large_a_stack_01.lod",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_a13398c69762",
+      "kind": "prop",
+      "name": "sandbags_sandbags_outer_corner_90",
+      "parent": "ent_813d130b92bd",
+      "pos": [32, 0, -10],
+      "yaw": 60,
+      "props": {
+        "asset": "models/jc_environments/structures/military/sandbags/sandbags_sandbags_outer_corner_90.lod",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_144a9b3e4350",
+      "kind": "prop",
+      "name": "checkpoint_a_barrel_red_b",
+      "parent": "ent_813d130b92bd",
+      "pos": [17, 0, -14],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/military/checkpoint_a/checkpoint_a_barrel_red_b.lod",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_34c62742e80b",
+      "kind": "prop",
+      "name": "rural_parkprops_bench_01",
+      "parent": "ent_813d130b92bd",
+      "pos": [-22, 0, -16],
+      "yaw": 100,
+      "props": {
+        "asset": "models/jc_environments/structures/rural/elements/parkprops/rural_parkprops_bench_01.lod",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_0620c50f3371",
+      "kind": "prop",
+      "name": "rural_wall_c_8m",
+      "parent": "ent_813d130b92bd",
+      "pos": [6, 0, -46],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/rural/wall_c/rural_wall_c_8m.lod",
+        "collision": "hull",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_e8dc2f96d1ea",
+      "kind": "prop",
+      "name": "rural_wall_c_8m",
+      "parent": "ent_813d130b92bd",
+      "pos": [-78, 0, -76],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/rural/wall_c/rural_wall_c_8m.lod",
+        "collision": "hull",
+        "new_model": {"path": "models/jc3mod/col_test/rural_wall_c_8m_x3", "scale": 3},
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_0267c83ecabf",
+      "kind": "prop",
+      "name": "rural_building_f_01",
+      "parent": "ent_813d130b92bd",
+      "pos": [-40, 0, -46],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/rural/core_building_f/rural_building_f_01.lod",
+        "collision": "vanilla",
+        "collision_from": "locations/world_locations/48x41/48x41_ridge_settlement",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_cc2835ff233b",
+      "kind": "light",
+      "name": "light_13",
+      "parent": "ent_813d130b92bd",
+      "pos": [-35.3, 3.2, -46],
+      "yaw": -90,
+      "props": {
+        "spot": true,
+        "pitch": -45,
+        "radius": 9,
+        "multiplier": 1.0,
+        "shadow": true,
+        "color": [1.0, 0.62, 0.25],
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_09c18ece47a2",
+      "kind": "light",
+      "name": "light_14",
+      "parent": "ent_813d130b92bd",
+      "pos": [-40, 2.6, -38.2],
+      "yaw": 0,
+      "props": {"radius": 6, "multiplier": 0.6, "color": [1.0, 0.55, 0.15], "ground": true}
+    },
+    {
+      "id": "ent_a577d94517a2",
+      "kind": "light",
+      "name": "light_15",
+      "parent": "ent_813d130b92bd",
+      "pos": [-45.5, 2.6, -49],
+      "yaw": 0,
+      "props": {"radius": 5, "multiplier": 0.5, "color": [0.75, 0.85, 1.0], "ground": true}
+    },
+    {
+      "id": "ent_00a39b541185",
+      "kind": "group",
+      "name": "archway_test_row",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [1558, 0, 760],
+      "yaw": 0,
+      "props": {}
+    },
+    {
+      "id": "ent_dc182faac504",
+      "kind": "static",
+      "name": "ancient_ruins_buildings_archway_01_decomp",
+      "parent": "ent_00a39b541185",
+      "pos": [-20, 0.6, 0],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/classical/ancient_ruins/ancient_ruins_buildings/ancient_ruins_buildings_archway_01.lod",
+        "collision": "decomp",
+        "decomp": {"budget": 8},
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_c2f1e44b332b",
+      "kind": "static",
+      "name": "ancient_ruins_buildings_archway_01_vanilla",
+      "parent": "ent_00a39b541185",
+      "pos": [0, 0.6, 0],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/classical/ancient_ruins/ancient_ruins_buildings/ancient_ruins_buildings_archway_01.lod",
+        "collision": "vanilla",
+        "collision_from": "locations/region_03/ancient_ruins/ancient_ruins_05",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_a2533fa7aad5",
+      "kind": "static",
+      "name": "ancient_ruins_buildings_archway_01_hull",
+      "parent": "ent_00a39b541185",
+      "pos": [20, 0.6, 0],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/classical/ancient_ruins/ancient_ruins_buildings/ancient_ruins_buildings_archway_01.lod",
+        "collision": "hull",
+        "ground": true
+      }
+    },
+    {
+      "id": "ent_a624814f1b9e",
+      "kind": "rail",
+      "name": "jc3mod_rail",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [0, 0, 0],
+      "yaw": 0,
+      "props": {
+        "points": [
+          [3274.472, 1048.595, 1919.697],
+          [3305.024, 1048.506, 2035.812],
+          [3297.905, 1051.658, 2155.485],
+          [3252.601, 1055.975, 2266.601],
+          [3180.341, 1056.59, 2362.716],
+          [3094.217, 1058.209, 2446.879],
+          [3005.112, 1055.789, 2527.942],
+          [2922.959, 1052.862, 2615.939],
+          [2852.222, 1050.428, 2713.39],
+          [2785.55, 1051.756, 2813.721],
+          [2711.855, 1049.99, 2908.922],
+          [2624.087, 1050.88, 2991.17],
+          [2521.452, 1053.189, 3053.806],
+          [2408.432, 1055.545, 3095.047],
+          [2290.686, 1053.902, 3120.275],
+          [2171.736, 1052.513, 3139.326],
+          [2053.204, 1050.105, 3160.779],
+          [1935.593, 1047.051, 3186.836],
+          [1818.117, 1050.804, 3213.501],
+          [1699.521, 1055.623, 3234.484],
+          [1579.467, 1060.441, 3243.394],
+          [1459.518, 1061.039, 3234.098],
+          [1343.796, 1056.276, 3201.503],
+          [1238.513, 1051.458, 3143.547],
+          [1149.365, 1046.64, 3062.903],
+          [1078.412, 1041.822, 2965.757],
+          [1023.538, 1044.018, 2858.611],
+          [979.975, 1048.837, 2746.327],
+          [941.942, 1053.656, 2632.025],
+          [904.26, 1058.474, 2517.604],
+          [864.821, 1057.967, 2403.777],
+          [826.742, 1053.148, 2289.496],
+          [797.702, 1049.318, 2172.655],
+          [787.464, 1049.389, 2052.821],
+          [804.147, 1051.249, 1933.829],
+          [849.893, 1053.119, 1822.724],
+          [919.923, 1053.287, 1724.979],
+          [1006.624, 1055.292, 1641.518],
+          [1102.996, 1055.52, 1569.305],
+          [1202.509, 1053.968, 1501.417],
+          [1294.946, 1054.07, 1424.481],
+          [1361.663, 1054.945, 1324.845],
+          [1403.089, 1054.641, 1211.814],
+          [1440.903, 1057.316, 1097.448],
+          [1489.035, 1056.354, 987.11],
+          [1553.726, 1056.073, 885.672],
+          [1635.823, 1059.828, 797.749],
+          [1731.778, 1058.207, 725.114],
+          [1836.212, 1054.944, 665.166],
+          [1944.685, 1056.416, 612.789],
+          [2054.812, 1056.259, 563.966],
+          [2166.069, 1053.018, 517.781],
+          [2279.094, 1053.066, 476.139],
+          [2394.75, 1052.169, 442.578],
+          [2513.314, 1050.576, 421.74],
+          [2633.593, 1053.948, 419.111],
+          [2751.849, 1055.056, 440.655],
+          [2861.027, 1056.313, 490.696],
+          [2952.445, 1060.905, 568.546],
+          [3020.216, 1063.015, 667.756],
+          [3063.891, 1058.47, 779.797],
+          [3086.456, 1053.652, 897.997],
+          [3092.162, 1049.508, 1018.251],
+          [3085.255, 1048.632, 1138.481],
+          [3070.472, 1048.647, 1258.028],
+          [3054.731, 1052.986, 1377.455],
+          [3052.021, 1057.805, 1497.685],
+          [3084.929, 1060.774, 1612.862],
+          [3148.93, 1056.003, 1714.757],
+          [3217.796, 1052.182, 1813.581]
+        ],
+        "segments": 4,
+        "half_width": 5.0,
+        "shoulder": 14.0,
+        "corridor": {"half": 6.0, "clear": 14.0},
+        "trains": 20,
+        "no_events": true
+      }
+    },
+    {
+      "id": "ent_13dfa5799978",
+      "kind": "road",
+      "name": "jc3mod_islet_road",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [0, 0, 0],
+      "yaw": 0,
+      "props": {
+        "points": [
+          [1357.272, 1031.452, 570.329],
+          [1358.023, 1032.022, 600.198],
+          [1345.006, 1033, 627.057],
+          [1321.546, 1033.544, 645.638],
+          [1292.935, 1033.152, 654.688],
+          [1262.886, 1032.223, 655.262],
+          [1233.483, 1031.678, 648.898],
+          [1205.428, 1031.621, 637.918],
+          [1176.169, 1031.957, 634.694],
+          [1147.109, 1031.599, 642.602],
+          [1117.096, 1031.174, 644.248],
+          [1087.603, 1031.576, 638.438],
+          [1060.563, 1032.342, 625.335],
+          [1038.315, 1032.555, 605.176],
+          [1023.545, 1031.724, 579.068],
+          [1018.306, 1030.976, 549.535],
+          [1022.578, 1031.117, 519.811],
+          [1034.191, 1032.687, 492.062],
+          [1050.344, 1034.42, 466.644],
+          [1069.112, 1034.75, 443.077],
+          [1090.13, 1033.59, 421.502],
+          [1114.084, 1031.851, 403.283],
+          [1141.411, 1030.539, 390.776],
+          [1171.136, 1031.067, 386.666],
+          [1200.541, 1032.215, 392.567],
+          [1226.5, 1032.876, 407.642],
+          [1247.499, 1032.836, 429.165],
+          [1264.495, 1031.824, 454.035],
+          [1281.472, 1031.152, 478.913],
+          [1302.676, 1031.208, 500.268],
+          [1325.287, 1031.337, 520.187],
+          [1344.851, 1031.304, 543.032]
+        ],
+        "segments": 4,
+        "half_width": 6.0,
+        "shoulder": 8.0,
+        "corridor": {"half": 3.0, "clear": 11.0, "asphalt": 6.5}
+      }
+    },
+    {
+      "id": "ent_e73cf9e5c98e",
+      "kind": "landmark",
+      "name": "island_church_landmark",
+      "parent": "ent_732736a385a2",
+      "pos": [0, 0, 0],
+      "yaw": 0,
+      "props": {"of": "ent_732736a385a2"}
+    },
+    {
+      "id": "ent_d6c6a2244c0a",
+      "kind": "landmark",
+      "name": "island_house_a_landmark",
+      "parent": "ent_59872228e2fe",
+      "pos": [0, 0, 0],
+      "yaw": 0,
+      "props": {"of": "ent_59872228e2fe"}
+    },
+    {
+      "id": "ent_6c15c0c930d2",
+      "kind": "landmark",
+      "name": "island_house_b_landmark",
+      "parent": "ent_2fe0262908ec",
+      "pos": [0, 0, 0],
+      "yaw": 0,
+      "props": {"of": "ent_2fe0262908ec"}
+    },
+    {
+      "id": "ent_102aadc01088",
+      "kind": "landmark",
+      "name": "island_house_c_landmark",
+      "parent": "ent_20ad285583af",
+      "pos": [0, 0, 0],
+      "yaw": 0,
+      "props": {"of": "ent_20ad285583af"}
+    },
+    {
+      "id": "ent_0a9ee7d99d66",
+      "kind": "region",
+      "name": "Region_Isle",
+      "parent": "lyr_e5baced1cc46",
+      "pos": [0, 0, 0],
+      "yaw": 0,
+      "props": {"label": "Isla Mod", "province": "Province_Isle", "province_label": "Isla Mod Province"}
+    },
+    {
+      "id": "ent_6481e573857f",
+      "kind": "restart_point",
+      "name": "isle_beach_start",
+      "parent": "ent_0a9ee7d99d66",
+      "pos": [2168, 0.3, 440],
+      "yaw": 0,
+      "props": {"ground": true}
+    }
+  ]
+}

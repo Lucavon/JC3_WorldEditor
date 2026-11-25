@@ -1,0 +1,52 @@
+{
+  "entities": [
+    {
+      "id": "ent_0000f792a2bc",
+      "kind": "prop",
+      "name": "streetlight_rural_a",
+      "parent": "lyr_6bc9122cd75b",
+      "pos": [4750.56, 0.0, 1681.31],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "asset": "models/jc_environments/structures/infrastructure/streetlight/streetlight_rural_a.lod"
+      }
+    },
+    {
+      "id": "ent_00003cc50023",
+      "kind": "prop",
+      "name": "streetlight_rural_a_2",
+      "parent": "lyr_6bc9122cd75b",
+      "pos": [4720.56, 0.0, 1723.81],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "asset": "models/jc_environments/structures/infrastructure/streetlight/streetlight_rural_a.lod"
+      }
+    },
+    {
+      "id": "ent_00005ae668a5",
+      "kind": "prop",
+      "name": "city_bench_bench_01",
+      "parent": "lyr_6bc9122cd75b",
+      "pos": [4780.56, 0.0, 1660.06],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "asset": "models/jc_environments/structures/modern/elements/city_bench/city_bench_bench_01.lod"
+      }
+    },
+    {
+      "id": "ent_00006d9dd8b2",
+      "kind": "prop",
+      "name": "city_bench_bench_01_2",
+      "parent": "lyr_6bc9122cd75b",
+      "pos": [4700.56, 0.0, 1693.81],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "asset": "models/jc_environments/structures/modern/elements/city_bench/city_bench_bench_01.lod"
+      }
+    }
+  ]
+}

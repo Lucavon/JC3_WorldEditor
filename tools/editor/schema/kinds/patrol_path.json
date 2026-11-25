@@ -1,0 +1,13 @@
+{
+ "label": "Patrol path",
+ "tooltip": "A walking route for staged NPCs: a CAIPathObject (open polyline) + the CContextActionPatrol that names it, in the project's AI location (locations.ai). The path only gives staged NPCs something to walk; nothing spawns them by itself (population rules are a separate package), so on its own it is inert. Vanilla: 1,560 paths in 308 locations, 3-8 points, one NPC (max_occupants 1) each.",
+ "transform": ["pos"], "stored_yaw": "applied",
+ "common": {"pos": {"label": "Origin", "show_axes": "xz", "links": ["area.rotate_border", "area.move_border"], "tooltip": "Where the border / line is anchored (x, z). Its points are relative to it; Rotate border / Move border turn or move the points."}},
+ "props": [
+  {"name": "points", "type": "list", "item_type": "vec3", "unit": "m", "tooltip": "Waypoints [x, y, z] in the entity's frame, in walking order (2 or more); y = world height of the ground. The NPC walks from the first to the last point (vanilla: 3-8 points, 4-30 m apart)."},
+  {"name": "width", "type": "float", "unit": "m", "optional": true, "default": 1.0, "tooltip": "Width of the path corridor; every vanilla path uses 1.0.", "vanilla": "CAIPathObject.width", "advanced": true},
+  {"name": "max_occupants", "type": "int", "optional": true, "default": 1, "min": 1, "max": 3, "slider": [1, 3], "tooltip": "NPCs that may patrol it at the same time. Vanilla: 1 on 1,551, 3 on 10, 2 on 2.", "vanilla": "CContextActionPatrol.max_occupants"},
+  {"name": "civilian", "type": "bool", "optional": true, "default": false, "tooltip": "Civilians instead of soldiers walk it (vanilla: 43 of 1,563 actions).", "vanilla": "CContextActionPatrol.Civilian"},
+  {"name": "stop_at_points", "type": "bool", "optional": true, "default": false, "tooltip": "The NPC stops at every point (vanilla: 2 actions).", "vanilla": "CContextActionPatrol.StopAtPoints", "advanced": true}
+ ]
+}

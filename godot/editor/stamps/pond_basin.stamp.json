@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Pond basin",
+ "category": "Holes",
+ "source": {
+  "type": "param",
+  "shape": "ellipse"
+ },
+ "size_m": [
+  80,
+  56
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": -6.0,
+  "profile": "smooth",
+  "feather_m": 24.0,
+  "edge": 1.0
+ }
+}

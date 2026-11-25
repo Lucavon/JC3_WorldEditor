@@ -1,0 +1,15 @@
+{
+  "label": "Detail zone",
+  "tooltip": "An area built at its own detail level (docs/editor-wave0.md F7; editor-gap-plan §2). Inside it the preset / single dials replace the layer's and project's; where zones overlap the higher priority wins, then the smaller zone. Terrain patches and navmesh tiles take the finest value of everything that touches them. A zone changes the build only (no game object).",
+  "transform": ["pos", "yaw"],
+  "props": [
+    {"name": "shape", "type": "enum", "default": "circle", "options": [{"value": "circle", "label": "circle (radius)"}, {"value": "box", "label": "box (size, yaw)"}, {"value": "polygon", "label": "polygon (points)"}], "tooltip": "Outline in the entity's frame: a circle round pos, a box centred on pos (turned by yaw), or a polygon of points."},
+    {"name": "radius", "type": "float", "unit": "m", "optional": true, "min": 1, "tooltip": "Circle radius."},
+    {"name": "size", "type": "vec2", "unit": "m", "optional": true, "tooltip": "Box width (x) and depth (z)."},
+    {"name": "points", "no_self_cross": true, "type": "list", "item_type": "vec3", "unit": "m", "optional": true, "tooltip": "Polygon corners [x, y, z] in the entity's frame (y unused), at least 3."},
+    {"name": "preset", "type": "enum", "optional": true, "options": [{"value": "draft", "label": "draft (fast builds)"}, {"value": "standard", "label": "standard (today's island)"}, {"value": "high", "label": "high"}, {"value": "ultra", "label": "ultra"}], "tooltip": "Detail preset of the zone; the single dials below win over it."},
+    {"name": "dials", "type": "dict", "label": "Single dials", "optional": true, "widget": "dial_list", "options_from": "detail_dials", "full_width": true, "help": "Set one dial by itself: it wins over the preset inside the zone.", "tooltip": "Single dials win over the preset inside the zone, e.g. Ground mesh near 16 or AI navmesh step 16.\n\nNames and limits: tools/editor/detail.py DIALS (schema/options/detail_dials.json, `python tools/editor/detail.py options`); stored as {dial: value}."},
+    {"name": "priority", "type": "int", "default": 0, "optional": true, "tooltip": "Overlapping zones: the higher priority wins, then the smaller zone."},
+    {"name": "blend", "type": "float", "unit": "m", "default": 0, "optional": true, "min": 0, "tooltip": "Linear blend width inside the border for dials that apply per texel or instance. Patch- and tile-based dials (terrain grids, navmesh) ignore it: they take the finest value touching the unit."}
+  ]
+}

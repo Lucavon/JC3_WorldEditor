@@ -1,0 +1,24 @@
+[
+  {
+    "category": "Military",
+    "id": "sandbag_nest",
+    "name": "Sandbag nest",
+    "size_m": [
+      5.0,
+      4.0,
+      3.0
+    ],
+    "thumb": "thumbs/sandbag_nest_v1.png"
+  },
+  {
+    "category": "Street",
+    "id": "street_lamp_pair",
+    "name": "Street lamp pair",
+    "size_m": [
+      20.0,
+      4.0,
+      2.0
+    ],
+    "thumb": "thumbs/street_lamp_pair_v1.png"
+  }
+]

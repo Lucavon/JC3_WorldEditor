@@ -1,0 +1,32 @@
+{
+ "format": 1,
+ "class": "CRigidObject",
+ "about": "props step (objects_place.py); template = the first vanilla CRigidObject that uses the model, else the guard-rail GENERIC. Audit rows P3-P5 (R9_objects): what stays reported are the template flags. O1: the template flags are prop schema properties (type, flags, preset); unresolved/extra ones through prop.rtpc.",
+ "exposed": {
+  "filename": "prop.asset (the model; hash of the .lod path)",
+  "collision": "prop.collision (generated/vanilla collision file, else the template's)",
+  "name": "prop.asset (stem of the model path)",
+  "type": "prop.type (or prop.preset)",
+  "cast_shadows": "prop.cast_shadows (or prop.preset)",
+  "collision_enabled": "prop.collision_enabled (or prop.preset)",
+  "visible": "prop.visible (or prop.preset)",
+  "debris": "prop.debris (or prop.preset)",
+  "clip": "prop.clip (or prop.preset)",
+  "dynamic_pathfinding": "prop.dynamic_pathfinding (or prop.preset)",
+  "is_chaos_object": "prop.is_chaos_object (or prop.preset)",
+  "force_daytime_emissive": "prop.force_daytime_emissive (or prop.preset)",
+  "force_activate_on_spawn": "prop.force_activate_on_spawn (or prop.preset)",
+  "grappling_mode": "prop.grappling_mode (or prop.preset)",
+  "35B57209": "prop.rtpc (raw override; vanilla values in schema/vanilla/CRigidObject.json)",
+  "4589F9D7": "prop.rtpc (raw override; vanilla values in schema/vanilla/CRigidObject.json)",
+  "53C3B5BA": "prop.rtpc (raw override; vanilla values in schema/vanilla/CRigidObject.json)",
+  "988C458E": "prop.rtpc (raw override; vanilla values in schema/vanilla/CRigidObject.json)",
+  "9D2AC6FC": "prop.rtpc (raw override; vanilla values in schema/vanilla/CRigidObject.json)",
+  "inherit_parent_transform": "prop.rtpc (raw override; vanilla values in schema/vanilla/CRigidObject.json)"
+ },
+ "derived": {
+  "name_hash": "hashlittle(name) as in vanilla (O1: the prop's name_hash stayed the template's before)"
+ },
+ "constants": {},
+ "hardcoded": {}
+}

@@ -1,0 +1,75 @@
+{
+ "label": "Point of interest",
+ "tooltip": "A CPOI marker without an attached object: a label on the HUD / map in the project's population location. Vanilla: 5,391 CPOI in 798 locations; most are attached to a prop (weapon racks, vehicles).",
+ "transform": ["pos"], "stored_yaw": "ignored",
+ "props": [
+  {
+   "name": "ground",
+   "type": "bool",
+   "label": "Snap to ground",
+   "default": true,
+   "tooltip": "On: it stands on the ground (its height is added to the ground's). Off: its height is a height above sea level."
+  },
+  {
+   "name": "label",
+   "type": "string",
+   "label": "Label key",
+   "optional": true,
+   "tooltip": "Text key of the marker (vanilla keys such as poi_weapon_rack; empty = the template's).",
+   "vanilla": "CPOI.label_key"
+  },
+  {
+   "name": "show_on_map",
+   "type": "bool",
+   "label": "Show on map",
+   "optional": true,
+   "default": true,
+   "tooltip": "Also on the PDA map.",
+   "vanilla": "CPOI.show_on_map"
+  },
+  {
+   "name": "show_gps",
+   "type": "bool",
+   "label": "Show GPS line",
+   "optional": true,
+   "default": false,
+   "tooltip": "Draws the GPS route to it.",
+   "vanilla": "CPOI.show_gps"
+  },
+  {
+   "name": "minor",
+   "type": "bool",
+   "label": "Minor",
+   "optional": true,
+   "default": true,
+   "tooltip": "Minor markers show only when close (vanilla is_minor).",
+   "vanilla": "CPOI.is_minor"
+  },
+  {
+   "name": "location",
+   "type": "string",
+   "label": "Location file",
+   "optional": true,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Location (streamed set of objects, its own files, AABB and index row) this entity goes to: a lower-case name in the layer's locations.folder. Absent = the layer's locations.population. A name used by another step (props, statics, roads, ai, a building) is refused."
+  },
+  {
+   "name": "location_grid",
+   "type": "float",
+   "label": "Location grid",
+   "unit": "m",
+   "optional": true,
+   "min": 64,
+   "max": 4096,
+   "slider": [
+    128,
+    1024
+   ],
+   "step": 64,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Split into grid cells: the location name gets the suffix _<ix>x<iz> of the cell this size (counted from the world corner -16384) the entity stands in. Absent = no split."
+  }
+ ]
+}

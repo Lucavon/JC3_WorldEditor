@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Flat pad (square)",
+ "category": "Pads",
+ "source": {
+  "type": "param",
+  "shape": "rect"
+ },
+ "size_m": [
+  40,
+  40
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "level",
+  "target": "median",
+  "profile": "smooth",
+  "feather_m": 8.0,
+  "edge": 0.0
+ }
+}

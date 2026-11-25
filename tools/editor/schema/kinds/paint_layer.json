@@ -1,0 +1,175 @@
+{
+ "label": "Ground paint layer",
+ "tooltip": "A painted ground of the island (Brush > Ground): what you paint with this layer gets its look. Biome looks (forest, meadow, scrub, rock, beach, gravel) follow the island's own palette for that surface; fixed looks are vanilla material mixes. The ground decides what grows up close (grass, bushes, trees), the footsteps and, with terrain.audio auto, the ambient sound. Its Vegetation settings (Brush > Vegetation) set the baked trees, far canopy and small plants where it is painted. Buildings' pads and roads stay as they are. Painting lives in layers/<island>/paint/<this id>/ (one small image per 512 m square).",
+ "transform": [], "stored_yaw": "ignored",
+ "props": [
+  {
+   "name": "look",
+   "label": "Look",
+   "type": "enum",
+   "default": "forest",
+   "options": [
+    {
+     "value": "forest",
+     "label": "Forest (the island's forest ground)"
+    },
+    {
+     "value": "meadow",
+     "label": "Meadow (the island's flat ground)"
+    },
+    {
+     "value": "scrub",
+     "label": "Scrub (the island's slope ground)"
+    },
+    {
+     "value": "rock",
+     "label": "Rock (the island's rock)"
+    },
+    {
+     "value": "beach",
+     "label": "Beach sand (the island's beach)"
+    },
+    {
+     "value": "gravel",
+     "label": "Gravel"
+    },
+    {
+     "value": "oak_forest",
+     "label": "Oak forest"
+    },
+    {
+     "value": "evergreen_forest",
+     "label": "Evergreen forest"
+    },
+    {
+     "value": "snow_pines",
+     "label": "Snowy pines"
+    },
+    {
+     "value": "dead_forest",
+     "label": "Dead forest"
+    },
+    {
+     "value": "grassland",
+     "label": "Grassland"
+    },
+    {
+     "value": "bushland",
+     "label": "Bushland"
+    },
+    {
+     "value": "bare_rock",
+     "label": "Bare rock (nothing grows)"
+    },
+    {
+     "value": "sand",
+     "label": "Sand"
+    },
+    {
+     "value": "custom",
+     "label": "Custom (your own material mix)"
+    }
+   ],
+   "tooltip": "What the painted ground looks like and what grows on it."
+  },
+  {
+   "name": "ground",
+   "label": "Materials",
+   "type": "list",
+   "optional": true,
+   "widget": "material_picker",
+   "tooltip": "Custom look only (or to override a fixed look): [[material id, weight], ...] of vanilla ground materials (tools/re/terrain_gen_materials.json).",
+   "show_if": {
+    "look": "custom"
+   }
+  },
+  {
+   "name": "slope",
+   "label": "Slopes",
+   "type": "vec2",
+   "unit": "deg",
+   "optional": true,
+   "min": 0,
+   "max": 90,
+   "tooltip": "Only on slopes between these angles (fades out over 5 degrees). Default: the look's (forest 0-40)."
+  },
+  {
+   "name": "height",
+   "label": "Heights",
+   "type": "vec2",
+   "unit": "m",
+   "optional": true,
+   "min": -1152,
+   "max": 3200,
+   "tooltip": "Only between these heights above sea (fades out over 5 m). Default: the look's (land looks from 1 m)."
+  },
+  {
+   "name": "trees",
+   "label": "Trees",
+   "type": "float",
+   "optional": true,
+   "min": 0,
+   "max": 3,
+   "slider": [
+    0,
+    3
+   ],
+   "step": 0.05,
+   "group": "Vegetation",
+   "tooltip": "Baked trees seen from 160 m to 15 km, as a factor of a vanilla forest's density (1 = forest, 0 = none, 3 = as dense as the game allows). Empty = auto: the look's own (a forest 1, grassland 0.1, rock 0). Up close the trees are the ground's own (its look), so trees over a ground that grows none vanish within about 200 m."
+  },
+  {
+   "name": "canopy",
+   "label": "Far canopy",
+   "type": "enum",
+   "default": "auto",
+   "optional": true,
+   "group": "Vegetation",
+   "options": [
+    {
+     "value": "auto",
+     "label": "Auto (with trees over 0.3)"
+    },
+    {
+     "value": "on",
+     "label": "On"
+    },
+    {
+     "value": "off",
+     "label": "Off"
+    }
+   ],
+   "tooltip": "The forest canopy seen beyond 1.9 km (one colour world-wide). Auto = on where the layer has trees over 0.3."
+  },
+  {
+   "name": "plants",
+   "label": "Small plants",
+   "type": "float",
+   "optional": true,
+   "min": 0,
+   "max": 3,
+   "slider": [
+    0,
+    3
+   ],
+   "step": 0.05,
+   "group": "Vegetation",
+   "tooltip": "Baked bushes and grass seen from 40 to 450 m, as a factor of vanilla density (default 1). The objects are the ground's own: rock and sand grow none. Up close (under 40 m) the game grows the ground's set at its own density."
+  },
+  {
+   "name": "color",
+   "label": "Map colour",
+   "type": "colour",
+   "optional": true,
+   "tooltip": "The layer's colour on the map while painting (default: the look's)."
+  },
+  {
+   "name": "visible",
+   "label": "Show on map",
+   "type": "bool",
+   "default": true,
+   "optional": true,
+   "tooltip": "Show this layer's paint on the map (editor only)."
+  }
+ ]
+}

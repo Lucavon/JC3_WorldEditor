@@ -1,0 +1,10 @@
+[package]
+name = "jc3-landmark"
+description = "The landmark bake's source lookup (landmark.source_lookup + _closest) for the editor's stand-in atlases."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+jc3-core.workspace = true
+rayon.workspace = true

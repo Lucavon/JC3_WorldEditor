@@ -1,0 +1,14 @@
+{
+ "label": "Traffic zone",
+ "tooltip": "A cylinder (radius x height, centred on the entity) that thins or stops ambient traffic: no spawns inside, existing vehicles leave (CAITrafficZone, ZONE_FLAG_NO_TRAFFIC / NO_SPAWN). Land zones act on cars, air zones on planes and helicopters, water zones on boats. Vanilla: 1,444 zones in 387 locations, mostly tiny 3-8 m water / air spots and 25-130 m bubbles round towns. Lives in the project's AI location (locations.ai).",
+ "transform": ["pos"], "stored_yaw": "ignored",
+ "props": [
+  {"name": "type", "type": "enum", "default": "land", "options": [{"value": "land", "label": "land (cars)"}, {"value": "air", "label": "air (planes, helicopters)"}, {"value": "water", "label": "water (boats)"}], "tooltip": "Which traffic the zone acts on (STrafficZone::ETrafficZoneType). Vanilla: water 696, air 656, land 92.", "vanilla": "CAITrafficZone.zone_type"},
+  {"name": "radius", "type": "float", "unit": "m", "default": 30.0, "min": 1.0, "slider": [1, 500], "tooltip": "Radius of the cylinder. Vanilla 2.6-800 m (3 m on 429 zones, 8 m on 391, 10-30 m on most others).", "vanilla": "CAITrafficZone.zone_radius"},
+  {"name": "height", "type": "float", "unit": "m", "default": 25.0, "min": 1.0, "slider": [1, 500], "tooltip": "Height of the cylinder, measured up from the entity's height. Vanilla 4-3000 m (4 m on 573 zones, 25 m on 402).", "vanilla": "CAITrafficZone.zone_height"},
+  {"name": "no_traffic", "type": "bool", "default": true, "tooltip": "Ambient vehicles of the zone's kind are removed / kept out (ZONE_FLAG_NO_TRAFFIC). Vanilla: on in 1,320 of 1,444 zones.", "vanilla": "CAITrafficZone.no_traffic"},
+  {"name": "no_spawn", "type": "bool", "default": true, "tooltip": "No ambient vehicle spawns inside (ZONE_FLAG_NO_SPAWN). Vanilla: on in 766 zones.", "vanilla": "CAITrafficZone.no_spawn"},
+  {"name": "traffic_scalar", "type": "float", "default": 1.0, "min": 0.0, "slider": [0, 1], "tooltip": "Traffic density inside the zone (1 = unchanged, 0 = none); vanilla 1.0 on 1,355 zones, 0.25-0.8 on 67.", "vanilla": "CAITrafficZone.traffic_scalar"},
+  {"name": "enabled_from_start", "type": "bool", "default": true, "tooltip": "Active when the location loads. Vanilla: off on 35 zones that scripts switch on (enable / disable events are not exposed: no script can).", "vanilla": "CAITrafficZone.enabled_from_start"}
+ ]
+}

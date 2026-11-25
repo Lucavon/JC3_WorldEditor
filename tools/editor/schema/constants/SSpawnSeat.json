@@ -1,0 +1,20 @@
+{
+ "format": 1,
+ "class": "SSpawnSeat",
+ "about": "the seats (driver / passenger children) of the template rule, copied with fresh object ids (traffic_rule.rule_node)",
+ "exposed": {
+  "014DB4B9": "traffic_rule.template",
+  "053E43D0": "traffic_rule.template",
+  "faction": "traffic_rule.template",
+  "character_tags": "traffic_rule.template",
+  "Property": "traffic_rule.template",
+  "93BD459B": "traffic_rule.template",
+  "A63603F5": "traffic_rule.template",
+  "seat": "traffic_rule.template",
+  "invulnerable": "traffic_rule.template",
+  "invulnerable_to_other_ai": "traffic_rule.template",
+  "B8E6D3E9": "traffic_rule.template",
+  "spawn_chance": "traffic_rule.template",
+  "F03642AD": "traffic_rule.template"
+ }
+}

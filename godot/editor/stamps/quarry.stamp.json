@@ -1,0 +1,22 @@
+{
+ "format": 1,
+ "name": "Quarry (terraced)",
+ "category": "Holes",
+ "source": {
+  "type": "param",
+  "shape": "rrect",
+  "radius": 0.15
+ },
+ "size_m": [
+  120,
+  90
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": -24.0,
+  "profile": "terrace",
+  "feather_m": 36.0,
+  "edge": 1.0
+ }
+}

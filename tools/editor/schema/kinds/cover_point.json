@@ -1,0 +1,151 @@
+{
+ "label": "Cover point",
+ "tooltip": "Spots where AI soldiers take cover (CCoverPoint, a window of +-60 degrees in front of it, peeking up). A single point, or, as a line (wall, sandbag row: both sides) or a ring (building footprint, outside), generated points 1.5 m apart and 1.16 m off the face, each facing the obstacle (the vanilla medians, X1 research); at the ends of a line / every convex corner of a ring a left / right peek pair. Vanilla has 139,000 cover points; the engine uses them in fights.",
+ "transform": ["pos", "yaw"],
+ "props": [
+  {
+   "name": "ground",
+   "type": "bool",
+   "label": "Snap to ground",
+   "default": true,
+   "tooltip": "On: it stands on the ground (its height is added to the ground's). Off: its height is a height above sea level."
+  },
+  {
+   "name": "shape",
+   "type": "enum",
+   "label": "Shape",
+   "default": "point",
+   "options": [
+    {
+     "value": "point",
+     "label": "single point"
+    },
+    {
+     "value": "line",
+     "label": "line (wall, sandbags)"
+    },
+    {
+     "value": "ring",
+     "label": "ring (footprint)"
+    }
+   ],
+   "tooltip": "point: one cover point facing the entity's yaw (it looks at the obstacle). line: Points are the wall's centre line; cover on the sides chosen below. ring: Points are the footprint corners; cover on the outside."
+  },
+  {
+   "name": "points",
+   "type": "list",
+   "item_type": "vec3",
+   "label": "Points",
+   "unit": "m",
+   "optional": true,
+   "show_if": {
+    "shape": [
+     "line",
+     "ring"
+    ]
+   },
+   "tooltip": "Wall centre line or footprint corners [x, y, z] in the entity's frame (y is ignored when Snap to ground is on)."
+  },
+  {
+   "name": "sides",
+   "type": "enum",
+   "label": "Sides",
+   "optional": true,
+   "show_if": {
+    "shape": "line"
+   },
+   "default": "both",
+   "options": [
+    {
+     "value": "both",
+     "label": "both"
+    },
+    {
+     "value": "left",
+     "label": "left of the walking direction"
+    },
+    {
+     "value": "right",
+     "label": "right of the walking direction"
+    }
+   ],
+   "tooltip": "Which sides of a line get cover."
+  },
+  {
+   "name": "standing",
+   "type": "bool",
+   "label": "Standing cover",
+   "optional": true,
+   "default": false,
+   "tooltip": "Corner points for a wall taller than a man (standing windows -70..30 / -30..70) instead of crouching ones. Vanilla: 1,464 standing corners.",
+   "vanilla": "CCoverPoint.standing"
+  },
+  {
+   "name": "min_dist",
+   "type": "int",
+   "label": "Min target distance",
+   "unit": "m",
+   "optional": true,
+   "default": 2,
+   "min": 0,
+   "max": 10,
+   "slider": [
+    1,
+    5
+   ],
+   "advanced": true,
+   "tooltip": "The point is not used against a target closer than this (vanilla 2 or 3).",
+   "vanilla": "CCoverPoint.min_dist_from_target"
+  },
+  {
+   "name": "offset",
+   "type": "float",
+   "label": "Distance from the face",
+   "unit": "m",
+   "optional": true,
+   "default": 1.16,
+   "min": 0.3,
+   "max": 4,
+   "advanced": true,
+   "tooltip": "How far the points stand from the wall (vanilla median 1.16, p10 1.0, p90 3.75)."
+  },
+  {
+   "name": "spacing",
+   "type": "float",
+   "label": "Spacing",
+   "unit": "m",
+   "optional": true,
+   "default": 1.5,
+   "min": 0.6,
+   "max": 6,
+   "advanced": true,
+   "tooltip": "Distance between neighbouring points (vanilla siblings 1.5 m)."
+  },
+  {
+   "name": "location",
+   "type": "string",
+   "label": "Location file",
+   "optional": true,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Location (streamed set of objects, its own files, AABB and index row) this entity goes to: a lower-case name in the layer's locations.folder. Absent = the layer's locations.population. A name used by another step (props, statics, roads, ai, a building) is refused."
+  },
+  {
+   "name": "location_grid",
+   "type": "float",
+   "label": "Location grid",
+   "unit": "m",
+   "optional": true,
+   "min": 64,
+   "max": 4096,
+   "slider": [
+    128,
+    1024
+   ],
+   "step": 64,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Split into grid cells: the location name gets the suffix _<ix>x<iz> of the cell this size (counted from the world corner -16384) the entity stands in. Absent = no split."
+  }
+ ]
+}

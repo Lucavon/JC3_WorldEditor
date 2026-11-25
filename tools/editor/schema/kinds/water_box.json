@@ -1,0 +1,57 @@
+{
+ "label": "Water box (lake, pond)",
+ "tooltip": "Inland water at any height: one CWaterBox in the project's global water location (vanilla: 23, all lakes). The game treats the box as flat water: its top is the surface (rendered, swimmable, boats float, bullets splash), anything inside it from the bottom up counts as that water. pos = the centre of the water surface (y = world height of the surface, sea level 1024). The box is axis-aligned in the engine whatever the rotation, so yaw is 0 / 90 / 180 / 270 (90 and 270 swap the sides). Dig the basin with the Sculpt brush; the map shows the box's outline and warns live where the rim ground is below the surface (the water ends in mid-air) or the box is buried, and the Inspector's Water and ground section sets the level from the map. Vegetation under the water is cleared.",
+ "transform": ["pos", "yaw"],
+ "props": [
+  {
+   "name": "yaw",
+   "label": "Yaw",
+   "type": "enum",
+   "default": 0,
+   "options": [
+    {
+     "value": 0,
+     "label": "0° (size x along X)"
+    },
+    {
+     "value": 90,
+     "label": "90° (sides swapped)"
+    },
+    {
+     "value": 180,
+     "label": "180°"
+    },
+    {
+     "value": 270,
+     "label": "270° (sides swapped)"
+    }
+   ],
+   "tooltip": "Water boxes stay axis-aligned in the game (CWaterBox ignores rotation), so only quarter turns: 90 and 270 swap width and depth."
+  },
+  {
+   "name": "size",
+   "type": "vec2",
+   "unit": "m",
+   "default": [
+    100,
+    100
+   ],
+   "min": 1,
+   "max": 8192,
+   "tooltip": "Width (x) and depth (z) of the water surface. Vanilla lakes are 134-2,333 m a side."
+  },
+  {
+   "name": "depth",
+   "type": "float",
+   "unit": "m",
+   "default": 20,
+   "min": 0.5,
+   "max": 1000,
+   "slider": [
+    1,
+    100
+   ],
+   "tooltip": "From the surface down to the box bottom; make it reach below the lake bed (below the bottom a point is out of the water). Vanilla 1-274 m; many vanilla boxes are 213 m tall."
+  }
+ ]
+}

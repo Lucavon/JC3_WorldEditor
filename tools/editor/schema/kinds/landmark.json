@@ -1,0 +1,18 @@
+{
+  "label": "Landmark (far stand-in)",
+  "tooltip": "Far-distance stand-in model generated from a building's built location (landmark.py, R3). Usually a child of its building; its own pos/yaw are not used.",
+  "transform": ["pos", "yaw"],
+  "rules": [
+    {"id": "landmark.needs_building", "severity": "error", "field": "of", "when": {"ref_not_kind": {"of": "building"}},
+     "fixes": ["landmark.pick_building"],
+     "text": "A landmark stands in for a building: pick the building it shows. It is saved; it won't build until it has one."}
+  ],
+  "props": [
+    {"name": "of", "type": "entity_ref", "label": "Stand-in for", "ref_kind": "building", "tooltip": "The building this far-away stand-in shows.\n\nThe building whose location the landmark stands in for."},
+    {"name": "budget", "type": "int", "label": "Triangle budget", "optional": true, "tooltip": "Triangle budget (default 4000)."},
+    {"name": "tint", "type": "colour", "label": "Tint", "optional": true, "tooltip": "Debug tint."},
+    {"name": "keep_frames", "type": "float", "label": "Keep frames", "optional": true, "default": 0, "min": 0, "max": 1, "tooltip": "Masts, gantries, lattice towers: parts of >= 5 m with <= 200 triangles whose surface is below this fraction of their bounding box surface (try 0.35), plus long poles, are kept out of the simplifier (at most half the budget). 0 = off."},
+    {"name": "lattice", "hard_min": 1, "limit": "a lattice needs at least one cell", "type": "float", "label": "Lattice", "optional": true, "default": 1, "min": 1, "max": 12, "tooltip": "Simplifier weight cap for thin frames (footprint / surface area); 1 = off."},
+    {"name": "emissive", "type": "float", "label": "Glow", "optional": true, "tooltip": "Night glow test: the whole stand-in emissive (vanilla landmarks use 0). Fades out beyond 3 km."}
+  ]
+}

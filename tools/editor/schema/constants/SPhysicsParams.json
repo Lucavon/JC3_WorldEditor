@@ -1,0 +1,26 @@
+{
+ "format": 1,
+ "class": "SPhysicsParams",
+ "about": "sub-object of every prop (R9_objects P6): the writer sets the prop.* physics properties (O1) on the placed prop's own SPhysicsParams; the rest is prop.physics_rtpc.",
+ "exposed": {
+  "mass": "prop.mass (or prop.preset)",
+  "mass_category": "prop.mass_category (or prop.preset)",
+  "override_mass": "prop.override_mass (or prop.preset)",
+  "gravity": "prop.gravity (or prop.preset)",
+  "buoyancy": "prop.buoyancy (or prop.preset)",
+  "drag_coefficient": "prop.drag_coefficient (or prop.preset)",
+  "linear_damping": "prop.linear_damping (or prop.preset)",
+  "angular_damping": "prop.angular_damping (or prop.preset)",
+  "center_of_mass": "prop.center_of_mass (or prop.preset)",
+  "despawn_pool": "prop.despawn_pool (or prop.preset)",
+  "solver_stabilization": "prop.solver_stabilization (or prop.preset)",
+  "side_area": "prop.physics_rtpc (raw override; vanilla values in schema/vanilla/SPhysicsParams.json)",
+  "bottom_area": "prop.physics_rtpc (raw override; vanilla values in schema/vanilla/SPhysicsParams.json)",
+  "radius": "prop.physics_rtpc (raw override; vanilla values in schema/vanilla/SPhysicsParams.json)",
+  "drag": "prop.physics_rtpc (raw override; vanilla values in schema/vanilla/SPhysicsParams.json)",
+  "override_center_of_mass": "prop.physics_rtpc (raw override; vanilla values in schema/vanilla/SPhysicsParams.json)",
+  "505A648E": "prop.physics_rtpc (raw override; vanilla values in schema/vanilla/SPhysicsParams.json)",
+  "D21FAA37": "prop.physics_rtpc (raw override; vanilla values in schema/vanilla/SPhysicsParams.json)",
+  "FCC1DFD2": "prop.physics_rtpc (raw override; vanilla values in schema/vanilla/SPhysicsParams.json)"
+ }
+}

@@ -1,0 +1,8 @@
+{
+  "format": "jc3proj",
+  "schema": 1,
+  "name": "hm_island",
+  "frozen": true,
+  "layers": ["island"],
+  "build": {"out": "build/hm_island", "index": "dlc/w901_scorpiongun/w901_scorpiongun_world.bin"}
+}

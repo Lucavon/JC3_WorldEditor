@@ -1,0 +1,257 @@
+{
+ "format": 1,
+ "about": "Terrain / world-map / navmesh vanilla ranges, transcribed by hand from docs/research/R9_terrain.md (sample: 319 LOD 9 + 28 LOD 10 + 9 LOD 11 + 6 LOD 12 stream patches, 100 navmesh tiles; the 'max' values are lower bounds). Not generated: edit the audit and this file together. Row ids are the audit's.",
+ "source": "docs/research/R9_terrain.md",
+ "limits": {
+  "about": "Engine limits the generator and checker enforce (audit D4 / A1 / A5; docs/terrain.md 'Finer quads'). A value outside them is refused.",
+  "lod9_quads_max": 8192,
+  "lod9_atlas_rows_max": 496,
+  "lod9_atlas_texels_max": 442368,
+  "lod9_cull_buckets_max": 955,
+  "lod9_texel_spacing_min_m": 1.33,
+  "lod9_tile_texels": [
+   3,
+   5,
+   9,
+   17
+  ],
+  "baked_trees_per_lod9_tile_max": 2000,
+  "navmesh_faces_per_tile_max": 25000,
+  "height_range_m": [
+   -128,
+   4224
+  ],
+  "sea_level_m": 1024,
+  "lod9_uniform_tile_texels": 17,
+  "lod9_atlas_width": 512,
+  "lod9_patch_m": 512,
+  "navmesh_tile_m": 512,
+  "navmesh_step_candidates_m": [
+   4,
+   8,
+   16
+  ],
+  "upper_grid_min": 12,
+  "upper_grid_min_source": "measured 2026-10-21 on the hm_island test island: terrain_gen_check fails ('sphere miss' up to 44 m) at grid 8 and 10 on LOD 10 patches, passes at 12 (docs/editor-wave0.md F7)",
+  "sources": {
+   "lod9_atlas_rows_max / lod9_atlas_texels_max / lod9_cull_buckets_max / lod9_texel_spacing_min_m / lod9_uniform_tile_texels": "tools/re/terrain_gen.py LIMIT_ATLAS_H, LIMIT_TEXELS, LIMIT_BUCKETS, MIN_TEXEL_SPACING, TILE (tests compare them: test_wave0.TerrainLimitsTests); vanilla maxima from R9_terrain D4",
+   "lod9_quads_max": "engine GPU slot, 8192 quads per LOD 9 patch (R9_terrain A1)",
+   "navmesh_faces_per_tile_max": "25,000 = just above the vanilla maximum 20,770 faces in 100 sampled tiles (R9_terrain F1)"
+  }
+ },
+ "properties": {
+  "A1.quads_per_lod9_patch": {
+   "min": 256,
+   "median": 373,
+   "max": 8089,
+   "note": "LOD 10 <= 3226, LOD 11 <= 3724, LOD 12 <= 2245 quads"
+  },
+  "A2.lod9_tile_edge_share": {
+   "values": [
+    {
+     "v": 17,
+     "share": 0.57
+    },
+    {
+     "v": 9,
+     "share": 0.09
+    },
+    {
+     "v": 5,
+     "share": 0.14
+    },
+    {
+     "v": 3,
+     "share": 0.2
+    }
+   ],
+   "note": "LOD 10-12 also 33 and 65 (2-4 %)"
+  },
+  "A3.triangles_per_quad": {
+   "values": [
+    {
+     "v": 2,
+     "share": 0.87
+    }
+   ],
+   "max": 23
+  },
+  "A4.displacement_angle_deg": {
+   "lod9_median": 34,
+   "lod9_p90": 102,
+   "lod10_median": 62
+  },
+  "A5.displacement_amplitude": {
+   "lod9_p99_share": 0.06,
+   "lod12_p99_share": 0.19,
+   "note": "of +-64 * 2^(lod-9) m"
+  },
+  "A6.height_m": {
+   "min": -775,
+   "note": "deepest vanilla seabed; Y -128..4224 = u16/4352"
+  },
+  "B1.materials": {
+   "rule_slots": 1024,
+   "in_use": 519,
+   "meta_materials": 256,
+   "named_meta": 227,
+   "paintable": 105,
+   "lod9_sample_distinct": 187,
+   "ours": 21
+  },
+  "B4.duplex_weight": {
+   "min": 0,
+   "max": 7,
+   "modal": 6,
+   "b_set_share": 0.27
+  },
+  "B6.rule_slots": {
+   "projection_type": [
+    0,
+    4,
+    5
+   ],
+   "rotation_index": [
+    0,
+    10
+   ],
+   "transition_slot": [
+    0,
+    3
+   ],
+   "slot_blend_factor": [
+    0,
+    1
+   ],
+   "normal_detail_balance": [
+    0,
+    0.6
+   ]
+  },
+  "B7.material_record": {
+   "texture_slices": 32,
+   "amplitude_m": [
+    0,
+    3
+   ],
+   "audio_zones": 20,
+   "game_materials": 9,
+   "vegetation_sets": 86
+  },
+  "B14.audio_zones_per_lod9_patch": {
+   "min": 16,
+   "max": 66
+  },
+  "B15.terrain_occluders": {
+   "boxes": 2934,
+   "extent_m": [
+    64,
+    9280
+   ]
+  },
+  "C1.near_vegetation": {
+   "model_channels": 12,
+   "range_m": [
+    25,
+    350
+   ],
+   "density": [
+    0.4,
+    6
+   ],
+   "patch_lod": [
+    4,
+    8
+   ],
+   "offset_radius_m": [
+    0,
+    2
+   ],
+   "physics_layers": 4,
+   "physics_range_m": [
+    140,
+    220
+   ]
+  },
+  "C3.mid_trees": {
+   "per_km2_forest": 14000,
+   "per_km2_elsewhere": 950,
+   "per_lod9_tile_max": 1877,
+   "species_sampled": 97
+  },
+  "C4.ridge_trees": {
+   "per_lod11_tile": [
+    100,
+    260
+   ],
+   "species": [
+    4,
+    6
+   ]
+  },
+  "C5.far_forest": {
+   "vertices": 129,
+   "vertex_spacing_m": 32,
+   "coverage_texels": 512,
+   "coverage_texel_m": 8
+  },
+  "C6.baked_instances_per_lod9_file": {
+   "min": 18,
+   "median": 733,
+   "max": 11550
+  },
+  "D1.patch_rings": {
+   "lod9_12_widths": [
+    8,
+    8,
+    8,
+    16
+   ],
+   "note": "engine constants, not data"
+  },
+  "E1.horizon_maps": {
+   "count": 32,
+   "size": 2048,
+   "texel_m": 16,
+   "ours_bias_m": -8
+  },
+  "E2.water_mod": {
+   "size": 1024,
+   "texel_m": 32,
+   "r_land": 52,
+   "r_deep": 255,
+   "g_peak": 225
+  },
+  "E6.pda": {
+   "world_map": 1024,
+   "zoom_tiles": [
+    4,
+    8,
+    16
+   ],
+   "tile_px": 512,
+   "texel_m": [
+    16,
+    8,
+    4
+   ]
+  },
+  "F1.navmesh_tile": {
+   "tile_m": 512,
+   "median_faces": 7924,
+   "faces": [
+    50,
+    20770
+   ],
+   "polygon_edges": [
+    3,
+    14
+   ],
+   "floor_y": 1023.5
+  },
+  "F2.navmesh_user_edges": {
+   "constant": 0,
+   "note": "none in 2.24 M edges"
+  }
+ }
+}

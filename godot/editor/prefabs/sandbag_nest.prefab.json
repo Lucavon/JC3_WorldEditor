@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "id": "sandbag_nest",
+  "uid": "b1a5e0000002",
+  "name": "Sandbag nest",
+  "category": "Military",
+  "author": "JC3 world editor",
+  "version": 1,
+  "created_with": "jc3 world editor",
+  "entities": [
+    {
+      "local": "back",
+      "kind": "prop",
+      "name": "back",
+      "pos": [
+        0,
+        0,
+        -2.0
+      ],
+      "yaw": 0,
+      "props": {
+        "asset": "models/jc_environments/structures/military/sandbags/sandbags_sandbags_straight_top.lod",
+        "preset": "fixed"
+      }
+    },
+    {
+      "local": "left",
+      "kind": "prop",
+      "name": "left",
+      "pos": [
+        -1.9,
+        0,
+        -0.9
+      ],
+      "yaw": 90,
+      "props": {
+        "asset": "models/jc_environments/structures/military/sandbags/sandbags_sandbags_straight_top.lod",
+        "preset": "fixed"
+      }
+    },
+    {
+      "local": "right",
+      "kind": "prop",
+      "name": "right",
+      "pos": [
+        1.9,
+        0,
+        -0.9
+      ],
+      "yaw": 90,
+      "props": {
+        "asset": "models/jc_environments/structures/military/sandbags/sandbags_sandbags_straight_top.lod",
+        "preset": "fixed"
+      }
+    }
+  ],
+  "size_m": [
+    5.0,
+    3.0
+  ],
+  "layout": [
+    [
+      "prop",
+      0.0,
+      -2.0,
+      0.0
+    ],
+    [
+      "prop",
+      -1.9,
+      -0.9,
+      90.0
+    ],
+    [
+      "prop",
+      1.9,
+      -0.9,
+      90.0
+    ]
+  ],
+  "requires": {
+    "dlc": [],
+    "models": [
+      "models/jc_environments/structures/military/sandbags/sandbags_sandbags_straight_top.lod"
+    ]
+  }
+}

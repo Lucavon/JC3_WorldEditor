@@ -1,0 +1,5 @@
+{
+ "description": "Example: mods in order, later wins. Picks override the order for one path (whole file).",
+ "mods": [],
+ "picks": {}
+}

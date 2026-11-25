@@ -1,0 +1,31 @@
+{
+  "entities": [
+    {
+      "id": "ent_00008cc98213",
+      "kind": "edit",
+      "name": "edit_rural_wall_a_02_straight_2m",
+      "parent": "lyr_0000f0be223b",
+      "pos": [8846.321, 1085.288, 5748.354],
+      "props": {
+        "target": "locations/world_locations/49x43/49x43:mdicfl:127",
+        "op": "delete",
+        "expect_model": "rural_wall_a_02_straight_2m.lod",
+        "expect_position": [8846.321, 1085.288, 5748.354]
+      }
+    },
+    {
+      "id": "ent_0000556ef6e1",
+      "kind": "edit",
+      "name": "edit_rural_wall_a_pillar_01",
+      "parent": "lyr_0000f0be223b",
+      "pos": [8788.2998046875, 1085.069, 5718.06982421875],
+      "props": {
+        "target": "locations/world_locations/49x43/49x43:mdicfl:953",
+        "op": "move",
+        "offset": [-22.499, 0.0, 0.004],
+        "expect_model": "rural_wall_a_pillar_01.lod",
+        "expect_position": [8810.799, 1085.069, 5718.066]
+      }
+    }
+  ]
+}

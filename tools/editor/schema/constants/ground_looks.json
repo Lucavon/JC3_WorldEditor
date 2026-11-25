@@ -1,0 +1,20 @@
+{
+  "about": "Ground looks of paint_layer entities (M1, docs/brush-design.md section 4). A biome look ('class') follows the island's own rule for that surface class: its palette (terrain.palette / vegetation preset) picks the materials, so changing the palette later changes the painted areas too. A fixed look ('ground') is a mix of vanilla materials [[id, weight]]. 'slope' / 'height': where the look holds (degrees, m above sea; it fades out over 5 degrees / 5 m outside). 'color': the editor's overlay. 'grows': what the game grows up close on that ground (near vegetation is chosen by the ground material, tools/re/veg_sets.py). 'trees' (V1): the baked tree density (160 m - 15 km) a layer with trees = auto gets, as a factor of vanilla forest density; custom: 1 when its ground grows trees.",
+  "looks": {
+    "forest": {"label": "Forest (the island's forest ground)", "class": "forest", "slope": [0, 40], "height": [1, 3200], "color": [0.18, 0.42, 0.16], "grows": "the island's forest set: trees, undergrowth", "trees": 1.0},
+    "meadow": {"label": "Meadow (the island's flat ground)", "class": "flat", "slope": [0, 30], "height": [1, 3200], "color": [0.55, 0.7, 0.25], "grows": "grass, some bushes", "trees": 0.05},
+    "scrub": {"label": "Scrub (the island's slope ground)", "class": "mid", "slope": [0, 60], "height": [1, 3200], "color": [0.62, 0.55, 0.3], "grows": "sparse grass and bushes", "trees": 0.15},
+    "rock": {"label": "Rock (the island's rock)", "class": "rock", "slope": [0, 90], "height": [-1152, 3200], "color": [0.55, 0.53, 0.5], "grows": "nothing", "trees": 0.0},
+    "beach": {"label": "Beach sand (the island's beach)", "class": "beach", "slope": [0, 30], "height": [-1152, 3200], "color": [0.86, 0.8, 0.58], "grows": "a little beach grass", "trees": 0.0},
+    "gravel": {"label": "Gravel", "class": "gravel", "slope": [0, 45], "height": [-1152, 3200], "color": [0.48, 0.45, 0.4], "grows": "nothing", "trees": 0.0},
+    "oak_forest": {"label": "Oak forest", "ground": [[210, 1.0]], "slope": [0, 40], "height": [1, 3200], "color": [0.16, 0.38, 0.12], "grows": "oaks, ferns, thickets, grass", "trees": 1.0},
+    "evergreen_forest": {"label": "Evergreen forest", "ground": [[958, 0.6], [66, 0.4]], "slope": [0, 45], "height": [1, 3200], "color": [0.1, 0.3, 0.18], "grows": "spruces, ferns, needles", "trees": 1.0},
+    "snow_pines": {"label": "Snowy pines", "ground": [[965, 1.0]], "slope": [0, 45], "height": [1, 3200], "color": [0.85, 0.88, 0.9], "grows": "snow-covered pines only (no grass)", "trees": 1.0},
+    "dead_forest": {"label": "Dead forest", "ground": [[226, 0.5], [974, 0.3], [475, 0.2]], "slope": [0, 45], "height": [1, 3200], "color": [0.42, 0.36, 0.28], "grows": "dead and bare trees, dry undergrowth", "trees": 0.6},
+    "grassland": {"label": "Grassland", "ground": [[74, 1.0]], "slope": [0, 35], "height": [1, 3200], "color": [0.62, 0.72, 0.3], "grows": "grass, lush bushes, a few trees", "trees": 0.1},
+    "bushland": {"label": "Bushland", "ground": [[163, 1.0]], "slope": [0, 40], "height": [1, 3200], "color": [0.45, 0.5, 0.22], "grows": "dry and lush bushes, trees", "trees": 0.3},
+    "bare_rock": {"label": "Bare rock (nothing grows)", "ground": [[1009, 1.0]], "slope": [0, 90], "height": [-1152, 3200], "color": [0.68, 0.65, 0.58], "grows": "nothing", "trees": 0.0},
+    "sand": {"label": "Sand", "ground": [[211, 1.0]], "slope": [0, 35], "height": [-1152, 3200], "color": [0.9, 0.84, 0.62], "grows": "nothing", "trees": 0.0},
+    "custom": {"label": "Custom (your own material mix)", "ground": [], "slope": [0, 90], "height": [-1152, 3200], "color": [0.8, 0.4, 0.8], "grows": "depends on the materials"}
+  }
+}

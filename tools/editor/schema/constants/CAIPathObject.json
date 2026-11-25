@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "class": "CAIPathObject",
+ "about": "R4 tracks step (ai_objects.py); template: vanilla harbor_02_c_rebels (patrol_path_object).",
+ "exposed": {
+  "width": "patrol_path.width"
+ },
+ "derived": {
+  "path_points": "patrol_path.points (relative to the object, w 0.5)"
+ },
+ "constants": {}
+}

@@ -1,0 +1,11 @@
+{
+  "label": "Occluder box",
+  "tooltip": "An occlusion box (.obc in the location's near bundle; vanilla: 4,045 boxes in 309 locations, 5 per location median): the renderer skips whatever is completely hidden behind it, so it saves draw time behind walls and inside buildings. It is drawn as opaque black depth-only geometry: keep it INSIDE solid geometry (a wall, a building core, a hill), or it shows as a black slab. pos = box centre (with ground: height above the terrain), yaw turns it like any entity. Goes into the location of statics (locations.statics, or its own location). statics_place.py.",
+  "transform": ["pos", "yaw"],
+  "props": [
+    {"name": "half_extents", "type": "vec3", "label": "Half size", "unit": "m", "default": [2, 2, 2], "min": 0.1, "max": 2000, "tooltip": "Half size along the box's own X, Y, Z (the full box is twice this). Vanilla location boxes: p10 / median / p90 = 2.1 / 3.5 / 46 m along X, 4.0 / 9.9 / 89 m up, 2.0 / 5.7 / 34 m along Z; landscape boxes in global/region_N_occluders up to ~1.4 km. Make it a little smaller than the wall or building it sits in."},
+    {"name": "ground", "type": "bool", "label": "Snap to ground", "default": true, "tooltip": "On: it stands on the ground (its height is added to the ground's). Off: its height is a height above sea level.\n\ntrue: the box centre's world y = terrain height + the chain's y."},
+    {"name": "location", "type": "string", "label": "Location file", "optional": true, "group": "Streaming", "advanced": true, "tooltip": "Location the box belongs to (it loads and unloads with that location's near bundle). Absent = the layer's locations.statics. Put it in the location of the wall or building that hides it, so both stream together."},
+    {"name": "location_grid", "hard_min": 1, "limit": "the location grid is a divisor", "type": "float", "label": "Location grid", "unit": "m", "optional": true, "min": 64, "max": 4096, "slider": [128, 1024], "step": 64, "group": "Streaming", "advanced": true, "tooltip": "Split into grid cells: the location name gets the suffix _<ix>x<iz> of the cell the box stands in (see static)."}
+  ]
+}

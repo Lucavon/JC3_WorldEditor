@@ -1,0 +1,32 @@
+# The Rust kernels of the terrain generator (docs/work-plans/optimization-plan.md section 4). Every crate of crates/ is a member by glob, so a new
+# crate never touches this file. Run cargo from tools/native: .cargo/config.toml is found from the current folder, not from --manifest-path.
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# All crates of the plan's section 8, fetched once (RS-0). A crate that is not here is a new download: DECISION NEEDED, not a Cargo.toml edit.
+[workspace.dependencies]
+jc3-core = { path = "crates/core" }
+rayon = "1"
+memmap2 = "0.9"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+libz-sys = { version = "1", default-features = false, features = ["libc", "static"] }
+bytemuck = { version = "1", features = ["derive", "extern_crate_alloc"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+panic = "unwind"
+lto = "thin"
+debug = "line-tables-only"
+
+# cargo test runs on real arrays: unoptimised code would take minutes. The arithmetic is the same (no fast-math at any level).
+[profile.dev]
+opt-level = 2

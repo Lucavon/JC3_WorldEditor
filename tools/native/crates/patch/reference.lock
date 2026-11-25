@@ -1,0 +1,163 @@
+{
+ "kernels": {
+  "patch_textures": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [],
+     "constants": [
+      "WEIGHT_MAX",
+      "GRADE_K"
+     ]
+    },
+    {
+     "file": "tools/re/blend/proj_slots.py",
+     "functions": [
+      "_grid",
+      "_rings",
+      "quantise",
+      "slots"
+     ],
+     "constants": [
+      "BOX",
+      "LISTS",
+      "OFFSETS"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_edit.py",
+     "functions": [
+      "set_buffer"
+     ]
+    }
+   ],
+   "hash": "ee362dc06ace6a2c9a9c5f4eca13b669088668ac"
+  },
+  "coast_windows": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_coast.py",
+     "functions": [
+      "Coast.__init__",
+      "Coast._lattice",
+      "Coast._water",
+      "Coast._window",
+      "Coast._kind_window",
+      "_holding",
+      "_smoothstep"
+     ],
+     "constants": [
+      "SEA",
+      "STEP",
+      "BLOCK",
+      "LEVEL",
+      "FAR",
+      "PROBE",
+      "RIVER_HALF"
+     ]
+    },
+    {
+     "file": "tools/re/earth_vec.py",
+     "functions": [
+      "distance_to"
+     ],
+     "constants": [
+      "BIG"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_waters.py",
+     "functions": [
+      "Waters.reach",
+      "Waters.mask"
+     ],
+     "constants": [
+      "EDGE"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "climate_scope.__init__",
+      "climate_scope.__enter__"
+     ]
+    }
+   ],
+   "hash": "630caa13fa5a590bd103ae4bbda75f6c561b8b63"
+  },
+  "patch_adf": {
+   "sources": [
+    {
+     "file": "tools/adf/avadf/values.py",
+     "functions": [
+      "Encoder.write",
+      "Encoder.zeros",
+      "Encoder.align",
+      "Encoder.u32",
+      "Encoder.mark",
+      "Encoder.marked",
+      "Encoder.ref",
+      "Encoder.scalar",
+      "Encoder.scalars",
+      "Encoder.instance",
+      "Encoder.value",
+      "Encoder.block",
+      "Encoder.pointer",
+      "Encoder.array",
+      "Encoder.inline_array",
+      "Encoder.string",
+      "Encoder.struct",
+      "Encoder._flush",
+      "Encoder.pod_bytes",
+      "_bits",
+      "encode_instances"
+     ],
+     "constants": [
+      "UNRESOLVED"
+     ]
+    },
+    {
+     "file": "tools/adf/avadf/container.py",
+     "functions": [
+      "AdfFile.engine_name_order",
+      "AdfFile.to_bytes",
+      "_pad"
+     ],
+     "constants": [
+      "MAGIC",
+      "HEADER",
+      "INSTANCE"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_edit.py",
+     "functions": [
+      "save",
+      "set_buffer"
+     ]
+    }
+   ],
+   "hash": "2410a58f52178dbb065ec1d851e9ec7423370826"
+  },
+  "patch_whole": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "write_patch",
+      "write_patch_ladder"
+     ],
+     "constants": []
+    },
+    {
+     "file": "tools/re/terrain_mesh_adaptive.py",
+     "functions": [],
+     "constants": [
+      "TEXEL_MISS"
+     ]
+    }
+   ],
+   "hash": "bfbebbac5f1bba96c66f392963fb6f465326669d"
+  }
+ }
+}

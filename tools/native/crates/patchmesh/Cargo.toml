@@ -1,0 +1,21 @@
+[package]
+name = "jc3-patchmesh"
+description = "S3D-ENG: any orientable triangle / quad mesh of one terrain patch -> the engine's patch arrays (quads as atlas tiles, triangle map, normals, material, spheres, metric, cull buckets, primitives) and the LOD 9 collision packfile. One conversion for the live swap (game DLL, through jc3_patchmesh.dll) and the bake."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "jc3_patchmesh"
+# cdylib: jc3_patchmesh.dll, which the game DLL (sculpt3d_live) loads at run time; rlib: tests and other crates.
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+jc3-core.workspace = true
+jc3-buffers = { path = "../buffers" }
+jc3-surface = { path = "../surface" }
+
+[dev-dependencies]
+# tests/live_eq_baked.rs: the one mesher + the sculpt kernel as the live preview feeds the converter
+jc3-sculpt3d = { path = "../sculpt3d" }
+jc3-mesher = { path = "../mesher" }

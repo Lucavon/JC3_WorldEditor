@@ -1,0 +1,9 @@
+# Found only when cargo runs from tools/native (or below). CARGO_TARGET_DIR overrides target-dir: give it an absolute path, a relative one starts here.
+[build]
+target-dir = "../../build/native/target"
+# Never target-cpu=native. The loader (tools/re/native.py) checks the CPU before it loads the DLL. No +crt-static: exp and hypot must be the ucrtbase.dll numpy calls.
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+# RS-0 fetched every crate once; nothing downloads by accident after that. A new PC: python tools/native/build.py --online
+[net]
+offline = true

@@ -1,0 +1,58 @@
+{
+ "format": 1,
+ "class": "Terrain",
+ "about": "Not an RTPC class: the terrain generators' constants (tools/re/terrain_gen*.py, navmesh_gen.py) in the lint's four tiers, so the terrain side follows the same rule as the writers (editor-gap-plan section 1 rule 1). Terrain files are generated, not copied from a template, so leak_check.py does not read this file; test_t1 checks that every 'exposed' name is a schema property of the island layer.",
+ "exposed": {
+  "TREELINE": "vegetation.treeline",
+  "TREE_DENSITY (apply_style)": "vegetation.tree_density",
+  "TREES_FOREST / SPECIES": "vegetation.species",
+  "--no-forest": "vegetation.far_forest",
+  "MAT / VARIANTS (palette)": "terrain.palette",
+  "LOD10_MATERIALS": "terrain.lod10_materials",
+  "terrain_gen_maps BIAS": "shadows.bias",
+  "terrain_gen_maps --no-horizon": "shadows.terrain",
+  "terrain_gen_pda LEVELS": "pda.levels",
+  "terrain_gen_pda LAND": "pda.land",
+  "terrain_gen_pda LIGHT": "pda.light_elevation",
+  "terrain_gen_pda TEAL_SHALLOW": "pda.sea_shallow",
+  "terrain_gen_pda TEAL_DEEP": "pda.sea_deep",
+  "terrain_gen_pda LINE_RGB road": "pda.road",
+  "terrain_gen_pda LINE_RGB rail": "pda.rail",
+  "navmesh_gen --step": "navmesh.step",
+  "navmesh_gen --max-slope": "navmesh.max_slope",
+  "navmesh_gen WATER": "navmesh.floor",
+  "SMALL_PLANTS (apply_style)": "vegetation.small_plants",
+  "terrain_gen_vegetation near layers: Range": "vegetation.near_range",
+  "terrain_gen_vegetation near layers: Density": "vegetation.near_density",
+  "terrain_gen_vegetation near layers: per channel": "vegetation.near_layers"
+ },
+ "derived": {
+  "MAT_ALBEDO of a palette material": "legacy albedo when the generator had one, else terrain_gen_materials.json rgb = the engine's per-material mean colour x 3 (terrain_gen_materials.py)",
+  "baked tree mix of a custom forest palette": "channel 0 billboard objects of the palette's materials, weighted by palette weight x vegetation slots (terrain_gen.tree_mix)",
+  "LOD 10 tint": "measured mean colour of the vanilla LOD 10 colour texture where the material stands alone (terrain_gen_materials.json tint); neutral 127 for materials never seen at LOD 10",
+  "baked small-plant mix": "channel 9 / 6 objects of the ground material's 8 variations' vegetation sets (terrain_gen_plants.json, terrain_gen_vegetation.py build); the material under a plant is the one the LOD 9 duplex gets there (_plants)"
+ },
+ "constants": {
+  "WEIGHT_MAX 6": "vanilla's most common full duplex weight (R9_terrain B4)",
+  "GRADE_K 12": "graded border weight, fitted so cross-projection borders land between texels (terrain.md 'Soft borders')",
+  "TREE_MAX_PER_TILE 2000 / RIDGE_MAX_PER_TILE 250": "engine/proven counts per tile (vanilla max seen 1,877 / 260; DynamicMemoryRequirements + 24 B per instance)",
+  "FOREST_N 129, FOREST_TEX 512, FOREST_HEIGHT 4096": "SVegetationForestLayer constants of vanilla (terrain.md 'Far forest')",
+  "LIMIT_ATLAS_H 496, LIMIT_TEXELS 442368, LIMIT_BUCKETS 955, MIN_TEXEL_SPACING 1.33": "engine/vanilla maxima = guards (R9_terrain D4, schema/vanilla_src/terrain.json limits)",
+  "navmesh faces per tile 25000": "just above the vanilla maximum 20,770 (R9_terrain F1): the guard that refuses navmesh.step 4",
+  "PLANT_MAX_PER_TILE 1500": "proven count per 128 m tile (vanilla sample max 1,135; DynamicMemoryRequirements + 64 B per instance beyond the template's)",
+  "near layer limits (RANGE_MIN, DENSITY_MIN, COVER_MIN 1.3, WIDTH_MAX 15, WIDTH_BUDGET 1.25)": "vanilla minima/maxima of the 12 VegetationModelLayers (terrain_gen_vegetation.py): density <= 6 (densest layer), window radius >= 1.3 x range (vanilla's smallest 1.31), sum of PatchMapWidth^2 <= 1.25 x vanilla"
+ },
+ "hardcoded": {
+  "VARIANT_SCALES (55, 7), VARIANT_STRENGTH 16": "noise scales of the material mix; planned as 'material variety' dials (R9_terrain section 3), not part of T1",
+  "TREE_SPACING 8, TREE_OPEN 0.04, TREE_CLUMP 0.25, RIDGE_SPACING 24": "candidate grid and open-land acceptance of the baked trees; tree_density scales their acceptance",
+  "TREES_RIDGE": "vanilla's LOD 12 ridge mix (cells 3,3 / 3,5 / 5,3 / 6,7); species presets do not change it",
+  "FOREST_RGB565": "the canopy colour (19, 21, 8) is one constant in vanilla; planned to be exposed with the far-forest look",
+  "forest_cover shape (beach 8-30 m, gradient 0.55-0.85, stands noise)": "coverage function of the far canopy; only the treeline is exposed",
+  "ALBEDO/VARIANTS albedo (LOD 11/12 colours, alpha 0)": "guessed per material; the alpha meaning is untraced (R9_terrain B8)",
+  "terrain_gen_maps GRID 8": "horizon ray-march sample spacing",
+  "terrain_gen_pda DEPTH_ALPHA, TIE_*, LINE_HALF": "fitted on vanilla's map",
+  "navmesh_gen --cluster 3": "cluster size of the cluster graph",
+  "TERRAIN displacement direction (0,127,0), SSDF/indirection/quality textures": "R9_terrain A4 / B10-B12 (T6, T7)",
+  "PLANT_SPACING 1.75, PLANT_LATTICE 4, PLANT_TILT_MAX 30": "candidate grid (0.33 per m2 = vanilla's measured baked density per unit of sets' filled share), material lookup grid, tilt of baked plants (vanilla median 16 deg)"
+ }
+}

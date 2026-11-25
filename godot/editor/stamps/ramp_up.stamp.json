@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Ramp up",
+ "category": "Slopes",
+ "source": {
+  "type": "svg",
+  "file": "ramp.svg"
+ },
+ "size_m": [
+  60,
+  24
+ ],
+ "interpret": "relief",
+ "defaults": {
+  "mode": "relief",
+  "range_m": 15.0,
+  "amount_m": 15.0,
+  "feather_m": 4.0
+ },
+ "range_m": 15.0
+}

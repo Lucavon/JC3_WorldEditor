@@ -1,0 +1,12 @@
+[package]
+name = "jc3-raster"
+description = "Raster on the CPU (RS-10): horizon, BC encoders, relief filters."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+jc3-core.workspace = true
+bytemuck.workspace = true
+rayon.workspace = true
+memmap2.workspace = true

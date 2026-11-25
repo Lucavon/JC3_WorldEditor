@@ -1,0 +1,481 @@
+{
+ "about": "R3-j: the chaos object types (NRevolution::EChaosType, tools/re/chaos_types.py: measured on the vanilla rewards): readable name, group by points, detail = the raw name, vanilla points, enum value; `amount` = the vanilla points (the default when a prop gives none). R3-k (tools/re/r3_chaos_parts.py --options): `model` = the model a preset puts in (in every vanilla object of the type; the build places the whole vanilla object round it), `parts` = objects of that whole object, `size_m` = its diameter, `vanilla_count` = how many the game has.",
+ "options": [
+  {
+   "value": "ANTENNA_TOWER",
+   "label": "Antenna tower",
+   "group": "Small (up to 500 points)",
+   "detail": "ANTENNA_TOWER · 500 chaos points in vanilla · type 0",
+   "amount": 500,
+   "keywords": [
+    "antenna tower",
+    "antenna tower"
+   ]
+  },
+  {
+   "value": "BILLBOARD",
+   "label": "Billboard",
+   "group": "Small (up to 500 points)",
+   "detail": "BILLBOARD · 500 chaos points in vanilla · type 1",
+   "amount": 500,
+   "keywords": [
+    "billboard",
+    "billboard"
+   ],
+   "model": "models/jc_environments/structures/infrastructure/billboard/billboard_base.lod",
+   "parts": 99,
+   "size_m": 16,
+   "vanilla_count": 80
+  },
+  {
+   "value": "CAPTAIN",
+   "label": "Captain",
+   "group": "Small (up to 500 points)",
+   "detail": "CAPTAIN · 250 chaos points in vanilla · type 2",
+   "amount": 250,
+   "keywords": [
+    "captain",
+    "captain"
+   ]
+  },
+  {
+   "value": "COMMANDER",
+   "label": "Commander",
+   "group": "Small (up to 500 points)",
+   "detail": "COMMANDER · 250 chaos points in vanilla · type 37",
+   "amount": 250,
+   "keywords": [
+    "commander",
+    "commander"
+   ]
+  },
+  {
+   "value": "JAIL_CELL",
+   "label": "Jail Cell",
+   "group": "Small (up to 500 points)",
+   "detail": "JAIL_CELL · 500 chaos points in vanilla · type 9",
+   "amount": 500,
+   "keywords": [
+    "jail cell",
+    "jail cell"
+   ]
+  },
+  {
+   "value": "POLICE_GATE",
+   "label": "Police gate (call in the rebels)",
+   "group": "Small (up to 500 points)",
+   "detail": "POLICE_GATE · 500 chaos points in vanilla · type 12",
+   "amount": 500,
+   "keywords": [
+    "police gate",
+    "call in the rebels"
+   ]
+  },
+  {
+   "value": "PROPAGANDA_VAN",
+   "label": "Propaganda van",
+   "group": "Small (up to 500 points)",
+   "detail": "PROPAGANDA_VAN · 500 chaos points in vanilla · type 15",
+   "amount": 500,
+   "keywords": [
+    "propaganda van",
+    "propaganda van"
+   ]
+  },
+  {
+   "value": "SATELLITE_DISH",
+   "label": "Satellite dish",
+   "group": "Small (up to 500 points)",
+   "detail": "SATELLITE_DISH · 500 chaos points in vanilla · type 19",
+   "amount": 500,
+   "keywords": [
+    "satellite dish",
+    "satellite dish"
+   ],
+   "model": "models/jc_environments/structures/military/attachable_radar/attachable_radar_a_base.lod",
+   "parts": 38,
+   "size_m": 6,
+   "vanilla_count": 113
+  },
+  {
+   "value": "SPEAKER",
+   "label": "Speaker",
+   "group": "Small (up to 500 points)",
+   "detail": "SPEAKER · 500 chaos points in vanilla · type 21",
+   "amount": 500,
+   "keywords": [
+    "speaker",
+    "speaker"
+   ],
+   "model": "models/jc_environments/structures/infrastructure/power_line_a/power_line_transformer_01.lod",
+   "parts": 61,
+   "size_m": 1,
+   "vanilla_count": 105
+  },
+  {
+   "value": "SUBSTATION_CONTROLS",
+   "label": "Substation controls",
+   "group": "Small (up to 500 points)",
+   "detail": "SUBSTATION_CONTROLS · 500 chaos points in vanilla · type 24",
+   "amount": 500,
+   "keywords": [
+    "substation controls",
+    "substation controls"
+   ],
+   "model": "models/jc_environments/structures/military/electrical_control_house/electrical_control_house_control_box.lod",
+   "parts": 85,
+   "size_m": 12,
+   "vanilla_count": 71
+  },
+  {
+   "value": "BAV_DUMP_TRAILER",
+   "label": "bavarium dump trailer",
+   "group": "Small (up to 500 points)",
+   "detail": "BAV_DUMP_TRAILER · 100 chaos points in vanilla · type 41",
+   "amount": 100,
+   "keywords": [
+    "bav dump trailer",
+    "bavarium dump trailer"
+   ],
+   "model": "models/jc_environments/structures/military/pit_mine/bavarium_dump_trailer/bavarium_dump_trailer_bavarium.lod",
+   "parts": 175,
+   "size_m": 10,
+   "vanilla_count": 57
+  },
+  {
+   "value": "BAV_REF_STATION",
+   "label": "bavarium refinery station",
+   "group": "Small (up to 500 points)",
+   "detail": "BAV_REF_STATION · 100 chaos points in vanilla · type 40",
+   "amount": 100,
+   "keywords": [
+    "bav ref station",
+    "bavarium refinery station"
+   ],
+   "model": "models/jc_environments/structures/military/pit_mine/bavarium_refining_station/bavarium_refining_station_electrical_cabinet_01.lod",
+   "parts": 302,
+   "size_m": 36,
+   "vanilla_count": 58
+  },
+  {
+   "value": "HERO_EXC",
+   "label": "hero excavator",
+   "group": "Small (up to 500 points)",
+   "detail": "HERO_EXC · 100 chaos points in vanilla · type 39",
+   "amount": 100,
+   "keywords": [
+    "hero exc",
+    "hero excavator"
+   ]
+  },
+  {
+   "value": "CELL_GENERATOR",
+   "label": "Cell Generator A",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "CELL_GENERATOR · 1,500 chaos points in vanilla · type 28",
+   "amount": 1500,
+   "keywords": [
+    "cell generator",
+    "cell generator a"
+   ],
+   "model": "models/jc_environments/props/military/generator_lg_01/generator_lg_01_battery.lod",
+   "parts": 153,
+   "size_m": 30,
+   "vanilla_count": 5
+  },
+  {
+   "value": "CELL_GENERATOR_B",
+   "label": "Cell Generator B",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "CELL_GENERATOR_B · 1,500 chaos points in vanilla · type 33",
+   "amount": 1500,
+   "keywords": [
+    "cell generator b",
+    "cell generator b"
+   ],
+   "model": "models/jc_environments/props/military/generator_lg_01/generator_lg_01_battery.lod",
+   "parts": 167,
+   "size_m": 32,
+   "vanilla_count": 2
+  },
+  {
+   "value": "CELL_GENERATOR_C",
+   "label": "Cell Generator C",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "CELL_GENERATOR_C · 1,500 chaos points in vanilla · type 34",
+   "amount": 1500,
+   "keywords": [
+    "cell generator c",
+    "cell generator c"
+   ],
+   "model": "models/jc_environments/props/military/generator_lg_01/generator_lg_01_battery.lod",
+   "parts": 156,
+   "size_m": 27,
+   "vanilla_count": 2
+  },
+  {
+   "value": "CELL_GENERATOR_D",
+   "label": "Cell Generator D",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "CELL_GENERATOR_D · 1,500 chaos points in vanilla · type 44",
+   "amount": 1500,
+   "keywords": [
+    "cell generator d",
+    "cell generator d"
+   ],
+   "model": "models/jc_environments/props/military/generator_lg_01/generator_lg_01_battery.lod",
+   "parts": 177,
+   "size_m": 32,
+   "vanilla_count": 1
+  },
+  {
+   "value": "CIRCUIT_BREAKER",
+   "label": "Circuit breaker",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "CIRCUIT_BREAKER · 1,000 chaos points in vanilla · type 3",
+   "amount": 1000,
+   "keywords": [
+    "circuit breaker",
+    "circuit breaker"
+   ],
+   "model": "models/jc_environments/structures/military/circuit_breaker/circuit_breaker_concrete_base.lod",
+   "parts": 335,
+   "size_m": 32,
+   "vanilla_count": 68
+  },
+  {
+   "value": "DOPPLER_RADAR",
+   "label": "Doppler radar",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "DOPPLER_RADAR · 1,000 chaos points in vanilla · type 5",
+   "amount": 1000,
+   "keywords": [
+    "doppler radar",
+    "doppler radar"
+   ],
+   "model": "models/jc_environments/structures/military/radar_doppler/radar_doppler_dish_left.lod",
+   "parts": 69,
+   "size_m": 6,
+   "vanilla_count": 92
+  },
+  {
+   "value": "FUEL_TANK",
+   "label": "Fuel tank",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "FUEL_TANK · 1,000 chaos points in vanilla · type 7",
+   "amount": 1000,
+   "keywords": [
+    "fuel tank",
+    "fuel tank"
+   ],
+   "model": "models/jc_environments/structures/military/elements/pipes_01/pipes_xlrg_elbow_single_01.lod",
+   "parts": 230,
+   "size_m": 13,
+   "vanilla_count": 513
+  },
+  {
+   "value": "GENERATOR",
+   "label": "Generator",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "GENERATOR · 1,500 chaos points in vanilla · type 8",
+   "amount": 1500,
+   "keywords": [
+    "generator",
+    "generator"
+   ],
+   "model": "models/jc_environments/props/military/generator_lg_01/generator_lg_01_exhaust.lod",
+   "parts": 172,
+   "size_m": 24,
+   "vanilla_count": 27
+  },
+  {
+   "value": "PROJECTOR",
+   "label": "Projector",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "PROJECTOR · 1,000 chaos points in vanilla · type 14",
+   "amount": 1000,
+   "keywords": [
+    "projector",
+    "projector"
+   ],
+   "model": "models/jc_environments/structures/military/propaganda/propaganda_trailer_a/propaganda_trailer_projector_a_dest_a.lod",
+   "parts": 127,
+   "size_m": 15,
+   "vanilla_count": 10
+  },
+  {
+   "value": "STATUE",
+   "label": "Statue",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "STATUE · 1,000 chaos points in vanilla · type 23",
+   "amount": 1000,
+   "keywords": [
+    "statue",
+    "statue"
+   ],
+   "model": "models/jc_environments/structures/modern/general_statue/general_statue_plinth.lod",
+   "parts": 76,
+   "size_m": 13,
+   "vanilla_count": 33
+  },
+  {
+   "value": "TRANSFORMER",
+   "label": "Transformer",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "TRANSFORMER · 1,000 chaos points in vanilla · type 25",
+   "amount": 1000,
+   "keywords": [
+    "transformer",
+    "transformer"
+   ]
+  },
+  {
+   "value": "TURBINE",
+   "label": "Turbine a",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "TURBINE · 1,500 chaos points in vanilla · type 26",
+   "amount": 1500,
+   "keywords": [
+    "turbine",
+    "turbine a"
+   ]
+  },
+  {
+   "value": "TURBINE_B",
+   "label": "Turbine b",
+   "group": "Medium (1,000 - 1,500 points)",
+   "detail": "TURBINE_B · 1,500 chaos points in vanilla · type 32",
+   "amount": 1500,
+   "keywords": [
+    "turbine b",
+    "turbine b"
+   ]
+  },
+  {
+   "value": "CORE_ELECTRICAL_UNIT",
+   "label": "Core electrical unit",
+   "group": "Large (over 1,500 points)",
+   "detail": "CORE_ELECTRICAL_UNIT · 2,500 chaos points in vanilla · type 4",
+   "amount": 2500,
+   "keywords": [
+    "core electrical unit",
+    "core electrical unit"
+   ]
+  },
+  {
+   "value": "FRAGMENTATION_TOWER",
+   "label": "Fragmentation tower",
+   "group": "Large (over 1,500 points)",
+   "detail": "FRAGMENTATION_TOWER · 2,500 chaos points in vanilla · type 6",
+   "amount": 2500,
+   "keywords": [
+    "fragmentation tower",
+    "fragmentation tower"
+   ],
+   "model": "models/jc_environments/lights/industrial/industrial_aviation_light_red.lod",
+   "parts": 432,
+   "size_m": 19,
+   "vanilla_count": 24
+  },
+  {
+   "value": "POLICE_HAVOC",
+   "label": "Havoc",
+   "group": "Large (over 1,500 points)",
+   "detail": "POLICE_HAVOC · 3,000 chaos points in vanilla · type 30",
+   "amount": 3000,
+   "keywords": [
+    "police havoc",
+    "havoc"
+   ]
+  },
+  {
+   "value": "LONG_RANGE_RADAR",
+   "label": "Long-range radar",
+   "group": "Large (over 1,500 points)",
+   "detail": "LONG_RANGE_RADAR · 2,000 chaos points in vanilla · type 10",
+   "amount": 2000,
+   "keywords": [
+    "long range radar",
+    "long-range radar"
+   ],
+   "model": "models/jc_environments/structures/military/radar_rotating_large/radar_rotating_large_disc.lod",
+   "parts": 104,
+   "size_m": 6,
+   "vanilla_count": 24
+  },
+  {
+   "value": "MONITORING_SYSTEM",
+   "label": "Monitoring system",
+   "group": "Large (over 1,500 points)",
+   "detail": "MONITORING_SYSTEM · 2,000 chaos points in vanilla · type 11",
+   "amount": 2000,
+   "keywords": [
+    "monitoring system",
+    "monitoring system"
+   ]
+  },
+  {
+   "value": "RADAR_SPIRE",
+   "label": "Radar spire",
+   "group": "Large (over 1,500 points)",
+   "detail": "RADAR_SPIRE · 3,000 chaos points in vanilla · type 17",
+   "amount": 3000,
+   "keywords": [
+    "radar spire",
+    "radar spire"
+   ]
+  },
+  {
+   "value": "RADIO_TELESCOPE",
+   "label": "Radio telescope",
+   "group": "Large (over 1,500 points)",
+   "detail": "RADIO_TELESCOPE · 5,000 chaos points in vanilla · type 18",
+   "amount": 5000,
+   "keywords": [
+    "radio telescope",
+    "radio telescope"
+   ]
+  },
+  {
+   "value": "FOW_TRANSPONDER",
+   "label": "Retractable transponder",
+   "group": "Large (over 1,500 points)",
+   "detail": "FOW_TRANSPONDER · 3,000 chaos points in vanilla · type 35",
+   "amount": 3000,
+   "keywords": [
+    "fow transponder",
+    "retractable transponder"
+   ],
+   "model": "models/jc_environments/structures/military/transmitter_retractable/transmitter_retractable_antenna_lrg.lod",
+   "parts": 191,
+   "size_m": 23,
+   "vanilla_count": 7
+  },
+  {
+   "value": "SPHERE_TANK",
+   "label": "Sphere tank",
+   "group": "Large (over 1,500 points)",
+   "detail": "SPHERE_TANK · 2,500 chaos points in vanilla · type 22",
+   "amount": 2500,
+   "keywords": [
+    "sphere tank",
+    "sphere tank"
+   ],
+   "model": "models/jc_environments/structures/military/spheretank/spheretank_spheretank.lod",
+   "parts": 256,
+   "size_m": 18,
+   "vanilla_count": 26
+  },
+  {
+   "value": "WATER_TOWER",
+   "label": "Water tower",
+   "group": "Large (over 1,500 points)",
+   "detail": "WATER_TOWER · 2,000 chaos points in vanilla · type 27",
+   "amount": 2000,
+   "keywords": [
+    "water tower",
+    "water tower"
+   ]
+  }
+ ]
+}

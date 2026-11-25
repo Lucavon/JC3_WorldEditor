@@ -1,0 +1,19 @@
+{
+ "format": 1,
+ "class": "CAITrafficZone",
+ "about": "R4 tracks step (ai_objects.py); template: vanilla 33x44_monastery_01. Everything not set by the writer is a template value.",
+ "exposed": {
+  "zone_type": "traffic_zone.type",
+  "zone_radius": "traffic_zone.radius",
+  "zone_height": "traffic_zone.height",
+  "no_traffic": "traffic_zone.no_traffic",
+  "no_spawn": "traffic_zone.no_spawn",
+  "traffic_scalar": "traffic_zone.traffic_scalar",
+  "enabled_from_start": "traffic_zone.enabled_from_start"
+ },
+ "derived": {
+  "07879DC7": "traffic_zone.height (hash of zone_height)",
+  "C20F9866": "traffic_zone.radius (hash of zone_radius)"
+ },
+ "constants": {}
+}

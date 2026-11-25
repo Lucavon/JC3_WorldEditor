@@ -1,0 +1,318 @@
+{
+ "label": "People spot",
+ "tooltip": "A person or a guard group in the project's population location: a CContextActionRule (spawns one character) pointing at a vanilla CContextAction (the animation: pace, sentry, fishing, sweeping ...) at this spot, or, walking a patrol_path, the same rule pointing at a copy of that path's action; a group is a CCombatantRule with spawn points round the spot. 'use' only places the action without a rule (wandering civilians pick it up; the vanilla bench needs its bench prop, so it is experimental). The vanilla rules of the surrounding province also run (decision D9).",
+ "transform": ["pos", "yaw"],
+ "props": [
+  {
+   "name": "ground",
+   "type": "bool",
+   "label": "Snap to ground",
+   "default": true,
+   "tooltip": "On: it stands on the ground (its height is added to the ground's). Off: its height is a height above sea level."
+  },
+  {
+   "name": "role",
+   "type": "enum",
+   "label": "Who",
+   "default": "soldier",
+   "options": [
+    {
+     "value": "soldier",
+     "label": "soldier (Black Hand grunt)"
+    },
+    {
+     "value": "rebel",
+     "label": "rebel (after liberation)"
+    },
+    {
+     "value": "civilian",
+     "label": "civilian"
+    }
+   ],
+   "tooltip": "Character tags, weapon tags and behaviour tree of the rule: grunt + gen_soldier.bts, rebel, or civilian + civilian_std.bts. Rebels default to settlement status liberated, the others to oppressed.",
+   "vanilla": "CContextActionRule.character_tags"
+  },
+  {
+   "name": "behaviour",
+   "type": "enum",
+   "label": "Behaviour",
+   "default": "stand",
+   "options": [
+    {
+     "value": "stand",
+     "label": "stand (does an activity here)"
+    },
+    {
+     "value": "patrol",
+     "label": "patrol (walks a patrol path)"
+    },
+    {
+     "value": "group",
+     "label": "guard group (1-4 soldiers)"
+    },
+    {
+     "value": "use",
+     "label": "use (action only, experimental)"
+    }
+   ],
+   "tooltip": "stand: the activity below at this spot. patrol: walks the patrol_path named in Path. group: a CCombatantRule that spawns Count soldiers on spawn points in a ring round the spot. use: only the action, no character."
+  },
+  {
+   "name": "activity",
+   "type": "enum",
+   "label": "Activity",
+   "optional": true,
+   "show_if": {
+    "behaviour": [
+     "stand",
+     "use"
+    ]
+   },
+   "default": "pace",
+   "options": [
+    {
+     "value": "pace",
+     "label": "pace on the spot (soldier)"
+    },
+    {
+     "value": "sentry",
+     "label": "sentry guard (soldier)"
+    },
+    {
+     "value": "sit",
+     "label": "sit on a chair (soldier)"
+    },
+    {
+     "value": "lean",
+     "label": "lean on a wall (soldier)"
+    },
+    {
+     "value": "fish",
+     "label": "fish (civilian)"
+    },
+    {
+     "value": "sweep",
+     "label": "sweep the floor (civilian)"
+    },
+    {
+     "value": "graffiti",
+     "label": "clean graffiti (civilian)"
+    },
+    {
+     "value": "debris",
+     "label": "go through debris (civilian)"
+    },
+    {
+     "value": "bus_stop",
+     "label": "wait at a bus stop (civilian)"
+    },
+    {
+     "value": "binoculars",
+     "label": "look through binoculars (soldier)"
+    },
+    {
+     "value": "clipboard",
+     "label": "check a clipboard (soldier)"
+    },
+    {
+     "value": "pickaxe",
+     "label": "work with a pickaxe (civilian)"
+    },
+    {
+     "value": "grapes",
+     "label": "pick grapes, standing (civilian)"
+    },
+    {
+     "value": "grapes_kneel",
+     "label": "pick grapes, kneeling (civilian)"
+    },
+    {
+     "value": "band",
+     "label": "listen to a band (civilian)"
+    },
+    {
+     "value": "watch",
+     "label": "stand and look at a watch (civilian)"
+    },
+    {
+     "value": "photo",
+     "label": "tourist taking a photo (civilian)"
+    },
+    {
+     "value": "selfie",
+     "label": "tourist taking a selfie (civilian)"
+    },
+    {
+     "value": "railing",
+     "label": "lean on a railing (civilian)"
+    },
+    {
+     "value": "beg",
+     "label": "vagrant begging, sitting (civilian)"
+    },
+    {
+     "value": "bench",
+     "label": "bench (use)"
+    },
+    {
+     "value": "wall",
+     "label": "lean on a wall (use)"
+    }
+   ],
+   "tooltip": "The vanilla CContextAction the character performs (its animation graph). Soldier / rebel and civilian activities are not interchangeable; bench and wall are for behaviour use. Sitting on a chair or bench: place the seat prop itself (Add > Prop, a bench or cafe chair) and pick who sits there in its People group: the seat's own action then has its chair (people_spot 'sit' places the action alone, without the chair)."
+  },
+  {
+   "name": "path",
+   "type": "entity_ref",
+   "label": "Patrol path",
+   "ref_kind": "patrol_path",
+   "optional": true,
+   "show_if": {
+    "behaviour": "patrol"
+   },
+   "tooltip": "The patrol_path entity this person walks (a civilian walks it as a civilian, anyone else as a soldier). The path's own action stays in the AI location, inert; this spot writes its own copy in the population location so that the rule and the path sit in one file."
+  },
+  {
+   "name": "count",
+   "type": "int",
+   "label": "Soldiers",
+   "optional": true,
+   "show_if": {
+    "behaviour": "group"
+   },
+   "default": 3,
+   "min": 1,
+   "max": 4,
+   "slider": [
+    1,
+    4
+   ],
+   "tooltip": "Soldiers the group spawns (spawn_count; vanilla 1-4). The ring has count + 2 spawn points.",
+   "vanilla": "CCombatantRule.spawn_count"
+  },
+  {
+   "name": "radius",
+   "type": "float",
+   "label": "Ring radius",
+   "unit": "m",
+   "optional": true,
+   "show_if": {
+    "behaviour": "group"
+   },
+   "default": 3,
+   "min": 0.5,
+   "max": 30,
+   "slider": [
+    1,
+    10
+   ],
+   "tooltip": "Radius of the ring of spawn points round the spot."
+  },
+  {
+   "name": "tags",
+   "type": "string",
+   "label": "Character tags",
+   "optional": true,
+   "advanced": true,
+   "tooltip": "Override of the character tags (default by role: grunt, rebel; civilians keep the vanilla activity's, e.g. 'civilian oppressed male'). Vanilla: grunt / elite / sniper / police for soldiers.",
+   "vanilla": "CContextActionRule.character_tags"
+  },
+  {
+   "name": "time",
+   "type": "enum",
+   "label": "When",
+   "optional": true,
+   "default": "any",
+   "options": [
+    {
+     "value": "any",
+     "label": "any time"
+    },
+    {
+     "value": "day",
+     "label": "day (9:00-21:00)"
+    },
+    {
+     "value": "night",
+     "label": "night (21:00-9:00)"
+    }
+   ],
+   "tooltip": "Time window of the rule (CSpawnRule time_start / time_end, HHMM). Vanilla parked cars: any 2,175 rules, day 1,512, night 223.",
+   "vanilla": "CSpawnRule.time_start"
+  },
+  {
+   "name": "status",
+   "type": "enum",
+   "label": "Settlement status",
+   "optional": true,
+   "default": "any",
+   "options": [
+    {
+     "value": "any",
+     "label": "any"
+    },
+    {
+     "value": "oppressed",
+     "label": "oppressed (not liberated)"
+    },
+    {
+     "value": "liberated",
+     "label": "liberated"
+    }
+   ],
+   "tooltip": "Which state of the nearest settlement the rule needs (CSpawnRule settlement_status 0 / 1 / 2). Without a settlement of the project it follows the vanilla settlement nearest to the rule. Default by role (rebel: liberated, others: oppressed).",
+   "vanilla": "CSpawnRule.settlement_status"
+  },
+  {
+   "name": "chance",
+   "type": "float",
+   "label": "Chance",
+   "optional": true,
+   "default": 1.0,
+   "min": 0.01,
+   "max": 1,
+   "advanced": true,
+   "tooltip": "Probability the character appears when the rule activates (vanilla 1 on almost all).",
+   "vanilla": "CContextActionRule.chance"
+  },
+  {
+   "name": "distance_limit",
+   "type": "float",
+   "label": "Reach",
+   "unit": "m",
+   "optional": true,
+   "default": 1200,
+   "min": 50,
+   "max": 100000,
+   "advanced": true,
+   "tooltip": "The rule only spawns while the player is within this distance (vanilla 1200).",
+   "vanilla": "CSpawnRule.distance_limit"
+  },
+  {
+   "name": "location",
+   "type": "string",
+   "label": "Location file",
+   "optional": true,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Location (streamed set of objects, its own files, AABB and index row) this entity goes to: a lower-case name in the layer's locations.folder. Absent = the layer's locations.population. A name used by another step (props, statics, roads, ai, a building) is refused."
+  },
+  {
+   "name": "location_grid",
+   "type": "float",
+   "label": "Location grid",
+   "unit": "m",
+   "optional": true,
+   "min": 64,
+   "max": 4096,
+   "slider": [
+    128,
+    1024
+   ],
+   "step": 64,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Split into grid cells: the location name gets the suffix _<ix>x<iz> of the cell this size (counted from the world corner -16384) the entity stands in. Absent = no split."
+  }
+ ]
+}

@@ -1,0 +1,283 @@
+{
+  "label": "Settlement",
+  "tooltip": "Settlement: a town or base inside a province. A liberatable settlement (G4; docs/handbook/13-settlements.md). Draw its border like a province's, pick a type and name it. Entering the border discovers it (needs the story's settlement-discovery unlock; PDA icon, fast-travel target); destroying its required chaos objects (props with a Chaos object section) liberates it: banner, province completion, rebel swaps and liberated traffic. Progress survives save + load through a profile task of its own (the first liberation also adds chaos points and settlement counts to the player's profile / Steam achievements). Takes effect at a world start (restart). SL: a border / position change is live in the running game (settle_live), a new one after Sync (record) and fully after a restart.",
+  "group_help": {"Music": "The game's own music tracks; the picker plays a preview."},
+  "transform": ["pos"], "stored_yaw": "applied",
+  "common": {"name": {"help": "The record name: unique in the project (the game's saves store it)."}, "pos": {"label": "Origin", "show_axes": "xz", "links": ["edit.close_border_gaps", "area.rotate_border", "area.move_border"], "help": "Where the border is anchored; its points are relative to it.", "tooltip": "Where the border / line is anchored (x, z). Its points are relative to it; Rotate border / Move border turn or move the points."}},
+  "rules": [
+    {"id": "settlement.needs_border", "severity": "error", "field": "points", "when": {"prop_empty": ["points", "vanilla"]},
+     "text": "A settlement needs a border: draw at least 4 points (a vanilla edit names its record under Vanilla instead)."}
+  ],
+  "props": [
+    {
+      "name": "label", "help": "The settlement's name on the discovery and liberation banners.", "doc": "13-settlements.md#regions-provinces-and-settlements",
+      "type": "string",
+      "tooltip": "Settlement display name (all languages): the discovery banner, the liberation banner and the PDA map label."
+    },
+    {
+      "name": "names", "help": "The name in every language the game has.", "doc": "13-settlements.md#regions-provinces-and-settlements",
+      "type": "dict",
+      "optional": true,
+      "advanced": true,
+      "full_width": true,
+      "tooltip": "Settlement display name per language {language: text}: en, fr, de, it, es, ru, pl, ja, pt, es-419, ar (an \"en\" text is required; a missing language shows the en text). Without it `label` is every language's text. Set by the Earth import; stored as is."
+    },
+    {
+      "name": "vanilla",
+      "type": "string",
+      "optional": true,
+      "advanced": true,
+      "tooltip": "SL: the Name of a vanilla settlement / outpost record this entity edits (set when you drag one off the map's Vanilla settlements layer). Its points / type / invisible replace the vanilla record's; label, counted, music and the bools are not used. Live in the running game through settle_live (border, type, PDA); chaos objects the new border leaves out count for no settlement after the next start."
+    },
+    {
+      "name": "remove",
+      "type": "bool",
+      "optional": true,
+      "default": false,
+      "advanced": true,
+      "tooltip": "SL, with vanilla: the vanilla record leaves the revolution file (its CSettlement object is then never entered; off the PDA). Live: dropped at once (settle drop)."
+    },
+    {
+      "name": "points", "help": "The border: chaos objects inside it count for this settlement.", "doc": "13-settlements.md#regions-provinces-and-settlements",
+      "type": "list",
+      "item_type": "vec3",
+      "unit": "m",
+      "min_items": 4,
+      "max_spacing": 256,
+      "loop": true,
+      "no_self_cross": true,
+      "tooltip": "Border loop [x, y, z] in the entity's frame (y unused), >= 4 points, <= 256 m apart. Its centre (mean of the points) must lie inside one of the project's provinces; a chaos object belongs to the settlement whose border holds it (max 60). Settlements must not overlap."
+    },
+    {
+      "name": "type", "help": "Town, outpost, base …: the map icon and the kind of place.", "doc": "13-settlements.md#regions-provinces-and-settlements",
+      "type": "enum",
+      "options": [
+        {
+          "value": 0,
+          "label": "Village",
+          "group": "Civilian",
+          "detail": "type 0"
+        },
+        {
+          "value": 1,
+          "label": "Town",
+          "group": "Civilian",
+          "detail": "type 1"
+        },
+        {
+          "value": 2,
+          "label": "City",
+          "group": "Civilian",
+          "detail": "type 2"
+        },
+        {
+          "value": 3,
+          "label": "Capital",
+          "group": "Civilian",
+          "detail": "type 3"
+        },
+        {
+          "value": 4,
+          "label": "Lighthouse",
+          "group": "Civilian",
+          "detail": "type 4"
+        },
+        {
+          "value": 5,
+          "label": "Harbor",
+          "group": "Civilian",
+          "detail": "type 5"
+        },
+        {
+          "value": 6,
+          "label": "Airport",
+          "group": "Civilian",
+          "detail": "type 6"
+        },
+        {
+          "value": 7,
+          "label": "Train station",
+          "group": "Civilian",
+          "detail": "type 7"
+        },
+        {
+          "value": 8,
+          "label": "Farm",
+          "group": "Civilian",
+          "detail": "type 8"
+        },
+        {
+          "value": 9,
+          "label": "Prison",
+          "group": "Civilian",
+          "detail": "type 9"
+        },
+        {
+          "value": 10,
+          "label": "Press center",
+          "group": "Civilian",
+          "detail": "type 10"
+        },
+        {
+          "value": 11,
+          "label": "Overlook",
+          "group": "Civilian",
+          "detail": "type 11"
+        },
+        {
+          "value": 12,
+          "label": "Safehouse",
+          "group": "Civilian",
+          "detail": "type 12"
+        },
+        {
+          "value": 13,
+          "label": "Military outpost",
+          "group": "Military",
+          "detail": "type 13"
+        },
+        {
+          "value": 14,
+          "label": "Military base",
+          "group": "Military",
+          "detail": "type 14"
+        },
+        {
+          "value": 15,
+          "label": "Military airbase",
+          "group": "Military",
+          "detail": "type 15"
+        },
+        {
+          "value": 16,
+          "label": "Military radar",
+          "group": "Military",
+          "detail": "type 16"
+        },
+        {
+          "value": 17,
+          "label": "Boss",
+          "group": "Story and later game",
+          "detail": "type 17"
+        },
+        {
+          "value": 18,
+          "label": "Mission",
+          "group": "Story and later game",
+          "detail": "type 18"
+        },
+        {
+          "value": 19,
+          "label": "Province battle mission",
+          "group": "Story and later game",
+          "detail": "type 19"
+        },
+        {
+          "value": 20,
+          "label": "Monastery",
+          "group": "Story and later game",
+          "detail": "type 20"
+        },
+        {
+          "value": 21,
+          "label": "Sky fortress",
+          "group": "Story and later game",
+          "detail": "type 21"
+        },
+        {
+          "value": 22,
+          "label": "Detention camp",
+          "group": "Story and later game",
+          "detail": "type 22"
+        },
+        {
+          "value": 23,
+          "label": "Weapons depot",
+          "group": "Story and later game",
+          "detail": "type 23"
+        },
+        {
+          "value": 24,
+          "label": "Eden science station",
+          "group": "Story and later game",
+          "detail": "type 24"
+        },
+        {
+          "value": 25,
+          "label": "Topsec",
+          "group": "Story and later game",
+          "detail": "type 25"
+        },
+        {
+          "value": 26,
+          "label": "Prisoner processing",
+          "group": "Story and later game",
+          "detail": "type 26"
+        }
+      ],
+      "default": 13,
+      "vanilla": "SettlementInfo.Type (NRevolution::ESettlementType)",
+      "tooltip": "Settlement type: the PDA icon and the HUD kind. 0-12 civilian, 13-17 military, 20 monastery, 22-26 later-game types. Military types show on the map from the start (type 17 boss) and reset heat when completed."
+    },
+    {
+      "name": "counted", "help": "Counts for the province's liberation (needs chaos objects inside).", "doc": "13-settlements.md#regions-provinces-and-settlements",
+      "type": "bool",
+      "default": true,
+      "tooltip": "true (D7 default): the settlement has chaos records and a profile task; its province stays DISCOVERED until the settlement is liberated (rules with own_provinces_only / region_status 2 stop there until then). false: no records, it completes the moment the player enters it (PDA icon, fast travel); its province stays completed and chaos objects inside it do nothing for it."
+    },
+    {
+      "name": "invisible",
+      "type": "bool",
+      "optional": true,
+      "default": false,
+      "advanced": true,
+      "vanilla": "SettlementInfo.Invisible",
+      "tooltip": "Hides the PDA icon, the banners and the settlement in the completion count (and the liberation sequence). Not what counted=false does."
+    },
+    {
+      "name": "despawn_military_on_liberation",
+      "type": "bool",
+      "optional": true,
+      "default": true,
+      "advanced": true,
+      "vanilla": "CSettlement.despawn_military_on_liberation",
+      "tooltip": "Despawn the settlement's military when it is liberated."
+    },
+    {
+      "name": "on_complete_reset_heat",
+      "type": "bool",
+      "optional": true,
+      "default": false,
+      "advanced": true,
+      "vanilla": "CSettlement.on_complete_reset_heat",
+      "tooltip": "Reset the player's heat when the settlement is completed (military types do it anyway)."
+    },
+    {
+      "name": "music_track", "help": "Music while the player explores here.", "doc": "13-settlements.md#regions-provinces-and-settlements",
+      "type": "enum",
+      "optional": true,
+      "default": "none",
+      "options_from": "music_tracks",
+      "group": "Music",
+      "tooltip": "Settlement exploration music (CSettlement.music_track): a CMusicTrack of the vanilla regions / global_music; 'none' = the province's."
+    },
+    {
+      "name": "combat_music_track", "help": "Music during a fight here.", "doc": "13-settlements.md#regions-provinces-and-settlements",
+      "type": "enum",
+      "optional": true,
+      "default": "none",
+      "options_from": "music_tracks",
+      "group": "Music",
+      "tooltip": "Settlement combat music (CSettlement.combat_music_track)."
+    },
+    {
+      "name": "heat_music_track", "help": "Music while the player is wanted (heat) here.", "doc": "13-settlements.md#regions-provinces-and-settlements",
+      "type": "enum",
+      "optional": true,
+      "default": "none",
+      "options_from": "music_tracks",
+      "group": "Music",
+      "tooltip": "Settlement heat music (CSettlement.heat_music_track)."
+    }
+  ]
+}

@@ -1,0 +1,186 @@
+{
+ "about": "R3-c: stored transform parts a kind does not show: a turned border (applied: bake), a heading on a POI (ignored), tilt on a settlement / building (refused), tilt on a prop (allowed).",
+ "layers": [
+  {
+   "layer": {
+    "id": "lay_a",
+    "kind": "island",
+    "name": "Fixture isle",
+    "origin": [
+     -4096,
+     0
+    ],
+    "terrain": {
+     "shape": {
+      "kind": "ellipse"
+     }
+    }
+   },
+   "entities": [
+    {
+     "id": "ent_reg",
+     "kind": "region",
+     "name": "isle",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "Isle",
+      "province": "p",
+      "province_label": "P"
+     }
+    },
+    {
+     "id": "ent_prov",
+     "kind": "province",
+     "name": "p1",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 30,
+     "props": {
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        100,
+        0,
+        0
+       ],
+       [
+        100,
+        0,
+        100
+       ],
+       [
+        0,
+        0,
+        100
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_set",
+     "kind": "settlement",
+     "name": "s1",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "S",
+      "type": 13,
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        100,
+        0,
+        0
+       ],
+       [
+        100,
+        0,
+        100
+       ],
+       [
+        0,
+        0,
+        100
+       ]
+      ]
+     },
+     "tilt": 5
+    },
+    {
+     "id": "ent_poi",
+     "kind": "poi",
+     "name": "marker",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 45,
+     "props": {}
+    },
+    {
+     "id": "ent_b",
+     "kind": "building",
+     "name": "house",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "unit": "x"
+     },
+     "roll": -2
+    },
+    {
+     "id": "ent_prop",
+     "kind": "prop",
+     "name": "rock",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 10,
+     "props": {
+      "asset": "a.rbm"
+     },
+     "tilt": 8
+    }
+   ]
+  }
+ ],
+ "expect": [
+  {
+   "rule": "transform.heading_applied",
+   "entity": "ent_prov",
+   "field": "",
+   "severity": "info"
+  },
+  {
+   "rule": "transform.tilt_refused",
+   "entity": "ent_set",
+   "field": "",
+   "severity": "error"
+  },
+  {
+   "rule": "transform.heading_ignored",
+   "entity": "ent_poi",
+   "field": "",
+   "severity": "info"
+  },
+  {
+   "rule": "transform.tilt_refused",
+   "entity": "ent_b",
+   "field": "",
+   "severity": "error"
+  }
+ ]
+}

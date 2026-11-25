@@ -1,0 +1,48 @@
+{
+ "kernels": {
+  "h_sampler": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "smoothstep",
+      "Island.seabed",
+      "HeightmapIsland._bilinear",
+      "HeightmapIsland._uv",
+      "HeightmapIsland.seabed",
+      "HeightmapIsland.__call__"
+     ],
+     "constants": [
+      "SEA"
+     ]
+    },
+    {
+     "file": "tools/re/hm_window.py",
+     "functions": [
+      "Flipped.__getitem__"
+     ]
+    },
+    {
+     "file": "tools/re/worldlayout.py",
+     "constants": [
+      "VANILLA_MAPS"
+     ],
+     "functions": []
+    }
+   ],
+   "hash": "c3bba2630749fdd8a476ed37822dc05fb02d21a2"
+  },
+  "noise": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "Noise.value",
+      "Noise.fbm"
+     ]
+    }
+   ],
+   "hash": "6a4a94dbc3ca2246c3887d47a5dd095f7b7b750c"
+  }
+ }
+}

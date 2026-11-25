@@ -1,0 +1,63 @@
+{
+ "kernels": {
+  "mesher_adaptive": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_mesh_adaptive.py",
+     "functions": [],
+     "constants": [
+      "LATTICE",
+      "TILES",
+      "ROOT",
+      "SPHERE_CODES",
+      "MAX_QUADS",
+      "DIRECTIONS",
+      "SLOPE_FROM",
+      "SLOPE_TO"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "smoothstep"
+     ],
+     "constants": []
+    },
+    {
+     "file": "tools/re/terrain_mesh.py",
+     "constants": [
+      "XZ_PACK"
+     ],
+     "functions": []
+    }
+   ],
+   "hash": "364261f18e11eaa00f484af83f7b54c4b7b3135d"
+  },
+  "mesher_uniform": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_mesh_adaptive.py",
+     "functions": [],
+     "constants": [
+      "SLOPE_FROM",
+      "SLOPE_TO"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "smoothstep"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_mesh.py",
+     "constants": [
+      "XZ_PACK"
+     ],
+     "functions": []
+    }
+   ],
+   "hash": "1384d0f629136bfe6988e463a6057893414e6f94"
+  }
+ }
+}

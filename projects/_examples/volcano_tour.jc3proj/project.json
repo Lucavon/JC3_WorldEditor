@@ -1,0 +1,7 @@
+{
+  "format": "jc3proj",
+  "schema": 1,
+  "name": "volcano_tour",
+  "layers": ["island"],
+  "build": {"out": "build/volcano_tour", "index": "dlc/w901_scorpiongun/w901_scorpiongun_world.bin"}
+}

@@ -1,0 +1,19 @@
+{
+ "format": 1,
+ "name": "Crater",
+ "category": "Holes",
+ "source": {
+  "type": "radial",
+  "name": "crater"
+ },
+ "size_m": [
+  200,
+  200
+ ],
+ "interpret": "relief",
+ "defaults": {
+  "mode": "add",
+  "amount_m": 30.0,
+  "feather_m": 0.0
+ }
+}

@@ -1,0 +1,124 @@
+{
+ "label": "Parked vehicle",
+ "tooltip": "A parked car: a CPlacementRule with vehicle tags in the project's population location (locations.population). When the player is within the rule's reach and the time / status conditions hold, the game rolls the chance once and puts one random vehicle matching the tags here (snapped to the ground, facing the entity's yaw). Vanilla: 3,999 of 5,881 placement rules are parked cars. The game's spawn pools cap the live count, so a dense car park may show fewer cars than spots.",
+ "transform": ["pos", "yaw"],
+ "props": [
+  {
+   "name": "ground",
+   "type": "bool",
+   "label": "Snap to ground",
+   "default": true,
+   "tooltip": "On: it stands on the ground (its height is added to the ground's). Off: its height is a height above sea level."
+  },
+  {
+   "name": "tags",
+   "type": "string",
+   "label": "Vehicle tags",
+   "optional": true,
+   "required": true,
+   "default": "civilian car, ambient",
+   "tooltip": "Tag expression picking the vehicle definitions (all tags must match; '-tag' excludes). Checked against the game's vehicle definitions when you build: an expression that selects none is refused. Vanilla: 'civilian car, ambient' (1,372 rules), 'civilian car, ambient oppressed' (973), 'military,vehicle,ground,car,unarmored' (433), 'rebel,vehicle,ground,car,unarmored' (234).",
+   "vanilla": "CPlacementRule.spawn_tags"
+  },
+  {
+   "name": "chance",
+   "type": "float",
+   "label": "Chance",
+   "optional": true,
+   "default": 0.3,
+   "min": 0.01,
+   "max": 1,
+   "slider": [
+    0.05,
+    1
+   ],
+   "tooltip": "Probability that this spot gets a car when the rule activates (rolled once per activation). Vanilla: 0.3 on 1,955 rules, 1 on 1,353, 0.6, 0.1.",
+   "vanilla": "CPlacementRule.chance"
+  },
+  {
+   "name": "time",
+   "type": "enum",
+   "label": "When",
+   "optional": true,
+   "default": "any",
+   "options": [
+    {
+     "value": "any",
+     "label": "any time"
+    },
+    {
+     "value": "day",
+     "label": "day (9:00-21:00)"
+    },
+    {
+     "value": "night",
+     "label": "night (21:00-9:00)"
+    }
+   ],
+   "tooltip": "Time window of the rule (CSpawnRule time_start / time_end, HHMM). Vanilla parked cars: any 2,175 rules, day 1,512, night 223.",
+   "vanilla": "CSpawnRule.time_start"
+  },
+  {
+   "name": "status",
+   "type": "enum",
+   "label": "Settlement status",
+   "optional": true,
+   "default": "any",
+   "options": [
+    {
+     "value": "any",
+     "label": "any"
+    },
+    {
+     "value": "oppressed",
+     "label": "oppressed (not liberated)"
+    },
+    {
+     "value": "liberated",
+     "label": "liberated"
+    }
+   ],
+   "tooltip": "Which state of the nearest settlement the rule needs (CSpawnRule settlement_status 0 / 1 / 2). Without a settlement of the project it follows the vanilla settlement nearest to the rule.",
+   "vanilla": "CSpawnRule.settlement_status"
+  },
+  {
+   "name": "distance_limit",
+   "type": "float",
+   "label": "Reach",
+   "unit": "m",
+   "optional": true,
+   "default": 1200,
+   "min": 50,
+   "max": 100000,
+   "advanced": true,
+   "tooltip": "The rule only spawns while the player is within this distance (vanilla 1200).",
+   "vanilla": "CSpawnRule.distance_limit"
+  },
+  {
+   "name": "location",
+   "type": "string",
+   "label": "Location file",
+   "optional": true,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Location (streamed set of objects, its own files, AABB and index row) this entity goes to: a lower-case name in the layer's locations.folder. Absent = the layer's locations.population. A name used by another step (props, statics, roads, ai, a building) is refused."
+  },
+  {
+   "name": "location_grid",
+   "type": "float",
+   "label": "Location grid",
+   "unit": "m",
+   "optional": true,
+   "min": 64,
+   "max": 4096,
+   "slider": [
+    128,
+    1024
+   ],
+   "step": 64,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Split into grid cells: the location name gets the suffix _<ix>x<iz> of the cell this size (counted from the world corner -16384) the entity stands in. Absent = no split."
+  }
+ ]
+}

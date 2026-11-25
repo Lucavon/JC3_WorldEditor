@@ -1,0 +1,11 @@
+{
+ "label": "Road obstacle",
+ "tooltip": "A round obstacle on the road graph that traffic reacts to (CAIRoadObstacle, a SRoadOccupant of the AI road planner): cars drive round it, stop, turn back or slow down. Only roads of the road graph feel it; place it on a road (our roads and vanilla's alike), in the middle of a piece: an obstacle within 3 m of a graph node (road end, junction, the boundary between two pieces of a road) is never taken up by the road and cars ignore it (the build warns). Vanilla: 9,636 objects in 425 locations, 95 % of them 1-1.5 m 'avoid' obstacles, the rest roadblocks and broken bridges. Lives in the project's AI location (locations.ai).",
+ "transform": ["pos", "yaw"],
+ "props": [
+  {"name": "type", "type": "enum", "default": "avoid", "options": [{"value": "avoid", "label": "avoid (drive round it)"}, {"value": "stop", "label": "stop (wait)"}, {"value": "turn_around", "label": "turn around"}, {"value": "slow_down", "label": "slow down"}, {"value": "broken_bridge", "label": "broken bridge"}], "tooltip": "What traffic does (SRoadOccupant::EOccupantType 10-14). Vanilla: avoid 9,197, stop 389, broken bridge 31, turn around 19; slow down is unused.", "vanilla": "CAIRoadObstacle.obstacle_type", "vanilla_map": {"avoid": 10, "stop": 11, "turn_around": 12, "slow_down": 13, "broken_bridge": 14}},
+  {"name": "radius", "type": "float", "unit": "m", "default": 3.0, "min": 0.5, "slider": [0.5, 70], "tooltip": "Radius of the obstacle. Vanilla 0.8-70 m (1.25 m on 6,563; 8-30 m for roadblocks).", "vanilla": "CAIRoadObstacle.obstacle_radius"},
+  {"name": "faction", "type": "enum", "default": "all", "options": [{"value": "all", "label": "all vehicles"}, {"value": "civilian", "label": "civilians only"}, {"value": "authority", "label": "authority only"}, {"value": "resistance", "label": "resistance only"}], "tooltip": "Whose vehicles react (SRoadOccupant::EOccupantFaction). Vanilla: all 9,594, civilian 21, authority 21 (roadblocks that stop one side).", "vanilla": "CAIRoadObstacle.obstacle_faction", "vanilla_map": {"all": 0, "civilian": 1, "authority": 2, "resistance": 3}},
+  {"name": "enabled_from_start", "type": "bool", "default": true, "tooltip": "Active when the location loads (vanilla: off on 211 that scripts switch on; enable / disable events are not exposed).", "vanilla": "CAIRoadObstacle.enabled_from_start"}
+ ]
+}

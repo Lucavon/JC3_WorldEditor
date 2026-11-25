@@ -1,0 +1,49 @@
+# What a release takes from the repository (docs/work-plans/installer.md section 6). Read by tools/release/make_release.py.
+#
+#   + pattern    take these files          - pattern    but not these (a "-" always wins over a "+")
+#   ! pattern    take these files even where a "-" matches (an exception inside an excluded folder)
+#
+# A pattern is matched against the path with "/" separators. "*" matches any run of characters, "/" included, so
+# "tools/*" is everything below tools/. Only files of the git tree can match: nothing untracked is ever taken.
+# The built files (the DLL, the kernel, version.json, the notices) are added by make_release.py, not listed here.
+#
+# No documentation ships: the handbook shows the game's art, the rest are research notes. The release notes are the
+# exception: the version gate wants docs/releases/<version>.md in the release (updater plan UP-0).
+# The rule for what stays out: sources of the binaries, tests, reverse-engineering and bench tools, and every tool that
+# only a developer of the mod runs. Whether a tool left out is needed after all is what the clean-room test proves.
+
++ tools/*
++ godot/editor/*
++ docs/releases/*
++ projects/_examples/*
++ mod/jc3mod.ini
++ mod/jc3mod.meta.json
++ special-mods/*
++ LICENSE
+
+# tests
+- */test_*.py
+- */tests/*
+- tools/editor/e2e.py
+- tools/editor/run_godot_tests.py
+
+# sources of the binaries, and the tools that build them or a release
+- tools/native/*
+- tools/build-mod.cmd
+- tools/setup/wizard/*
+- tools/release/*
+
+# reverse engineering, benchmarks, developer helpers
+- tools/bench/*
+- tools/ghidra-scripts/*
+- tools/ghidra-headless.cmd
+- tools/wavelab/*
+- tools/harness-scripts/*
+- tools/manual_spots.py
+- tools/asset-test.cmd
+- tools/dropzone-install.cmd
+- tools/editor/pack_pc.py
+
+# never, whatever a "+" says
+- *.pyc
+- */__pycache__/*

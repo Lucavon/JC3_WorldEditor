@@ -1,0 +1,19 @@
+; JC3 map editor shell (Godot 4.7). Engine binaries live one level up (workspace/godot/).
+config_version=5
+
+[application]
+
+config/name="JC3 Map Editor"
+run/main_scene="res://boot.tscn"
+config/features=PackedStringArray("4.7")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/subwindows/embed_subwindows=false
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

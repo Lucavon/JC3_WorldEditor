@@ -1,0 +1,52 @@
+# Third-party tool binaries
+decomp-tools/
+community-tools-src/bin/
+
+# Community source repos (each has its own .git; reference only)
+community-tools-src/*/
+
+# Ghidra projects / databases
+*.gpr
+*.rep/
+*.lock
+*.lock~
+ghidra-projects/
+
+# Extracted / unpacked game data
+extracted/
+unpacked/
+
+# Build outputs
+build/
+out/
+.vs/
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.lib
+*.exp
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Symbol files and binaries of others (never commit)
+*.map
+untrusted/
+
+# Generated vanilla value tables (python tools/editor/vanilla_tables.py ensure); only the README is versioned
+tools/editor/schema/vanilla/*
+!tools/editor/schema/vanilla/README.md
+
+# The user's own project: untracked on purpose
+projects/isla_nicla.jc3proj/
+
+# Rust kernels: the lock files are sources here, whatever *.lock above says (tools/native/README.md)
+!tools/native/Cargo.lock
+!tools/native/crates/*/reference.lock
+
+# Release tooling: private strings for the leak gate (tools/release/make_release.py)
+tools/release/deny.local.txt

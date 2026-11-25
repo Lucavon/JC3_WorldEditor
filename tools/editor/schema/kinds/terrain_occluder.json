@@ -1,0 +1,30 @@
+{
+ "label": "Terrain occluder",
+ "tooltip": "A landscape occlusion box in the game's global terrain occluder list (terrain.occludersc; vanilla: 2,944 boxes of 128 m to 18 km, all buried inside mountains). The renderer skips whatever is completely hidden behind it, so it saves draw time behind mountains and ridges. It is never drawn, but a box that reaches the ground culls the visible terrain and objects behind it (a hole), so keep its top at least 10 m BELOW the ground everywhere under it (vanilla: 9.7 m or more, median 53 m). Performance only: nothing looks different when it is right. The island's Occluders setting 'auto' places boxes under the whole island by itself; use this for hand-placed ones. pos = box centre (y = world height, sea level 1024; vanilla boxes start at y 0, so centre y = half height). The box is axis-aligned in the engine, so yaw is 0 / 90 / 180 / 270 (90 and 270 swap x and z). Needs a game restart (the list is read once at start) and [dropzone] over_dlc=1; the map warns when the box top comes closer than 10 m to the island's ground.",
+ "transform": ["pos", "yaw"],
+ "props": [
+  {
+   "name": "yaw",
+   "label": "Yaw",
+   "type": "enum",
+   "default": 0,
+   "options": [
+    {"value": 0, "label": "0° (half x along X)"},
+    {"value": 90, "label": "90° (sides swapped)"},
+    {"value": 180, "label": "180°"},
+    {"value": 270, "label": "270° (sides swapped)"}
+   ],
+   "tooltip": "The landscape occluders are axis-aligned in vanilla (identity rotation in all 2,944 boxes), so only quarter turns: 90 and 270 swap the x and z half sizes."
+  },
+  {
+   "name": "half_extents",
+   "label": "Half size",
+   "type": "vec3",
+   "unit": "m",
+   "default": [128, 256, 128],
+   "min": 1,
+   "max": 9280,
+   "tooltip": "Half size along X, Y, Z (the full box is twice this). Vanilla: x 64 m to 9,280 m (median 512), y 64 to 1,920 (median 768), z 64 to 6,912 (median 448); vanilla boxes are multiples of 64 m, which is not required."
+  }
+ ]
+}

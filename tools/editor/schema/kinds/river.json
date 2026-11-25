@@ -1,0 +1,11 @@
+{
+ "label": "River (stepped water)",
+ "tooltip": "A river or stream above sea level as a chain of flat water boxes: the engine has no sloped or flowing water, so the build cuts the centre line into pieces no longer than the width, each an axis-aligned box round its piece at the mean height of its ends (flat steps down the valley, like terraced pools). Every piece is a CWaterBox (at most 128 per project with the lakes). Carve the river bed in the terrain yourself.",
+ "transform": ["pos"], "stored_yaw": "applied",
+ "common": {"pos": {"label": "Origin", "show_axes": "xz", "links": ["area.rotate_border", "area.move_border"], "tooltip": "Where the border / line is anchored (x, z). Its points are relative to it; Rotate border / Move border turn or move the points."}},
+ "props": [
+  {"name": "points", "type": "list", "item_type": "vec3", "unit": "m", "tooltip": "Centre line [x, y, z] in the entity's frame, upstream first; y = world height of the water surface there (sea level 1024)."},
+  {"name": "width", "type": "float", "unit": "m", "default": 20, "min": 1, "max": 512, "slider": [2, 100], "tooltip": "Water width; also the step length (shorter steps = smoother surface, more boxes)."},
+  {"name": "depth", "type": "float", "unit": "m", "default": 8, "min": 0.5, "max": 1000, "slider": [1, 50], "tooltip": "From the surface down to each box bottom; reach below the river bed."}
+ ]
+}

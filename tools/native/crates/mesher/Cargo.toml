@@ -1,0 +1,13 @@
+[package]
+name = "jc3-mesher"
+description = "Mesher (RS-4): heightfield_mesh, rim cuts, settle, constrain, groups, uniform_mesh."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+jc3-core.workspace = true
+# slope_dirs, the displacement Newton, the texel grid and the bounding-sphere code are RS-3's (the over-split loop of the mesher runs the writer's own tile maths)
+jc3-surface = { path = "../surface" }
+bytemuck.workspace = true
+rayon.workspace = true

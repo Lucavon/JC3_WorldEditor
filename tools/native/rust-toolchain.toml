@@ -1,0 +1,3 @@
+# "stable", not a version number: a pinned number is a separate rustup toolchain and would download one. Built with rustc 1.99.1; build.py records the version in current.json.
+[toolchain]
+channel = "stable"

@@ -1,0 +1,25 @@
+{
+ "format": 1,
+ "class": "CRegion",
+ "about": "region_place.py; template Region_1 (R9_regions §2.2)",
+ "exposed": {
+  "music_track": "region.music_track",
+  "combat_music_track": "region.combat_music_track",
+  "heat_music_track": "region.heat_music_track",
+  "on_enter_event": "region.on_enter_event",
+  "on_exit_event": "region.on_exit_event",
+  "do_complete_event": "region.do_complete_event",
+  "do_battle_mode_event": "region.do_battle_mode_event",
+  "do_peace_mode_event": "region.do_peace_mode_event",
+  "do_dlc2_mode_event": "region.do_dlc2_mode_event",
+  "leave_dlc2_mode_event": "region.leave_dlc2_mode_event"
+ },
+ "constants": {
+  "number": "never read: the property hash is absent from the exe (R9_regions §2.2)"
+ },
+ "hardcoded": {
+  "disable_fow_mission_name": "dropped (absent on the DLC regions): the template's mf100 tied our region to a story mission's fog-of-war lifting",
+  "06CF4B70": "unnamed event list, written empty (not traced)",
+  "2E76D2DF": "unnamed event list, written empty (not traced)"
+ }
+}

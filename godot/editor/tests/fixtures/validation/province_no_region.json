@@ -1,0 +1,120 @@
+{
+ "about": "A province whose parent is the layer (no region): province.needs_region on Parent. A region with a province of its own: clean.",
+ "layers": [
+  {
+   "layer": {
+    "id": "lay_a",
+    "kind": "island",
+    "name": "Fixture isle",
+    "origin": [
+     -4096,
+     0
+    ],
+    "terrain": {
+     "shape": {
+      "kind": "ellipse"
+     }
+    }
+   },
+   "entities": [
+    {
+     "id": "ent_prov_alone",
+     "kind": "province",
+     "name": "east",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        200.0
+       ],
+       [
+        0.0,
+        0,
+        200.0
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_reg",
+     "kind": "region",
+     "name": "isle",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "Isle",
+      "province": "isle_p",
+      "province_label": "Isle"
+     }
+    },
+    {
+     "id": "ent_prov_ok",
+     "kind": "province",
+     "name": "west",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        200.0
+       ],
+       [
+        0.0,
+        0,
+        200.0
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "expect": [
+  {
+   "rule": "province.needs_region",
+   "entity": "ent_prov_alone",
+   "field": "parent",
+   "severity": "error"
+  }
+ ]
+}

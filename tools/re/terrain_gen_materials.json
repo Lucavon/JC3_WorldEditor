@@ -1,0 +1,11145 @@
+{
+"about": "tools/re/terrain_gen_materials.py build; see its docstring",
+"count": 519,
+"format": 1,
+"materials": {
+"0": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_water_deep01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_water_deep01/default",
+"veg": []
+},
+"1": {
+"audio": "snow",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule1024",
+"proj": 0,
+"rgb": [
+207,
+177,
+123
+],
+"template": "new_snow_trees_low",
+"tree_hashes": {
+"1118364952": 12,
+"1286972145": 12,
+"1611845693": 12,
+"306418458": 12
+},
+"trees": {
+"dest_bush_med_01": 48
+},
+"user": "Snow Transition",
+"veg": [
+"tree_spruce_snow_transistion_02"
+]
+},
+"10": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_mountain_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Default",
+"veg": []
+},
+"100": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"n": 173,
+"name": "Meta151/Rule100",
+"proj": 0,
+"rgb": [
+171,
+159,
+126
+],
+"template": "new_rock_stripes",
+"tint": [
+121,
+122,
+123
+],
+"user": "Slope Rock Stripes",
+"veg": []
+},
+"1000": {
+"audio": "beach_sand",
+"game": "stone",
+"group": "paintable_resort_beach",
+"n": 3498,
+"name": "Meta104/Rule1000",
+"proj": 5,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_sand_beach",
+"tint": [
+124,
+125,
+126
+],
+"user": "Sand",
+"veg": []
+},
+"1001": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_resort_beach",
+"name": "Meta104/Rule1001",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"1002": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_resort_beach",
+"n": 31,
+"name": "Meta104/Rule1002",
+"proj": 0,
+"rgb": [
+45,
+39,
+30
+],
+"template": "new_rock_rough",
+"tint": [
+119,
+121,
+122
+],
+"user": "Rock Black",
+"veg": []
+},
+"1003": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_resort_beach",
+"n": 660,
+"name": "Meta104/Rule1003",
+"proj": 0,
+"rgb": [
+45,
+39,
+30
+],
+"template": "new_rock_rough",
+"tint": [
+124,
+128,
+131
+],
+"user": "Rock White",
+"veg": []
+},
+"1004": {
+"audio": "beach_sand",
+"game": "stone",
+"group": "paintable_resort_beach",
+"n": 799,
+"name": "Meta104/Rule1004",
+"proj": 5,
+"rgb": [
+78,
+69,
+51
+],
+"template": "new_sand_beach",
+"tint": [
+125,
+126,
+126
+],
+"user": "Sand Wet",
+"veg": []
+},
+"1005": {
+"audio": "beach_sand",
+"game": "stone",
+"group": "paintable_resort_beach",
+"name": "Meta104/Rule1005",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_sand",
+"user": "Underwater Sand",
+"veg": [
+"underwater_sand",
+"underwater_sand"
+]
+},
+"1006": {
+"audio": "mountain",
+"game": "dirt",
+"group": "master_mountain",
+"name": "Meta161/Rule1006",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Default",
+"veg": []
+},
+"1007": {
+"audio": "mountain",
+"game": "dirt",
+"group": "master_mountain",
+"n": 157,
+"name": "Meta161/Rule1007",
+"proj": 0,
+"rgb": [
+147,
+135,
+105
+],
+"template": "new_dirt_rocky",
+"tint": [
+124,
+125,
+125
+],
+"user": "Dirt",
+"veg": [
+"rockslide_bare_small"
+]
+},
+"1008": {
+"audio": "cliff",
+"game": "stone",
+"group": "master_mountain",
+"n": 16672,
+"name": "Meta161/Rule1008",
+"proj": 0,
+"rgb": [
+213,
+186,
+135
+],
+"template": "new_rock_chipped",
+"tint": [
+133,
+146,
+159
+],
+"user": "Convex Rock Chipped",
+"veg": [
+"dirt_ground_02"
+]
+},
+"1009": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_mountain",
+"n": 48152,
+"name": "Meta161/Rule1009",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"tint": [
+103,
+110,
+116
+],
+"user": "Concave Rock Rough",
+"veg": []
+},
+"101": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"name": "Meta151/Rule101",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"user": "Slope Rock Rough",
+"veg": [
+"cave_hanging_roots"
+]
+},
+"1010": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_mountain",
+"n": 72,
+"name": "Meta161/Rule1010",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+123,
+124,
+126
+],
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Concave Rock RockSlide",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"1011": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_mountain",
+"n": 3688,
+"name": "Meta161/Rule1011",
+"proj": 0,
+"rgb": [
+207,
+174,
+123
+],
+"template": "new_rock_eroded",
+"tint": [
+138,
+149,
+160
+],
+"user": "Slope Rock Eroded",
+"veg": []
+},
+"1012": {
+"audio": "cliff",
+"game": "stone",
+"group": "master_mountain",
+"n": 995,
+"name": "Meta161/Rule1012",
+"proj": 0,
+"rgb": [
+147,
+141,
+108
+],
+"template": "new_rock_smooth",
+"tint": [
+138,
+150,
+162
+],
+"user": "Slope Rock Smooth",
+"veg": []
+},
+"1013": {
+"audio": "cliff",
+"game": "stone",
+"group": "master_mountain",
+"n": 4902,
+"name": "Meta161/Rule1013",
+"proj": 0,
+"rgb": [
+168,
+159,
+129
+],
+"template": "new_rock_stripes",
+"tint": [
+123,
+134,
+145
+],
+"user": "Slope Rock Stripes",
+"veg": []
+},
+"1014": {
+"audio": "cliff",
+"game": "stone",
+"group": "master_mountain",
+"n": 6295,
+"name": "Meta161/Rule1014",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"tint": [
+135,
+146,
+157
+],
+"user": "Slope Rock Rough",
+"veg": []
+},
+"1015": {
+"audio": "meadow",
+"game": "dirt",
+"group": "paintable_field_crops",
+"name": "Meta88/Rule1015",
+"proj": 4,
+"rgb": [
+213,
+192,
+132
+],
+"template": "new_field_rows",
+"user": "Crops",
+"veg": [
+"dirt_ground_02",
+"field_crops_carrot_01",
+"field_crops_carrot_01",
+"field_dirt"
+]
+},
+"102": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"name": "Meta151/Rule102",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"user": "Stalactites",
+"veg": []
+},
+"1021": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_scrubland_rocks",
+"name": "Meta162/Rule1021",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "scrubland_forest_01/default",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush_low"
+]
+},
+"1022": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_scrubland_rocks",
+"n": 2,
+"name": "Meta162/Rule1022",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+108,
+109,
+109
+],
+"tree_hashes": {
+"1050760091": 4,
+"1185669127": 4,
+"1286501588": 30,
+"1781237715": 4,
+"1921566931": 10,
+"2676872379": 10,
+"2922184322": 10,
+"3388005977": 20,
+"3814606258": 8,
+"3819643190": 8,
+"499991273": 2,
+"620508988": 2
+},
+"trees": {
+"?": 12,
+"dest_bush_huge_01": 10,
+"dest_bush_lg_01": 8,
+"dest_bush_med_01": 28,
+"dest_bush_sm_01": 40,
+"dest_tree_huge_01": 2,
+"dest_tree_med_sea_pine_01": 2,
+"pass_through_bush_01": 10
+},
+"user": "Slope Bush Forest",
+"veg": [
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush"
+]
+},
+"1023": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_scrubland_rocks",
+"n": 657,
+"name": "Meta162/Rule1023",
+"proj": 4,
+"rgb": [
+96,
+93,
+21
+],
+"template": "new_grass_wild",
+"tint": [
+125,
+127,
+129
+],
+"tree_hashes": {
+"1050760091": 10,
+"1185669127": 10,
+"1286501588": 75,
+"1781237715": 10,
+"1921566931": 25,
+"2676872379": 25,
+"2922184322": 25,
+"3388005977": 50,
+"3814606258": 20,
+"3819643190": 20,
+"499991273": 5,
+"620508988": 5
+},
+"trees": {
+"?": 30,
+"dest_bush_huge_01": 25,
+"dest_bush_lg_01": 20,
+"dest_bush_med_01": 70,
+"dest_bush_sm_01": 100,
+"dest_tree_huge_01": 5,
+"dest_tree_med_sea_pine_01": 5,
+"pass_through_bush_01": 25
+},
+"user": "Bush Forest",
+"veg": [
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush"
+]
+},
+"103": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"n": 690,
+"name": "Meta151/Rule103",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"tint": [
+126,
+126,
+127
+],
+"user": "Concave Rock Stalactites",
+"veg": [
+"cave_hanging_roots",
+"cave_hanging_roots",
+"cave_stalactites",
+"cave_stalactites"
+]
+},
+"104": {
+"audio": "shrub",
+"game": "dirt",
+"group": "master_scrubland_high",
+"name": "Meta175/Rule104",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "scrubland_bush_01/default",
+"veg": []
+},
+"105": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_oak_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_oak_01_notrees/default",
+"veg": []
+},
+"106": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_high",
+"n": 394,
+"name": "Meta175/Rule106",
+"proj": 4,
+"rgb": [
+147,
+105,
+48
+],
+"template": "new_grass_wild",
+"tint": [
+126,
+126,
+126
+],
+"user": "Grass",
+"veg": [
+"grass_wild_dry_low",
+"grass_wild_lush",
+"grass_wild_lush_low",
+"grass_wild_lush_low"
+]
+},
+"107": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_high",
+"n": 301,
+"name": "Meta175/Rule107",
+"proj": 4,
+"rgb": [
+147,
+105,
+48
+],
+"template": "new_grass_wild_variation",
+"tint": [
+127,
+127,
+127
+],
+"user": "Grass_variation",
+"veg": [
+"grass_wild_dry_low",
+"grass_wild_lush",
+"grass_wild_lush_low",
+"grass_wild_lush_low"
+]
+},
+"108": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_high",
+"n": 365,
+"name": "Meta175/Rule108",
+"proj": 4,
+"rgb": [
+84,
+75,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+126,
+126,
+126
+],
+"tree_hashes": {
+"1921566931": 14,
+"2676872379": 2,
+"3388005977": 12,
+"3814606258": 1,
+"3819643190": 2
+},
+"trees": {
+"dest_bush_huge_01": 2,
+"dest_bush_lg_01": 1,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 14
+},
+"user": "Bushes",
+"veg": [
+"bushes_lush_large",
+"grass_wild_lush_low",
+"grass_wild_lush_low",
+"scrubland_grass_01"
+]
+},
+"109": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"n": 194,
+"name": "Meta175/Rule109",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+128,
+129,
+130
+],
+"tree_hashes": {
+"1921566931": 24,
+"3388005977": 24,
+"3973576481": 32
+},
+"trees": {
+"dest_bush_med_01": 24,
+"dest_bush_sm_01": 24,
+"fracture_temp": 32
+},
+"user": "Slope Rock Grass Variation",
+"veg": [
+"bushes_lush_small"
+]
+},
+"11": {
+"audio": "shrub",
+"game": "dirt",
+"group": "paintable_scrubland_bush_dense",
+"name": "Meta164/Rule11",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "scrubland_bush_dense_01/default",
+"veg": []
+},
+"110": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"n": 26,
+"name": "Meta175/Rule110",
+"proj": 0,
+"rgb": [
+129,
+126,
+105
+],
+"template": "new_rock_rockslide",
+"tint": [
+102,
+101,
+101
+],
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_bare_medium",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"111": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"n": 237,
+"name": "Meta175/Rule111",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+110,
+110,
+109
+],
+"user": "Cavity Rock Rough",
+"veg": []
+},
+"112": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"n": 617,
+"name": "Meta175/Rule112",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+109,
+108,
+108
+],
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 2,
+"1286501588": 15,
+"1781237715": 2,
+"1921566931": 5,
+"2676872379": 5,
+"2922184322": 5,
+"3388005977": 10,
+"3814606258": 4,
+"3819643190": 4,
+"499991273": 1,
+"620508988": 1
+},
+"trees": {
+"?": 6,
+"dest_bush_huge_01": 5,
+"dest_bush_lg_01": 4,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 20,
+"dest_tree_huge_01": 1,
+"dest_tree_med_sea_pine_01": 1,
+"pass_through_bush_01": 5
+},
+"user": "Slope Cavity Rockslide",
+"veg": [
+"bushes_rocks_cluster_lush",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"113": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"n": 613,
+"name": "Meta175/Rule113",
+"proj": 0,
+"rgb": [
+213,
+186,
+135
+],
+"template": "new_rock_chipped",
+"tint": [
+130,
+133,
+136
+],
+"user": "Convexity Rock Chipped",
+"veg": [
+"grass_wild_lush"
+]
+},
+"114": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_mixed_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_mixed_01_noveg/default",
+"veg": []
+},
+"115": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_underwater",
+"name": "Meta1/Rule115",
+"proj": 0,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "TempFix",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush",
+"grass_wild_lush_low"
+]
+},
+"116": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_high",
+"n": 359,
+"name": "Meta175/Rule116",
+"proj": 4,
+"rgb": [
+90,
+69,
+15
+],
+"template": "new_grass_wild_variation",
+"tint": [
+125,
+126,
+126
+],
+"tree_hashes": {
+"1921566931": 68,
+"2676872379": 8,
+"3388005977": 60,
+"3814606258": 2,
+"3819643190": 10,
+"3973576481": 16
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 70,
+"dest_bush_sm_01": 68,
+"fracture_temp": 16
+},
+"user": "Bushes Variation",
+"veg": [
+"bushes_dry_large",
+"bushes_lush_large",
+"bushes_lush_large",
+"bushes_lush_small"
+]
+},
+"117": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"n": 719,
+"name": "Meta175/Rule117",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+127,
+128,
+129
+],
+"tree_hashes": {
+"1286501588": 64,
+"1921566931": 14,
+"2676872379": 2,
+"3388005977": 44,
+"3814606258": 1,
+"3819643190": 2,
+"3973576481": 32
+},
+"trees": {
+"dest_bush_huge_01": 2,
+"dest_bush_lg_01": 1,
+"dest_bush_med_01": 46,
+"dest_bush_sm_01": 78,
+"fracture_temp": 32
+},
+"user": "Slope Rock Grass",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_lush_large"
+]
+},
+"118": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"n": 208,
+"name": "Meta175/Rule118",
+"proj": 0,
+"rgb": [
+207,
+171,
+129
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+126,
+126,
+126
+],
+"tree_hashes": {
+"1221314242": 15,
+"1286501588": 64,
+"1921566931": 16,
+"2619326252": 8,
+"3388005977": 32,
+"3973576481": 32,
+"4059514091": 16
+},
+"trees": {
+"dest_bush_med_01": 32,
+"dest_bush_sm_01": 80,
+"fracture_temp": 71
+},
+"user": "Slope Rock Grass Variation 2",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_lush_coastal_small"
+]
+},
+"119": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "",
+"name": "Meta177/default",
+"proj": 0,
+"rgb": [
+147,
+162,
+165
+],
+"template": "new_cobblestone",
+"user": "Cobblestone",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"dirt_ground_02"
+]
+},
+"12": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_mountain_01/Rule1",
+"proj": 0,
+"rgb": [
+147,
+135,
+105
+],
+"template": "new_dirt_rocky",
+"user": "Dirt",
+"veg": [
+"rockslide_bare_small"
+]
+},
+"120": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"n": 303,
+"name": "Meta175/Rule120",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+129,
+132,
+134
+],
+"user": "Slope Rock Convexity",
+"veg": []
+},
+"121": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_cobblestone_round",
+"name": "Meta178/Rule121",
+"proj": 0,
+"rgb": [
+156,
+174,
+171
+],
+"template": "new_cobblestone",
+"user": "Cobblestone",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"dirt_ground_02"
+]
+},
+"122": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_cobblestone_round",
+"name": "Meta178/Rule122",
+"proj": 0,
+"rgb": [
+129,
+147,
+147
+],
+"template": "new_cobblestone",
+"user": "Variation",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"dirt_ground_02"
+]
+},
+"123": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_mixed_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_mixed_01_notrees/default",
+"veg": []
+},
+"124": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"name": "Meta175/Rule124",
+"proj": 0,
+"rgb": [
+207,
+171,
+129
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {
+"1068675710": 16,
+"1221314242": 15,
+"1897562189": 4,
+"1921566931": 16,
+"1958782914": 16,
+"2619326252": 8,
+"4059514091": 16
+},
+"trees": {
+"dest_bush_sm_01": 16,
+"fracture_temp": 39,
+"pass_through_dust_01": 41
+},
+"user": "Slope Rock Grass Coast",
+"veg": [
+"bushes_lush_coastal_small",
+"bushes_spanish_broom"
+]
+},
+"125": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_high",
+"name": "Meta175/Rule125",
+"proj": 0,
+"rgb": [
+111,
+93,
+66
+],
+"template": "new_rockforest_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 2,
+"1286501588": 15,
+"1781237715": 2,
+"1921566931": 5,
+"2676872379": 5,
+"2922184322": 5,
+"3388005977": 10,
+"3814606258": 4,
+"3819643190": 4,
+"499991273": 1,
+"620508988": 1
+},
+"trees": {
+"?": 6,
+"dest_bush_huge_01": 5,
+"dest_bush_lg_01": 4,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 20,
+"dest_tree_huge_01": 1,
+"dest_tree_med_sea_pine_01": 1,
+"pass_through_bush_01": 5
+},
+"user": "Rock Forest Rockslide",
+"veg": [
+"bushes_rocks_cluster_lush",
+"grass_wild_lush_low",
+"rockslide_bare_small"
+]
+},
+"126": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_high",
+"name": "Meta175/Rule126",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1286501588": 20,
+"1921566931": 38,
+"2400374229": 16,
+"2676872379": 8,
+"2922184322": 10,
+"3388005977": 54,
+"3814606258": 2,
+"3819643190": 10,
+"449379621": 2,
+"734679435": 16
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 64,
+"dest_bush_sm_01": 58,
+"dest_tree_huge_cypress_01": 2,
+"dest_tree_lg_cypress_01": 32,
+"pass_through_bush_01": 10
+},
+"user": "Field Border Bushes2",
+"veg": [
+"bushes_dry_large",
+"dirt_ground_02",
+"field_border_cypress",
+"field_border_cypress"
+]
+},
+"127": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_high",
+"name": "Meta175/Rule127",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1286501588": 20,
+"1921566931": 38,
+"2400374229": 16,
+"2676872379": 8,
+"2922184322": 10,
+"3388005977": 54,
+"3814606258": 2,
+"3819643190": 10,
+"449379621": 2,
+"734679435": 16
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 64,
+"dest_bush_sm_01": 58,
+"dest_tree_huge_cypress_01": 2,
+"dest_tree_lg_cypress_01": 32,
+"pass_through_bush_01": 10
+},
+"user": "Field Border Bushes",
+"veg": [
+"bushes_dry_large",
+"dirt_ground_02",
+"field_border_cypress",
+"field_border_cypress"
+]
+},
+"128": {
+"audio": "mountain",
+"game": "dirt",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule128",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "scrubland_bush_01/default",
+"veg": []
+},
+"129": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule129",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "Grass",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush",
+"grass_wild_lush_low"
+]
+},
+"13": {
+"audio": "mountain",
+"game": "sand",
+"group": "",
+"name": "default_beach01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_beach01/default",
+"veg": []
+},
+"130": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule130",
+"proj": 4,
+"rgb": [
+75,
+72,
+15
+],
+"template": "new_grass_wild_variation",
+"user": "Grass_variation",
+"veg": [
+"dirt_ground_02",
+"grass_wild_lush",
+"grass_wild_lush",
+"grass_wild_lush_low"
+]
+},
+"131": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule131",
+"proj": 4,
+"rgb": [
+84,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1921566931": 14,
+"2676872379": 2,
+"3388005977": 12,
+"3814606258": 1,
+"3819643190": 2
+},
+"trees": {
+"dest_bush_huge_01": 2,
+"dest_bush_lg_01": 1,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 14
+},
+"user": "Bushes",
+"veg": [
+"bushes_lush_large",
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush_low"
+]
+},
+"132": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_forest_evergreen_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_forest_evergreen_01_noveg/default",
+"veg": []
+},
+"133": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule133",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {
+"1921566931": 12,
+"3388005977": 12,
+"3973576481": 16
+},
+"trees": {
+"dest_bush_med_01": 12,
+"dest_bush_sm_01": 12,
+"fracture_temp": 16
+},
+"user": "Slope Rock Grass Variation",
+"veg": [
+"bushes_lush_small"
+]
+},
+"134": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule134",
+"proj": 0,
+"rgb": [
+129,
+126,
+105
+],
+"template": "new_rock_rockslide",
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_bare_medium",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"135": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule135",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"user": "Cavity Rock Rough",
+"veg": []
+},
+"136": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_forest_evergreen_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_forest_evergreen_01_notrees/default",
+"veg": []
+},
+"137": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule137",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 2,
+"1286501588": 15,
+"1781237715": 2,
+"1921566931": 5,
+"2676872379": 5,
+"2922184322": 5,
+"3388005977": 10,
+"3814606258": 4,
+"3819643190": 4,
+"499991273": 1,
+"620508988": 1
+},
+"trees": {
+"?": 6,
+"dest_bush_huge_01": 5,
+"dest_bush_lg_01": 4,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 20,
+"dest_tree_huge_01": 1,
+"dest_tree_med_sea_pine_01": 1,
+"pass_through_bush_01": 5
+},
+"user": "Slope Cavity Rockslide",
+"veg": [
+"bushes_rocks_cluster_lush",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"138": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule138",
+"proj": 0,
+"rgb": [
+213,
+186,
+135
+],
+"template": "new_rock_chipped",
+"user": "Convexity Rock Chipped",
+"veg": [
+"grass_wild_lush"
+]
+},
+"139": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule139",
+"proj": 4,
+"rgb": [
+255,
+246,
+150
+],
+"template": "new_sand_beach_grass_transition",
+"tree_hashes": {
+"3825307379": 24,
+"431596865": 13
+},
+"trees": {
+"dest_palm_sm_01": 13,
+"pass_through_bush_01": 24
+},
+"user": "Beach Transition Grass",
+"veg": [
+"bushes_palms",
+"grass_wild_lush_beach_tall"
+]
+},
+"14": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "master_scrubland",
+"n": 30,
+"name": "Meta107/Rule14",
+"proj": 4,
+"rgb": [
+255,
+246,
+150
+],
+"template": "new_sand_beach_grass_transition",
+"tint": [
+129,
+132,
+135
+],
+"tree_hashes": {
+"3825307379": 24,
+"431596865": 13
+},
+"trees": {
+"dest_palm_sm_01": 13,
+"pass_through_bush_01": 24
+},
+"user": "Beach Transition Grass",
+"veg": [
+"bushes_palms",
+"grass_wild_lush_beach_tall"
+]
+},
+"140": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_default_scrubland_bush_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_default_scrubland_bush_01_noveg/default",
+"veg": []
+},
+"141": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule141",
+"proj": 4,
+"rgb": [
+90,
+69,
+15
+],
+"template": "new_grass_wild_variation",
+"tree_hashes": {
+"1921566931": 70,
+"2676872379": 8,
+"2922184322": 23,
+"314810305": 16,
+"3388005977": 48,
+"3814606258": 2,
+"3819643190": 10
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 58,
+"dest_bush_sm_01": 70,
+"dest_tree_lg_01": 16,
+"pass_through_bush_01": 23
+},
+"user": "Bushes Variation",
+"veg": [
+"bushes_dry_large",
+"bushes_dry_small",
+"bushes_lush_large",
+"bushes_lush_large"
+]
+},
+"142": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule142",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {
+"1286501588": 32,
+"1921566931": 14,
+"2676872379": 2,
+"3388005977": 28,
+"3814606258": 1,
+"3819643190": 2,
+"3973576481": 16
+},
+"trees": {
+"dest_bush_huge_01": 2,
+"dest_bush_lg_01": 1,
+"dest_bush_med_01": 30,
+"dest_bush_sm_01": 46,
+"fracture_temp": 16
+},
+"user": "Slope Rock Grass",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_lush_large"
+]
+},
+"143": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_bush_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_bush_01_notrees/default",
+"veg": []
+},
+"144": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule144",
+"proj": 0,
+"rgb": [
+207,
+171,
+129
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {
+"1221314242": 15,
+"1286501588": 32,
+"1921566931": 16,
+"2619326252": 8,
+"3388005977": 16,
+"3973576481": 16,
+"4059514091": 16
+},
+"trees": {
+"dest_bush_med_01": 16,
+"dest_bush_sm_01": 48,
+"fracture_temp": 55
+},
+"user": "Slope Rock Grass Variation 2",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_lush_coastal_small"
+]
+},
+"145": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule145",
+"proj": 4,
+"rgb": [
+255,
+246,
+150
+],
+"template": "new_sand_beach_grass_transition",
+"tree_hashes": {
+"3825307379": 24,
+"431596865": 13
+},
+"trees": {
+"dest_palm_sm_01": 13,
+"pass_through_bush_01": 24
+},
+"user": "Sand Patches",
+"veg": [
+"bushes_palms",
+"grass_wild_lush_beach_tall"
+]
+},
+"146": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_default_scrubland_forest_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_default_scrubland_forest_01_noveg/default",
+"veg": []
+},
+"147": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule147",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"user": "Slope Rock Convexity",
+"veg": []
+},
+"148": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule148",
+"proj": 4,
+"rgb": [
+75,
+72,
+15
+],
+"template": "new_grass_wild_variation",
+"user": "Grass Coast",
+"veg": [
+"flower_white_small",
+"flower_yellow_small",
+"grass_wild_lush",
+"grass_wild_lush"
+]
+},
+"149": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_default_scrubland_forest_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_default_scrubland_forest_01_notrees/default",
+"veg": []
+},
+"15": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_scrubland_bush_dense",
+"n": 252,
+"name": "Meta164/Rule15",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+125,
+125,
+126
+],
+"tree_hashes": {
+"1068675710": 16,
+"1286501588": 32,
+"1897562189": 4,
+"1921566931": 42,
+"1958782914": 16,
+"2676872379": 4,
+"2922184322": 23,
+"314810305": 16,
+"3388005977": 40,
+"3814606258": 2,
+"3819643190": 4,
+"3973576481": 16
+},
+"trees": {
+"dest_bush_huge_01": 4,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 44,
+"dest_bush_sm_01": 74,
+"dest_tree_lg_01": 16,
+"fracture_temp": 16,
+"pass_through_bush_01": 23,
+"pass_through_dust_01": 41
+},
+"user": "Bush Dense",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_dry_small",
+"bushes_lush_large",
+"bushes_spanish_broom"
+]
+},
+"150": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule150",
+"proj": 4,
+"rgb": [
+75,
+72,
+15
+],
+"template": "new_grass_wild_variation",
+"tree_hashes": {
+"1068675710": 32,
+"1221314242": 30,
+"1897562189": 8,
+"1921566931": 32,
+"1958782914": 32,
+"2619326252": 16,
+"4059514091": 32
+},
+"trees": {
+"dest_bush_sm_01": 32,
+"fracture_temp": 78,
+"pass_through_dust_01": 82
+},
+"user": "Bushes Coast",
+"veg": [
+"bushes_lush_coastal_small",
+"bushes_lush_coastal_small",
+"bushes_spanish_broom",
+"flower_white_small"
+]
+},
+"151": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule151",
+"proj": 0,
+"rgb": [
+207,
+171,
+129
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {
+"1068675710": 16,
+"1221314242": 15,
+"1897562189": 4,
+"1921566931": 16,
+"1958782914": 16,
+"2619326252": 8,
+"4059514091": 16
+},
+"trees": {
+"dest_bush_sm_01": 16,
+"fracture_temp": 39,
+"pass_through_dust_01": 41
+},
+"user": "Slope Rock Grass Coast",
+"veg": [
+"bushes_lush_coastal_small",
+"bushes_spanish_broom"
+]
+},
+"152": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_pastoral_grass_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_pastoral_grass_noveg/default",
+"veg": []
+},
+"153": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule153",
+"proj": 0,
+"rgb": [
+111,
+93,
+66
+],
+"template": "new_rockforest_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 2,
+"1286501588": 15,
+"1781237715": 2,
+"1921566931": 5,
+"2676872379": 5,
+"2922184322": 5,
+"3388005977": 10,
+"3814606258": 4,
+"3819643190": 4,
+"499991273": 1,
+"620508988": 1
+},
+"trees": {
+"?": 6,
+"dest_bush_huge_01": 5,
+"dest_bush_lg_01": 4,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 20,
+"dest_tree_huge_01": 1,
+"dest_tree_med_sea_pine_01": 1,
+"pass_through_bush_01": 5
+},
+"user": "Rock Forest Rockslide",
+"veg": [
+"bushes_rocks_cluster_lush",
+"grass_wild_lush_low",
+"rockslide_bare_small"
+]
+},
+"154": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule154",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1286501588": 20,
+"1921566931": 38,
+"2400374229": 16,
+"2676872379": 8,
+"2922184322": 10,
+"3388005977": 54,
+"3814606258": 2,
+"3819643190": 10,
+"449379621": 2,
+"734679435": 16
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 64,
+"dest_bush_sm_01": 58,
+"dest_tree_huge_cypress_01": 2,
+"dest_tree_lg_cypress_01": 32,
+"pass_through_bush_01": 10
+},
+"user": "Field Border Bushes2",
+"veg": [
+"bushes_dry_large",
+"dirt_ground_02",
+"field_border_cypress",
+"field_border_cypress"
+]
+},
+"155": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland_backup",
+"name": "Meta176/Rule155",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1286501588": 20,
+"1921566931": 38,
+"2400374229": 16,
+"2676872379": 8,
+"2922184322": 10,
+"3388005977": 54,
+"3814606258": 2,
+"3819643190": 10,
+"449379621": 2,
+"734679435": 16
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 64,
+"dest_bush_sm_01": 58,
+"dest_tree_huge_cypress_01": 2,
+"dest_tree_lg_cypress_01": 32,
+"pass_through_bush_01": 10
+},
+"user": "Field Border Bushes",
+"veg": [
+"bushes_dry_large",
+"dirt_ground_02",
+"field_border_cypress",
+"field_border_cypress"
+]
+},
+"156": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 2491,
+"name": "Meta107/Rule156",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+133,
+140,
+147
+],
+"tree_hashes": {
+"1921566931": 12,
+"3388005977": 12,
+"3973576481": 16
+},
+"trees": {
+"dest_bush_med_01": 12,
+"dest_bush_sm_01": 12,
+"fracture_temp": 16
+},
+"user": "Slope Rock Grass Variation",
+"veg": [
+"bushes_lush_small"
+]
+},
+"157": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 4884,
+"name": "Meta107/Rule157",
+"proj": 0,
+"rgb": [
+129,
+126,
+105
+],
+"template": "new_rock_rockslide",
+"tint": [
+95,
+96,
+97
+],
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_bare_medium",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"158": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 13326,
+"name": "Meta107/Rule158",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+108,
+114,
+119
+],
+"user": "Cavity Rock Rough",
+"veg": []
+},
+"159": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 12149,
+"name": "Meta107/Rule159",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+104,
+108,
+111
+],
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 2,
+"1286501588": 15,
+"1781237715": 2,
+"1921566931": 5,
+"2676872379": 5,
+"2922184322": 5,
+"3388005977": 10,
+"3814606258": 4,
+"3819643190": 4,
+"499991273": 1,
+"620508988": 1
+},
+"trees": {
+"?": 6,
+"dest_bush_huge_01": 5,
+"dest_bush_lg_01": 4,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 20,
+"dest_tree_huge_01": 1,
+"dest_tree_med_sea_pine_01": 1,
+"pass_through_bush_01": 5
+},
+"user": "Slope Cavity Rockslide",
+"veg": [
+"bushes_rocks_cluster_lush",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"16": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_beach",
+"n": 3282,
+"name": "Meta3/Rule16",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+110,
+113,
+115
+],
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"160": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 31609,
+"name": "Meta107/Rule160",
+"proj": 0,
+"rgb": [
+213,
+186,
+135
+],
+"template": "new_rock_chipped",
+"tint": [
+135,
+144,
+153
+],
+"user": "Convexity Rock Chipped",
+"veg": [
+"grass_wild_lush"
+]
+},
+"161": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_pastoral_grass_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_pastoral_grass_notrees/default",
+"veg": []
+},
+"162": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "master_scrubland",
+"n": 135,
+"name": "Meta107/Rule162",
+"proj": 4,
+"rgb": [
+255,
+246,
+150
+],
+"template": "new_sand_beach_grass_transition",
+"tint": [
+117,
+120,
+123
+],
+"tree_hashes": {
+"3825307379": 24,
+"431596865": 13
+},
+"trees": {
+"dest_palm_sm_01": 13,
+"pass_through_bush_01": 24
+},
+"user": "Beach Transition Grass",
+"veg": [
+"bushes_palms",
+"grass_wild_lush_beach_tall"
+]
+},
+"163": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland",
+"n": 2319,
+"name": "Meta107/Rule163",
+"proj": 4,
+"rgb": [
+90,
+69,
+15
+],
+"template": "new_grass_wild_variation",
+"tint": [
+124,
+125,
+126
+],
+"tree_hashes": {
+"1921566931": 70,
+"2676872379": 8,
+"2922184322": 23,
+"314810305": 16,
+"3388005977": 48,
+"3814606258": 2,
+"3819643190": 10
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 58,
+"dest_bush_sm_01": 70,
+"dest_tree_lg_01": 16,
+"pass_through_bush_01": 23
+},
+"user": "Bushes Variation",
+"veg": [
+"bushes_dry_large",
+"bushes_dry_small",
+"bushes_lush_large",
+"bushes_lush_large"
+]
+},
+"164": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 7132,
+"name": "Meta107/Rule164",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+134,
+141,
+148
+],
+"tree_hashes": {
+"1286501588": 32,
+"1921566931": 14,
+"2676872379": 2,
+"3388005977": 28,
+"3814606258": 1,
+"3819643190": 2,
+"3973576481": 16
+},
+"trees": {
+"dest_bush_huge_01": 2,
+"dest_bush_lg_01": 1,
+"dest_bush_med_01": 30,
+"dest_bush_sm_01": 46,
+"fracture_temp": 16
+},
+"user": "Slope Rock Grass",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_lush_large"
+]
+},
+"165": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 918,
+"name": "Meta107/Rule165",
+"proj": 0,
+"rgb": [
+207,
+171,
+129
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+131,
+134,
+138
+],
+"tree_hashes": {
+"1221314242": 15,
+"1286501588": 32,
+"1921566931": 16,
+"2619326252": 8,
+"3388005977": 16,
+"3973576481": 16,
+"4059514091": 16
+},
+"trees": {
+"dest_bush_med_01": 16,
+"dest_bush_sm_01": 48,
+"fracture_temp": 55
+},
+"user": "Slope Rock Grass Variation 2",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_lush_coastal_small"
+]
+},
+"166": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "master_scrubland",
+"n": 102,
+"name": "Meta107/Rule166",
+"proj": 4,
+"rgb": [
+255,
+246,
+150
+],
+"template": "new_sand_beach_grass_transition",
+"tint": [
+127,
+130,
+134
+],
+"tree_hashes": {
+"3825307379": 24,
+"431596865": 13
+},
+"trees": {
+"dest_palm_sm_01": 13,
+"pass_through_bush_01": 24
+},
+"user": "Sand Patches",
+"veg": [
+"bushes_palms",
+"grass_wild_lush_beach_tall"
+]
+},
+"167": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 4241,
+"name": "Meta107/Rule167",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+137,
+145,
+154
+],
+"user": "Slope Rock Convexity",
+"veg": []
+},
+"168": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland",
+"n": 622,
+"name": "Meta107/Rule168",
+"proj": 4,
+"rgb": [
+75,
+72,
+15
+],
+"template": "new_grass_wild_variation",
+"tint": [
+123,
+126,
+129
+],
+"user": "Grass Coast",
+"veg": [
+"flower_white_small",
+"flower_yellow_small",
+"grass_wild_lush",
+"grass_wild_lush"
+]
+},
+"169": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland",
+"n": 1249,
+"name": "Meta107/Rule169",
+"proj": 4,
+"rgb": [
+75,
+72,
+15
+],
+"template": "new_grass_wild_variation",
+"tint": [
+126,
+130,
+135
+],
+"tree_hashes": {
+"1068675710": 32,
+"1221314242": 30,
+"1897562189": 8,
+"1921566931": 32,
+"1958782914": 32,
+"2619326252": 16,
+"4059514091": 32
+},
+"trees": {
+"dest_bush_sm_01": 32,
+"fracture_temp": 78,
+"pass_through_dust_01": 82
+},
+"user": "Bushes Coast",
+"veg": [
+"bushes_lush_coastal_small",
+"bushes_lush_coastal_small",
+"bushes_spanish_broom",
+"flower_white_small"
+]
+},
+"17": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_coastal_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_coastal_01/default",
+"veg": []
+},
+"170": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_forest_spruce_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_forest_spruce_01_noveg/default",
+"veg": []
+},
+"171": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_scrubland",
+"n": 478,
+"name": "Meta107/Rule171",
+"proj": 0,
+"rgb": [
+207,
+171,
+129
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+137,
+146,
+155
+],
+"tree_hashes": {
+"1068675710": 16,
+"1221314242": 15,
+"1897562189": 4,
+"1921566931": 16,
+"1958782914": 16,
+"2619326252": 8,
+"4059514091": 16
+},
+"trees": {
+"dest_bush_sm_01": 16,
+"fracture_temp": 39,
+"pass_through_dust_01": 41
+},
+"user": "Slope Rock Grass Coast",
+"veg": [
+"bushes_lush_coastal_small",
+"bushes_spanish_broom"
+]
+},
+"172": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "TBD_paintable_cobblestone_square",
+"name": "Meta177/Rule172",
+"proj": 0,
+"rgb": [
+120,
+135,
+138
+],
+"template": "new_cobblestone",
+"user": "Variation",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"dirt_ground_02"
+]
+},
+"173": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland",
+"name": "Meta107/Rule173",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1286501588": 20,
+"1921566931": 38,
+"2400374229": 16,
+"2676872379": 8,
+"2922184322": 10,
+"3388005977": 54,
+"3814606258": 2,
+"3819643190": 10,
+"449379621": 2,
+"734679435": 16
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 64,
+"dest_bush_sm_01": 58,
+"dest_tree_huge_cypress_01": 2,
+"dest_tree_lg_cypress_01": 32,
+"pass_through_bush_01": 10
+},
+"user": "Field Border Bushes2",
+"veg": [
+"bushes_dry_large",
+"dirt_ground_02",
+"field_border_cypress",
+"field_border_cypress"
+]
+},
+"174": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland",
+"name": "Meta107/Rule174",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1286501588": 20,
+"1921566931": 38,
+"2400374229": 16,
+"2676872379": 8,
+"2922184322": 10,
+"3388005977": 54,
+"3814606258": 2,
+"3819643190": 10,
+"449379621": 2,
+"734679435": 16
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 64,
+"dest_bush_sm_01": 58,
+"dest_tree_huge_cypress_01": 2,
+"dest_tree_lg_cypress_01": 32,
+"pass_through_bush_01": 10
+},
+"user": "Field Border Bushes",
+"veg": [
+"bushes_dry_large",
+"dirt_ground_02",
+"field_border_cypress",
+"field_border_cypress"
+]
+},
+"175": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_cobblestone_round",
+"name": "Meta178/Rule175",
+"proj": 0,
+"rgb": [
+156,
+174,
+171
+],
+"template": "new_cobblestone",
+"user": "Grass Variation",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"grass_wild_dry_low"
+]
+},
+"176": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_forest_spruce_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_forest_spruce_01_notrees/default",
+"veg": []
+},
+"177": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_cobblestone_round",
+"name": "Meta178/Rule177",
+"proj": 0,
+"rgb": [
+156,
+174,
+171
+],
+"template": "new_cobblestone",
+"user": "Grass",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"grass_wild_dry_low"
+]
+},
+"178": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_forest_oak",
+"n": 54,
+"name": "Meta160/Rule178",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+127,
+127,
+128
+],
+"user": "Flowers",
+"veg": [
+"flower_red_small",
+"flower_white_small",
+"flower_yellow_small",
+"flower_yellow_small"
+]
+},
+"179": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_water_deep01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_water_deep01_noveg/default",
+"veg": []
+},
+"18": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_leafs",
+"name": "Meta165/Rule18",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"180": {
+"audio": "lake",
+"game": "dirt",
+"group": "paintable_lake_reed",
+"name": "Meta179/Rule180",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_beach_rocks_grass_notrees/default",
+"veg": []
+},
+"181": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "paintable_lake_reed",
+"n": 33,
+"name": "Meta179/Rule181",
+"proj": 4,
+"rgb": [
+255,
+246,
+135
+],
+"template": "new_sand_beach_grass",
+"tint": [
+125,
+124,
+124
+],
+"user": "Beach Grass",
+"veg": [
+"grass_reeds",
+"grass_reeds",
+"rockslide_bare_small"
+]
+},
+"182": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "paintable_lake_reed",
+"n": 28,
+"name": "Meta179/Rule182",
+"proj": 4,
+"rgb": [
+255,
+246,
+135
+],
+"template": "new_sand_beach_grass",
+"tint": [
+123,
+123,
+123
+],
+"user": "Beach Grass Variation",
+"veg": [
+"grass_reeds",
+"grass_reeds",
+"rockslide_bare_medium"
+]
+},
+"183": {
+"audio": "lake",
+"game": "dirt",
+"group": "paintable_lake_underwater",
+"name": "Meta180/Rule183",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_water_shallow01/default",
+"veg": []
+},
+"184": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_water_deep01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_water_deep01_notrees/default",
+"veg": []
+},
+"185": {
+"audio": "sea",
+"game": "stone",
+"group": "paintable_lake_underwater",
+"name": "Meta180/Rule185",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_sand",
+"user": "Underwater Sand",
+"veg": [
+"underwater_sand"
+]
+},
+"186": {
+"audio": "sea",
+"game": "stone",
+"group": "paintable_lake_underwater",
+"name": "Meta180/Rule186",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_grass",
+"user": "Underwater Grass",
+"veg": [
+"underwater_grass",
+"underwater_sand",
+"underwater_sand"
+]
+},
+"187": {
+"audio": "sea",
+"game": "stone",
+"group": "paintable_lake_underwater",
+"name": "Meta180/Rule187",
+"proj": 5,
+"rgb": [
+60,
+54,
+39
+],
+"template": "new_underwater_rock",
+"user": "Rock",
+"veg": [
+"underwater_sand",
+"underwater_sand"
+]
+},
+"188": {
+"audio": "beach_sand",
+"game": "dirt",
+"group": "paintable_lake_beach",
+"name": "Meta181/Rule188",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_beach01/default",
+"veg": []
+},
+"189": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_beach_rocks_grass_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_beach_rocks_grass_noveg/default",
+"veg": []
+},
+"19": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_leafs",
+"name": "Meta165/Rule19",
+"proj": 0,
+"rgb": [
+93,
+96,
+93
+],
+"template": "new_asphalt_leafs",
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"190": {
+"audio": "beach_sand",
+"game": "stone",
+"group": "paintable_lake_beach",
+"n": 161,
+"name": "Meta181/Rule190",
+"proj": 5,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_sand_beach",
+"tint": [
+127,
+127,
+127
+],
+"user": "Sand",
+"veg": []
+},
+"191": {
+"audio": "sea",
+"game": "stone",
+"group": "paintable_lake_underwater",
+"name": "Meta180/Rule191",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_grass",
+"user": "Grass Variation",
+"veg": [
+"underwater_grass",
+"underwater_sand",
+"underwater_sand"
+]
+},
+"192": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_lake_beach",
+"n": 12,
+"name": "Meta181/Rule192",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+127,
+127,
+127
+],
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"193": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_beach_rocks_grass_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_beach_rocks_grass_notrees/default",
+"veg": []
+},
+"194": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "",
+"n": 282,
+"name": "paintable_beach_rocks_grass_notrees/Rule0",
+"proj": 4,
+"rgb": [
+255,
+246,
+150
+],
+"template": "new_sand_beach_grass",
+"tint": [
+122,
+125,
+128
+],
+"tree_hashes": {
+"3825307379": 4
+},
+"trees": {
+"pass_through_bush_01": 4
+},
+"user": "Beach Grass",
+"veg": [
+"grass_wild_dry",
+"grass_wild_lush_beach_tall"
+]
+},
+"195": {
+"audio": "sea",
+"game": "stone",
+"group": "paintable_lake_underwater",
+"name": "Meta180/Rule195",
+"proj": 0,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_rock_rockslide",
+"tree_hashes": {
+"2205964806": 1,
+"3864632480": 1,
+"614939015": 1
+},
+"trees": {
+"fracture_temp": 3
+},
+"user": "Rockslide",
+"veg": [
+"rockslide_underwater_large",
+"rockslide_underwater_small"
+]
+},
+"196": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_lake_beach",
+"name": "Meta181/Rule196",
+"proj": 0,
+"rgb": [
+45,
+39,
+30
+],
+"template": "new_rock_rough",
+"user": "Rock Black",
+"veg": []
+},
+"197": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_paintable_scrubland_barren_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_paintable_scrubland_barren_01_noveg/default",
+"veg": []
+},
+"198": {
+"audio": "mountain",
+"game": "dirt",
+"group": "master_vulcano",
+"name": "Meta97/Rule198",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Default",
+"veg": []
+},
+"199": {
+"audio": "volcano",
+"game": "dirt",
+"group": "master_vulcano",
+"name": "Meta97/Rule199",
+"proj": 5,
+"rgb": [
+30,
+21,
+12
+],
+"template": "new_dirt_rocky",
+"user": "Dirt",
+"veg": []
+},
+"2": {
+"audio": "sea",
+"game": "stone",
+"group": "paintable_corals",
+"name": "Meta163/Rule2",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_sand",
+"user": "m_cluster_underwater_coral/default",
+"veg": [
+"underwater_sand",
+"underwater_sand"
+]
+},
+"20": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_leafs",
+"name": "Meta165/Rule20",
+"proj": 0,
+"rgb": [
+111,
+111,
+102
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"200": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_paintable_scrubland_barren_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_paintable_scrubland_barren_01_notrees/default",
+"veg": []
+},
+"201": {
+"audio": "volcano",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule201",
+"proj": 0,
+"rgb": [
+105,
+81,
+51
+],
+"template": "new_rock_chipped",
+"user": "Convex Rock Chipped",
+"veg": []
+},
+"202": {
+"audio": "beach_sand",
+"game": "stone",
+"group": "paintable_lake_beach",
+"name": "Meta181/Rule202",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"user": "Rock Beach",
+"veg": [
+"rockslide_bare_medium",
+"rockslide_bare_small",
+"rockslide_bare_small"
+]
+},
+"203": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_full01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_full01_noveg/default",
+"veg": []
+},
+"204": {
+"audio": "volcano",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule204",
+"proj": 0,
+"rgb": [
+30,
+21,
+9
+],
+"template": "new_rock_rough",
+"user": "Concave Rock Rough",
+"veg": []
+},
+"205": {
+"audio": "volcano",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule205",
+"proj": 0,
+"rgb": [
+33,
+24,
+12
+],
+"template": "new_rock_rockslide",
+"tree_hashes": {
+"1627913422": 12,
+"2069528898": 4,
+"2845575936": 12,
+"350410439": 2
+},
+"trees": {
+"fracture_temp": 30
+},
+"user": "Concave Rock RockSlide",
+"veg": [
+"rockslide_bare_large_volcano",
+"rockslide_bare_medium_volcano",
+"rockslide_bare_small_volcano"
+]
+},
+"206": {
+"audio": "volcano",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule206",
+"proj": 5,
+"rgb": [
+54,
+45,
+27
+],
+"template": "new_volcano_eroded_rock",
+"user": "Slope Rock Eroaded",
+"veg": [
+"rockslide_bare_small_volcano"
+]
+},
+"207": {
+"audio": "volcano",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule207",
+"proj": 0,
+"rgb": [
+27,
+18,
+9
+],
+"template": "new_rock_smooth",
+"user": "Slope Rock Smooth",
+"veg": []
+},
+"208": {
+"audio": "cliff",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule208",
+"proj": 0,
+"rgb": [
+30,
+21,
+9
+],
+"template": "new_rock_stripes",
+"user": "Slope Rock Stripes",
+"veg": []
+},
+"209": {
+"audio": "cliff",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule209",
+"proj": 0,
+"rgb": [
+30,
+21,
+9
+],
+"template": "new_rock_rough",
+"user": "Slope Rock Rough",
+"veg": []
+},
+"21": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_broken",
+"name": "Meta166/Rule21",
+"proj": 0,
+"rgb": [
+0,
+0,
+255
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"210": {
+"audio": "forest_leaf",
+"game": "grass",
+"group": "master_forest_oak",
+"n": 2357,
+"name": "Meta160/Rule210",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_oak",
+"tint": [
+127,
+127,
+127
+],
+"tree_hashes": {
+"1564310309": 4,
+"1663622355": 16,
+"166688184": 12,
+"1820515600": 7,
+"1971568094": 35,
+"2459900625": 49,
+"2642922279": 1,
+"3567735860": 39,
+"4265192924": 11,
+"536759165": 4,
+"846996764": 3
+},
+"trees": {
+"dest_tree_huge_leafs_01": 12,
+"dest_tree_huge_leafs_03": 130,
+"dest_tree_lg_01": 4,
+"dest_tree_lg_02": 1,
+"dest_tree_lg_leafs_01": 16,
+"dest_tree_sm_01": 4,
+"dest_tree_thin_tall_01": 4,
+"pass_through_bush_01": 14
+},
+"user": "Forest",
+"veg": [
+"forest_oak_01_grass",
+"forest_oak_01_leaves",
+"forest_oak_01_leaves",
+"forest_oak_01_thickets"
+]
+},
+"211": {
+"audio": "beach_sand",
+"game": "gravel",
+"group": "master_beach",
+"n": 5339,
+"name": "Meta3/Rule211",
+"proj": 5,
+"rgb": [
+153,
+138,
+105
+],
+"template": "new_sand_beach",
+"tint": [
+127,
+128,
+129
+],
+"user": "Sand",
+"veg": []
+},
+"212": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_full01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_full01_notrees/default",
+"veg": []
+},
+"213": {
+"audio": "mountain",
+"game": "dirt",
+"group": "custom_dirt_noroads",
+"name": "Meta182/Rule213",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dirt_full01/default",
+"veg": []
+},
+"214": {
+"audio": "grass",
+"game": "dirt",
+"group": "custom_dirt_noroads",
+"n": 736,
+"name": "Meta182/Rule214",
+"proj": 0,
+"rgb": [
+120,
+120,
+99
+],
+"template": "new_dirt",
+"tint": [
+122,
+123,
+123
+],
+"user": "Dirt",
+"veg": [
+"dirt_ground_02"
+]
+},
+"215": {
+"audio": "pavement",
+"game": "stone",
+"group": "custom_dirt_noroads",
+"name": "Meta182/Rule215",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_dirt",
+"user": "Dirt Snowy",
+"veg": [
+"dirt_ground_02"
+]
+},
+"216": {
+"audio": "pavement",
+"game": "dirt",
+"group": "custom_asphalt_noroad",
+"name": "Meta183/Rule216",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"217": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_bush_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_bush_01_noveg/default",
+"veg": []
+},
+"218": {
+"audio": "bavarium",
+"game": "stone",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule218",
+"proj": 5,
+"rgb": [
+207,
+174,
+123
+],
+"template": "new_rock_eroded",
+"user": "Slope Rock Eroded Variation",
+"veg": [
+"rockslide_bare_small"
+]
+},
+"219": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "custom_asphalt_noroad",
+"name": "Meta183/Rule219",
+"proj": 0,
+"rgb": [
+117,
+117,
+108
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"22": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_broken",
+"n": 23,
+"name": "Meta166/Rule22",
+"proj": 0,
+"rgb": [
+138,
+90,
+51
+],
+"template": "new_asphalt_broken",
+"tint": [
+106,
+107,
+107
+],
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"dirt_ground_02"
+]
+},
+"220": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_bush_01_notrees_copy/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_bush_01_notrees_copy/default",
+"veg": []
+},
+"221": {
+"audio": "pastoral_hayfield",
+"game": "dirt",
+"group": "paintable_field_hay",
+"n": 2,
+"name": "Meta116/Rule221",
+"proj": 4,
+"rgb": [
+48,
+54,
+51
+],
+"template": "new_field_hay",
+"tint": [
+127,
+127,
+127
+],
+"user": "Meta116/Rule221",
+"veg": [
+"field_hay_01",
+"field_hay_01",
+"field_hay_01"
+]
+},
+"222": {
+"audio": "pastoral_hayfield",
+"game": "dirt",
+"group": "paintable_field_hay",
+"name": "Meta116/Rule222",
+"proj": 4,
+"rgb": [
+48,
+54,
+51
+],
+"template": "new_field_hay",
+"user": "Meta116/Rule222",
+"veg": [
+"field_hay_01",
+"field_hay_01",
+"field_hay_01"
+]
+},
+"223": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_pasture_flowers01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_pasture_flowers01_noveg/default",
+"veg": []
+},
+"224": {
+"audio": "pastoral_hayfield",
+"game": "dirt",
+"group": "paintable_field_hay",
+"name": "Meta116/Rule224",
+"proj": 4,
+"rgb": [
+48,
+54,
+51
+],
+"template": "new_field_hay",
+"user": "Meta116/Rule224",
+"veg": [
+"field_hay_01",
+"field_hay_01",
+"field_hay_01"
+]
+},
+"225": {
+"audio": "forest_dead",
+"game": "stone",
+"group": "paintable_dead_wood",
+"n": 113,
+"name": "Meta87/Rule225",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_deadwood",
+"tint": [
+126,
+127,
+128
+],
+"tree_hashes": {
+"1564310309": 4,
+"3390759765": 2,
+"536759165": 2
+},
+"trees": {
+"dest_tree_huge_leafs_03": 2,
+"dest_tree_lg_01": 2,
+"dest_tree_thin_tall_01": 4
+},
+"user": "Slope Forest",
+"veg": [
+"dead_wood_dense"
+]
+},
+"226": {
+"audio": "forest_dead",
+"game": "grass",
+"group": "paintable_dead_wood",
+"n": 7,
+"name": "Meta87/Rule226",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_dead",
+"tint": [
+127,
+127,
+128
+],
+"tree_hashes": {
+"1564310309": 8,
+"3390759765": 4,
+"536759165": 4
+},
+"trees": {
+"dest_tree_huge_leafs_03": 4,
+"dest_tree_lg_01": 4,
+"dest_tree_thin_tall_01": 8,
+"fracture_temp": 48
+},
+"user": "Dead Wood",
+"veg": [
+"dead_wood_bushes",
+"dead_wood_dense",
+"dead_wood_dense",
+"dirt_ground_02"
+]
+},
+"227": {
+"audio": "volcano",
+"game": "dirt",
+"group": "master_vulcano",
+"name": "Meta97/Rule227",
+"proj": 0,
+"rgb": [
+30,
+21,
+12
+],
+"template": "new_dirt_rockslide",
+"user": "Rockslide",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"rockslide_bare_medium_volcano",
+"rockslide_bare_small_volcano"
+]
+},
+"228": {
+"audio": "volcano",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule228",
+"proj": 5,
+"rgb": [
+78,
+66,
+45
+],
+"template": "new_snow_crust",
+"user": "Rough Ash",
+"veg": []
+},
+"229": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 2145,
+"name": "Meta1/Rule229",
+"proj": 0,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_rock_rockslide",
+"tint": [
+102,
+109,
+113
+],
+"tree_hashes": {
+"2205964806": 1,
+"3864632480": 1,
+"614939015": 1
+},
+"trees": {
+"fracture_temp": 3
+},
+"user": "Rockslide Kelp",
+"veg": [
+"kelp_low",
+"kelp_low",
+"kelp_low",
+"rockslide_underwater_large"
+]
+},
+"23": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_broken",
+"name": "Meta166/Rule23",
+"proj": 0,
+"rgb": [
+111,
+111,
+102
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"230": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_pasture_flowers01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_pasture_flowers01_notrees/default",
+"veg": []
+},
+"231": {
+"audio": "volcano",
+"game": "dirt",
+"group": "master_vulcano",
+"name": "Meta97/Rule231",
+"proj": 0,
+"rgb": [
+96,
+87,
+66
+],
+"template": "new_volcano_ash_rockslide",
+"user": "Light Ash",
+"veg": [
+"rockslide_bare_small_volcano"
+]
+},
+"232": {
+"audio": "snow",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule232",
+"proj": 0,
+"rgb": [
+78,
+60,
+36
+],
+"template": "new_snow_trees_low",
+"tree_hashes": {
+"1118364952": 6,
+"1286972145": 6,
+"306418458": 18
+},
+"trees": {
+"dest_bush_med_01": 30
+},
+"user": "Volcano Snow",
+"veg": [
+"tree_spruce_snow_transistion",
+"tree_spruce_snow_transistion"
+]
+},
+"233": {
+"audio": "snow",
+"game": "stone",
+"group": "master_vulcano",
+"name": "Meta97/Rule233",
+"proj": 0,
+"rgb": [
+78,
+60,
+36
+],
+"template": "new_snow_trees_low",
+"user": "Icy Snow",
+"veg": []
+},
+"234": {
+"audio": "sea",
+"game": "dirt",
+"group": "",
+"name": "Meta186/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Meta186/default",
+"veg": []
+},
+"235": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_normal_nosnow",
+"name": "Meta186/Rule235",
+"proj": 0,
+"rgb": [
+93,
+96,
+93
+],
+"template": "new_asphalt",
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"236": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_normal",
+"n": 19,
+"name": "Meta202/Rule236",
+"proj": 0,
+"rgb": [
+120,
+81,
+48
+],
+"template": "new_asphalt_cracked",
+"tint": [
+98,
+98,
+99
+],
+"user": "Cracks",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"237": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_pasture_lavender01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_pasture_lavender01_noveg/default",
+"veg": []
+},
+"238": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_normal",
+"name": "Meta202/Rule238",
+"proj": 0,
+"rgb": [
+120,
+81,
+48
+],
+"template": "new_asphalt_cracked",
+"user": "Cracks Variation",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"239": {
+"audio": "cliff",
+"game": "dirt",
+"group": "",
+"name": "Meta188/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Meta188/default",
+"veg": []
+},
+"24": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_barren_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_barren_01/default",
+"veg": []
+},
+"240": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_pasture_lavender01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_pasture_lavender01_notrees/default",
+"veg": []
+},
+"241": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_dead_wood_notrees",
+"name": "Meta188/Rule241",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {},
+"trees": {
+"fracture_temp": 24
+},
+"user": "Slope Forest Variation ",
+"veg": [
+"dead_wood_bushes"
+]
+},
+"242": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_dead_wood_notrees",
+"name": "Meta188/Rule242",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_deadwood",
+"tree_hashes": {},
+"trees": {
+"fracture_temp": 24
+},
+"user": "Slope Forest",
+"veg": [
+"dead_wood_bushes"
+]
+},
+"243": {
+"audio": "forest_leaf",
+"game": "grass",
+"group": "paintable_dead_wood_notrees",
+"n": 27,
+"name": "Meta188/Rule243",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_dead",
+"tint": [
+123,
+123,
+124
+],
+"tree_hashes": {},
+"trees": {
+"fracture_temp": 96
+},
+"user": "Forest Dead Variation ",
+"veg": [
+"dead_wood_bushes",
+"dead_wood_bushes",
+"dead_wood_bushes",
+"dirt_ground_02"
+]
+},
+"244": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_forest_evergreen01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_forest_evergreen01_noveg/default",
+"veg": []
+},
+"245": {
+"audio": "sea",
+"game": "dirt",
+"group": "paintable_dead_wood_notrees",
+"name": "Meta188/Rule245",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Forest Dead Snow",
+"veg": []
+},
+"246": {
+"audio": "forest_leaf",
+"game": "grass",
+"group": "paintable_dead_wood_notrees",
+"n": 12,
+"name": "Meta188/Rule246",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_dead",
+"tint": [
+121,
+122,
+122
+],
+"tree_hashes": {},
+"trees": {
+"fracture_temp": 48
+},
+"user": "Dead Forest Variation 2",
+"veg": [
+"dead_wood_bushes",
+"dead_wood_bushes",
+"dirt_ground_02"
+]
+},
+"247": {
+"audio": "forest_leaf",
+"game": "grass",
+"group": "paintable_dead_wood_notrees",
+"name": "Meta188/Rule247",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_dead",
+"tree_hashes": {},
+"trees": {
+"fracture_temp": 48
+},
+"user": "Dead Wood",
+"veg": [
+"dead_wood_bushes",
+"dead_wood_bushes",
+"dirt_ground_02",
+"dirt_ground_02"
+]
+},
+"248": {
+"audio": "volcano",
+"game": "dirt",
+"group": "master_vulcano",
+"name": "Meta97/Rule248",
+"proj": 0,
+"rgb": [
+66,
+45,
+27
+],
+"template": "new_volcano_ash_rockslide",
+"user": "Light Ash Transition",
+"veg": [
+"dirt_ground_02",
+"rockslide_bare_small_volcano"
+]
+},
+"249": {
+"audio": "shrub",
+"game": "dirt",
+"group": "",
+"name": "Meta189/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Default",
+"veg": []
+},
+"25": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_pristine",
+"name": "Meta167/Rule25",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"250": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_scrubland_bush",
+"name": "Meta189/Rule250",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {
+"1286501588": 32,
+"1921566931": 14,
+"2676872379": 2,
+"3388005977": 28,
+"3819643190": 3,
+"3973576481": 16
+},
+"trees": {
+"dest_bush_huge_01": 2,
+"dest_bush_med_01": 31,
+"dest_bush_sm_01": 46,
+"fracture_temp": 16
+},
+"user": "Slope Bushes",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_dry_large"
+]
+},
+"251": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_forest_evergreen01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_forest_evergreen01_notrees/default",
+"veg": []
+},
+"252": {
+"audio": "forest_conifer",
+"game": "grass",
+"group": "",
+"name": "paintable_forest_evergreen01_notrees/Rule0",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_evergreen",
+"user": "Forest Notrees",
+"veg": [
+"forest_evergreen_01_fern",
+"forest_evergreen_01_fern"
+]
+},
+"253": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_scrubland_bush",
+"n": 35,
+"name": "Meta189/Rule253",
+"proj": 4,
+"rgb": [
+90,
+69,
+15
+],
+"template": "new_grass_wild_variation",
+"tint": [
+125,
+125,
+126
+],
+"tree_hashes": {
+"1921566931": 70,
+"2676872379": 8,
+"2922184322": 23,
+"314810305": 16,
+"3388005977": 48,
+"3814606258": 2,
+"3819643190": 10
+},
+"trees": {
+"dest_bush_huge_01": 8,
+"dest_bush_lg_01": 2,
+"dest_bush_med_01": 58,
+"dest_bush_sm_01": 70,
+"dest_tree_lg_01": 16,
+"pass_through_bush_01": 23
+},
+"user": "Bushes",
+"veg": [
+"bushes_dry_large",
+"bushes_dry_small",
+"bushes_lush_large",
+"bushes_lush_large"
+]
+},
+"254": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_cultivated01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_cultivated01_noveg/default",
+"veg": []
+},
+"255": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "Meta187/default",
+"proj": 0,
+"rgb": [
+72,
+63,
+12
+],
+"template": "new_asphalt_cracked",
+"user": "DEFAULT",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"256": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_cracked",
+"name": "Meta187/Rule256",
+"proj": 0,
+"rgb": [
+120,
+81,
+48
+],
+"template": "new_asphalt_cracked",
+"user": "Cracks Variation",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"257": {
+"audio": "pavement",
+"game": "grass",
+"group": "paintable_asphalt_cracked",
+"name": "Meta187/Rule257",
+"proj": 0,
+"rgb": [
+72,
+60,
+12
+],
+"template": "new_asphalt_cracked",
+"user": "Cracks",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"258": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_normal",
+"name": "Meta202/Rule258",
+"proj": 0,
+"rgb": [
+84,
+87,
+84
+],
+"template": "new_asphalt",
+"user": "Stripes",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"259": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_normal",
+"n": 45,
+"name": "Meta202/Rule259",
+"proj": 5,
+"rgb": [
+102,
+102,
+96
+],
+"template": "new_asphalt",
+"tint": [
+103,
+103,
+103
+],
+"user": "Orange Dirt",
+"veg": [
+"asphalt_01",
+"asphalt_01"
+]
+},
+"26": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_pristine",
+"name": "Meta167/Rule26",
+"proj": 0,
+"rgb": [
+51,
+54,
+39
+],
+"template": "new_asphalt",
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"260": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_coastal_02/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_coastal_02/default",
+"veg": []
+},
+"261": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_normal",
+"name": "Meta202/Rule261",
+"proj": 0,
+"rgb": [
+120,
+81,
+48
+],
+"template": "new_asphalt_cracked",
+"user": "Inner Border Cracks",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"262": {
+"audio": "pavement",
+"game": "snow",
+"group": "paintable_asphalt_normal",
+"name": "Meta202/Rule262",
+"proj": 0,
+"rgb": [
+255,
+255,
+255
+],
+"template": "new_asphalt_cracked",
+"user": "Snow Cracks",
+"veg": [
+"asphalt_01",
+"asphalt_01"
+]
+},
+"263": {
+"audio": "pavement",
+"game": "snow",
+"group": "paintable_asphalt_normal",
+"name": "Meta202/Rule263",
+"proj": 0,
+"rgb": [
+255,
+255,
+255
+],
+"template": "new_asphalt_cracked",
+"user": "Snow Cracks Variation",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"264": {
+"audio": "sea",
+"game": "dirt",
+"group": "paintable_corals",
+"name": "Meta163/Rule264",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Coral2",
+"veg": []
+},
+"265": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_coastal_rock_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_coastal_rock_01/default",
+"veg": []
+},
+"266": {
+"audio": "sea",
+"game": "stone",
+"group": "paintable_corals",
+"n": 4159,
+"name": "Meta163/Rule266",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"tint": [
+98,
+106,
+109
+],
+"user": "Coral Small",
+"veg": [
+"underwater_coral",
+"underwater_sand",
+"underwater_sand"
+]
+},
+"267": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_hay_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_hay_noveg/default",
+"veg": []
+},
+"268": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 4155,
+"name": "Meta1/Rule268",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_grass",
+"tint": [
+125,
+130,
+134
+],
+"user": "Underwater grass",
+"veg": [
+"underwater_grass",
+"underwater_sand",
+"underwater_sand"
+]
+},
+"269": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 3126,
+"name": "Meta1/Rule269",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_grass",
+"tint": [
+126,
+129,
+133
+],
+"user": "Underwater Grass Thick",
+"veg": [
+"underwater_grass",
+"underwater_sand",
+"underwater_sand"
+]
+},
+"27": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_oak_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_oak_01/default",
+"veg": []
+},
+"270": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 893,
+"name": "Meta1/Rule270",
+"proj": 5,
+"rgb": [
+66,
+57,
+57
+],
+"template": "new_underwater_grass",
+"tint": [
+125,
+129,
+132
+],
+"user": "Underwater Thick Brown",
+"veg": [
+"underwater_grass",
+"underwater_sand",
+"underwater_sand"
+]
+},
+"271": {
+"audio": "bavarium",
+"game": "stone",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule271",
+"proj": 0,
+"rgb": [
+255,
+255,
+57
+],
+"template": "new_bavarium_vein",
+"user": "Bavarium Vein",
+"veg": []
+},
+"272": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule272",
+"proj": 0,
+"rgb": [
+255,
+255,
+57
+],
+"template": "new_bavarium_rock",
+"user": "Bavarium Deposit",
+"veg": []
+},
+"273": {
+"audio": "bavarium",
+"game": "stone",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule273",
+"proj": 0,
+"rgb": [
+255,
+255,
+57
+],
+"template": "new_bavarium_vein",
+"user": "Bavarium Vein Light Rock",
+"veg": []
+},
+"274": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_hay_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_hay_notrees/default",
+"veg": []
+},
+"275": {
+"audio": "bavarium",
+"game": "stone",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule275",
+"proj": 5,
+"rgb": [
+255,
+255,
+57
+],
+"template": "new_bavarium_rock",
+"user": "Main Bavarium",
+"veg": []
+},
+"276": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "custom_asphalt_noroad",
+"name": "Meta183/Rule276",
+"proj": 0,
+"rgb": [
+93,
+96,
+93
+],
+"template": "new_asphalt",
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"277": {
+"audio": "shrub",
+"game": "grass",
+"group": "",
+"name": "Meta190/default",
+"proj": 0,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "default",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush",
+"grass_wild_lush_low"
+]
+},
+"278": {
+"audio": "volcano",
+"game": "stone",
+"group": "",
+"name": "Meta191/default",
+"proj": 5,
+"rgb": [
+54,
+45,
+27
+],
+"template": "new_volcano_eroded_rock",
+"user": "Meta191/default",
+"veg": [
+"rockslide_bare_small_volcano"
+]
+},
+"279": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule279",
+"proj": 0,
+"rgb": [
+255,
+231,
+111
+],
+"template": "new_dirt_rockslide",
+"user": "Bavarium Rockslide 2",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"rockslide_bare_small"
+]
+},
+"28": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_pristine",
+"name": "Meta167/Rule28",
+"proj": 0,
+"rgb": [
+117,
+117,
+108
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"280": {
+"audio": "volcano",
+"game": "stone",
+"group": "paintable_volcano_border",
+"name": "Meta191/Rule280",
+"proj": 0,
+"rgb": [
+54,
+45,
+27
+],
+"template": "new_rock_eroded_grass",
+"user": "Meta191/Rule280",
+"veg": []
+},
+"281": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_coastal_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_coastal_01_noveg/default",
+"veg": []
+},
+"282": {
+"audio": "volcano",
+"game": "stone",
+"group": "paintable_volcano_border",
+"name": "Meta191/Rule282",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"user": "Slope Rock Grass",
+"veg": []
+},
+"283": {
+"audio": "shrub",
+"game": "grass",
+"group": "custom_grass_dirt_road",
+"name": "Meta190/Rule283",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "Grass",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush",
+"grass_wild_lush_low"
+]
+},
+"284": {
+"audio": "shrub",
+"game": "grass",
+"group": "custom_grass_dirt_road",
+"name": "Meta190/Rule284",
+"proj": 0,
+"rgb": [
+75,
+72,
+15
+],
+"template": "new_grass_wild_variation",
+"user": "Grass Variation",
+"veg": [
+"dirt_ground_02",
+"grass_wild_lush",
+"grass_wild_lush",
+"grass_wild_lush_low"
+]
+},
+"285": {
+"audio": "mountain",
+"game": "stone",
+"group": "custom_dirt_noroads",
+"n": 153,
+"name": "Meta182/Rule285",
+"proj": 0,
+"rgb": [
+207,
+174,
+123
+],
+"template": "new_rock_eroded",
+"tint": [
+119,
+121,
+124
+],
+"user": "Slope Rock",
+"veg": [
+"rockslide_bare_small"
+]
+},
+"288": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_coastal_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_coastal_01_notrees/default",
+"veg": []
+},
+"29": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_concrete",
+"name": "Meta168/Rule29",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"295": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_flowers01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_flowers01_noveg/default",
+"veg": []
+},
+"3": {
+"audio": "sea",
+"game": "stone",
+"group": "paintable_corals",
+"n": 1049,
+"name": "Meta163/Rule3",
+"proj": 0,
+"rgb": [
+45,
+39,
+30
+],
+"template": "new_rock_rough",
+"tint": [
+96,
+104,
+108
+],
+"user": "Coral",
+"veg": [
+"underwater_coral",
+"underwater_coral",
+"underwater_sand"
+]
+},
+"30": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_mixed_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_mixed_01/default",
+"veg": []
+},
+"302": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_flowers01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_flowers01_notrees/default",
+"veg": []
+},
+"309": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_oak_dense/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_oak_dense/default",
+"veg": []
+},
+"31": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_concrete",
+"name": "Meta168/Rule31",
+"proj": 0,
+"rgb": [
+183,
+189,
+174
+],
+"template": "new_asphalt",
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"312": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_field_lavender01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_field_lavender01_noveg/default",
+"veg": []
+},
+"319": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_paintable_field_lavender01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_paintable_field_lavender01_notrees/default",
+"veg": []
+},
+"32": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_concrete",
+"name": "Meta168/Rule32",
+"proj": 0,
+"rgb": [
+117,
+117,
+108
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"326": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_olive_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_olive_noveg/default",
+"veg": []
+},
+"33": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_abandoned",
+"name": "Meta169/Rule33",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"335": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_olive_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_olive_notrees/default",
+"veg": []
+},
+"34": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_forest_evergreen_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_forest_evergreen_01/default",
+"veg": []
+},
+"344": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_oak_full01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_oak_full01_noveg/default",
+"veg": []
+},
+"35": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_abandoned",
+"name": "Meta169/Rule35",
+"proj": 0,
+"rgb": [
+138,
+90,
+51
+],
+"template": "new_asphalt_leafs",
+"tree_hashes": {
+"1564310309": 6,
+"1663622355": 9,
+"166688184": 6,
+"1820515600": 3,
+"1971568094": 24,
+"2459900625": 27,
+"3567735860": 21,
+"4265192924": 6,
+"536759165": 6
+},
+"trees": {
+"dest_tree_huge_leafs_01": 6,
+"dest_tree_huge_leafs_03": 75,
+"dest_tree_lg_01": 6,
+"dest_tree_lg_leafs_01": 9,
+"dest_tree_sm_01": 6,
+"dest_tree_thin_tall_01": 6,
+"pass_through_bush_01": 6
+},
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"dirt_ground_02",
+"forest_oak_01_leaves",
+"forest_oak_01_leaves"
+]
+},
+"353": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_oak_full01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_oak_full01_notrees/default",
+"veg": []
+},
+"36": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_abandoned",
+"name": "Meta169/Rule36",
+"proj": 0,
+"rgb": [
+117,
+117,
+108
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"362": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_dirt_grass_nodisp_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dirt_grass_nodisp_noveg/default",
+"veg": []
+},
+"369": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_dirt_grass_nodisp_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dirt_grass_nodisp_notrees/default",
+"veg": []
+},
+"37": {
+"audio": "mountain",
+"game": "dirt",
+"group": "master_scrubland",
+"name": "Meta107/Rule37",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "scrubland_bush_01/default",
+"veg": []
+},
+"376": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_nodisp_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_nodisp_noveg/default",
+"veg": []
+},
+"38": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_bush_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_bush_01/default",
+"veg": []
+},
+"383": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_nodisp_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_nodisp_notrees/default",
+"veg": []
+},
+"39": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_evergreen",
+"name": "Meta113/Rule39",
+"proj": 0,
+"rgb": [
+111,
+93,
+66
+],
+"template": "new_rockforest_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 2,
+"1286501588": 15,
+"1781237715": 2,
+"1921566931": 5,
+"2676872379": 5,
+"2922184322": 5,
+"3388005977": 10,
+"3814606258": 4,
+"3819643190": 4,
+"499991273": 1,
+"620508988": 1
+},
+"trees": {
+"?": 6,
+"dest_bush_huge_01": 5,
+"dest_bush_lg_01": 4,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 20,
+"dest_tree_huge_01": 1,
+"dest_tree_med_sea_pine_01": 1,
+"pass_through_bush_01": 5
+},
+"user": "Rock Forest Rockslide",
+"veg": [
+"bushes_rocks_cluster_lush",
+"grass_wild_lush_low",
+"rockslide_bare_small"
+]
+},
+"390": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_paintable_forest_mixed01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_paintable_forest_mixed01_noveg/default",
+"veg": []
+},
+"399": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_mixed01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_mixed01_notrees/default",
+"veg": []
+},
+"4": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 2293,
+"name": "Meta1/Rule4",
+"proj": 5,
+"rgb": [
+60,
+54,
+39
+],
+"template": "new_underwater_rock",
+"tint": [
+103,
+115,
+121
+],
+"user": "Rock Corals",
+"veg": [
+"underwater_coral",
+"underwater_grass"
+]
+},
+"40": {
+"audio": "forest_conifer",
+"game": "dirt",
+"group": "master_forest_evergreen",
+"name": "Meta113/Rule40",
+"proj": 0,
+"rgb": [
+153,
+138,
+105
+],
+"template": "new_forest_evergreen",
+"tree_hashes": {
+"1118364952": 6,
+"1257493937": 8,
+"1286972145": 6,
+"1611845693": 6,
+"2647014007": 16,
+"306418458": 8,
+"3873851722": 10,
+"957666217": 4
+},
+"trees": {
+"dest_bush_med_01": 26,
+"dest_tree_huge_cypress_02": 4,
+"dest_tree_lg_cypress_01": 8,
+"dest_tree_tall_02": 26,
+"dest_tree_thin_tall_tilted": 4
+},
+"user": "Rock Forest",
+"veg": [
+"forest_evergreen_01_needles",
+"forest_evergreen_01_needles",
+"forest_evergreen_01_spruce",
+"rockslide_bare_medium"
+]
+},
+"408": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_forest_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_forest_01_noveg/default",
+"veg": []
+},
+"41": {
+"audio": "shrub",
+"game": "grass",
+"group": "",
+"name": "scrubland_forest_01/default",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "scrubland_forest_01/default",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush_low"
+]
+},
+"411": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_forest_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_forest_01_notrees/default",
+"veg": []
+},
+"414": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_test01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_test01_noveg/default",
+"veg": []
+},
+"42": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland",
+"n": 1831,
+"name": "Meta107/Rule42",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+123,
+124,
+126
+],
+"user": "Grass",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush",
+"scrubland_grass_dry"
+]
+},
+"423": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_paintable_field_sunflower_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_paintable_field_sunflower_01_noveg/default",
+"veg": []
+},
+"43": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule43",
+"proj": 0,
+"rgb": [
+111,
+93,
+66
+],
+"template": "new_rockforest_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 2,
+"1286501588": 15,
+"1781237715": 2,
+"1921566931": 5,
+"2676872379": 5,
+"2922184322": 5,
+"3388005977": 10,
+"3814606258": 4,
+"3819643190": 4,
+"499991273": 1,
+"620508988": 1
+},
+"trees": {
+"?": 6,
+"dest_bush_huge_01": 5,
+"dest_bush_lg_01": 4,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 20,
+"dest_tree_huge_01": 1,
+"dest_tree_med_sea_pine_01": 1,
+"pass_through_bush_01": 5
+},
+"user": "Rockforest Rockslide",
+"veg": [
+"bushes_rocks_cluster_lush",
+"grass_wild_lush_low",
+"rockslide_bare_small"
+]
+},
+"430": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_beach_grassy/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_beach_grassy/default",
+"veg": []
+},
+"434": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_planted_olive_ground01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_planted_olive_ground01/default",
+"veg": []
+},
+"436": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrublands_test_material_1/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrublands_test_material_1/default",
+"veg": []
+},
+"439": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_mountain_02/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_mountain_02/default",
+"veg": []
+},
+"44": {
+"audio": "snow_forest",
+"game": "dirt",
+"group": "paintable_dead_wood",
+"name": "Meta87/Rule44",
+"proj": 0,
+"rgb": [
+153,
+138,
+105
+],
+"template": "new_forest_dead",
+"tree_hashes": {
+"1564310309": 8,
+"3390759765": 4,
+"4263620312": 4,
+"536759165": 4
+},
+"trees": {
+"dest_tree_huge_leafs_03": 4,
+"dest_tree_lg_01": 14,
+"dest_tree_thin_tall_01": 8,
+"fracture_temp": 48
+},
+"user": "Forest Dead Snow",
+"veg": [
+"dead_wood_bushes",
+"dead_wood_dense",
+"dead_wood_dense",
+"snow_dead_wood_01"
+]
+},
+"442": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_snow_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_snow_01/default",
+"veg": []
+},
+"446": {
+"audio": "snow",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule446",
+"proj": 0,
+"rgb": [
+207,
+177,
+123
+],
+"template": "new_rock_chipped_snow",
+"user": "Convexity Rock Chipped Snowy",
+"veg": []
+},
+"447": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_forest_spruce/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_forest_spruce/default",
+"veg": []
+},
+"45": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_pastoral_grass/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_pastoral_grass/default",
+"veg": []
+},
+"450": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_snow_forest/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_snow_forest/default",
+"veg": []
+},
+"455": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "paintable_litter_dirt_dense/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_litter_dirt_dense/default",
+"veg": []
+},
+"46": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_dirt",
+"name": "Meta170/Rule46",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"462": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "paintable_litter_dirt_sparse/default",
+"proj": 0,
+"rgb": [
+213,
+192,
+132
+],
+"template": "_Default_",
+"user": "paintable_litter_dirt_sparse/default",
+"veg": [
+"litter_sparse_dirt",
+"litter_sparse_dirt",
+"litter_sparse_dirt",
+"litter_sparse_dirt"
+]
+},
+"463": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"n": 11,
+"name": "paintable_litter_dirt_sparse/Rule0",
+"proj": 0,
+"rgb": [
+120,
+120,
+99
+],
+"template": "new_dirt",
+"tint": [
+126,
+128,
+128
+],
+"user": "Dirt Litter Sparse",
+"veg": [
+"litter_sparse_dirt",
+"litter_sparse_dirt",
+"litter_sparse_dirt",
+"litter_sparse_dirt"
+]
+},
+"468": {
+"audio": "shrub",
+"game": "grass",
+"group": "copy_of_107_paintable_scrubland_bush_dense",
+"name": "Meta124/Rule468",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1897562189": 10,
+"2076558554": 60,
+"2676872379": 60,
+"3150138914": 40,
+"3388005977": 100,
+"3814606258": 10
+},
+"trees": {
+"dest_bush_huge_01": 60,
+"dest_bush_lg_01": 10,
+"dest_bush_med_01": 100,
+"pass_through_bush_01": 60,
+"pass_through_dust_01": 90
+},
+"user": "Bush Dense",
+"veg": [
+"scrubland_bush_dense",
+"scrubland_bush_dense",
+"scrubland_bush_dense",
+"scrubland_bush_dense"
+]
+},
+"469": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "paintable_litter_asphalt/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_litter_asphalt/default",
+"veg": []
+},
+"47": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_dirt",
+"n": 5,
+"name": "Meta170/Rule47",
+"proj": 0,
+"rgb": [
+105,
+105,
+102
+],
+"template": "new_asphalt_leafs",
+"tint": [
+92,
+92,
+100
+],
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"dirt_ground_02"
+]
+},
+"470": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "",
+"n": 3,
+"name": "paintable_litter_asphalt/Rule0",
+"proj": 0,
+"rgb": [
+93,
+96,
+93
+],
+"template": "new_asphalt",
+"tint": [
+120,
+120,
+122
+],
+"user": "Asphalt",
+"veg": [
+"litter_dense_asphalt",
+"litter_dense_asphalt",
+"litter_sparse_asphalt",
+"litter_sparse_asphalt"
+]
+},
+"472": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_dead_wood_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dead_wood_01/default",
+"veg": []
+},
+"475": {
+"audio": "forest_dead",
+"game": "grass",
+"group": "paintable_dead_wood",
+"n": 117,
+"name": "Meta87/Rule475",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_dead",
+"tint": [
+125,
+126,
+126
+],
+"tree_hashes": {
+"1564310309": 16,
+"3390759765": 8,
+"536759165": 8
+},
+"trees": {
+"dest_tree_huge_leafs_03": 8,
+"dest_tree_lg_01": 8,
+"dest_tree_thin_tall_01": 16
+},
+"user": "Forest Dead Variation",
+"veg": [
+"dead_wood_dense",
+"dead_wood_dense",
+"dead_wood_dense",
+"dirt_ground_02"
+]
+},
+"476": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "field_crops_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "_Default_",
+"veg": []
+},
+"48": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_dirt",
+"name": "Meta170/Rule48",
+"proj": 0,
+"rgb": [
+111,
+111,
+102
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"481": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "test_lavender_rows_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "test_lavender_rows_01/default",
+"veg": []
+},
+"488": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_bavarium_mine_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_bavarium_mine_01/default",
+"veg": []
+},
+"49": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_asphalt_overgrown",
+"name": "Meta171/Rule49",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"490": {
+"audio": "bavarium",
+"game": "dirt",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule490",
+"proj": 0,
+"rgb": [
+156,
+141,
+108
+],
+"template": "new_dirt_rockslide",
+"user": "Dirt Rockslide Var 2",
+"veg": [
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"491": {
+"audio": "bavarium",
+"game": "dirt",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule491",
+"proj": 0,
+"rgb": [
+168,
+153,
+117
+],
+"template": "new_dirt_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Dirt Rockslide Var 1",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"rockslide_bare_large",
+"rockslide_bare_small"
+]
+},
+"492": {
+"audio": "bavarium",
+"game": "dirt",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule492",
+"proj": 0,
+"rgb": [
+153,
+138,
+105
+],
+"template": "new_dirt_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Dirt Rockslide",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_small"
+]
+},
+"493": {
+"audio": "bavarium",
+"game": "dirt",
+"group": "",
+"name": "paintable_bavarium_mountain_blue/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_bavarium_mountain_blue/default",
+"veg": []
+},
+"498": {
+"audio": "vineyard",
+"game": "dirt",
+"group": "",
+"name": "paintable_vineyard_dirt/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_vineyard_dirt/default",
+"veg": []
+},
+"5": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_water_shallow01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_water_shallow01/default",
+"veg": []
+},
+"50": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_overgrown",
+"name": "Meta171/Rule50",
+"proj": 0,
+"rgb": [
+93,
+96,
+93
+],
+"template": "new_asphalt_leafs",
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"grass_wild_lush_low"
+]
+},
+"503": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_snow_rockslide/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_snow_rockslide/default",
+"veg": []
+},
+"508": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_snow_dead_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_snow_dead_01/default",
+"veg": []
+},
+"51": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_forest_spruce_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_forest_spruce_01/default",
+"veg": []
+},
+"511": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule511",
+"proj": 0,
+"rgb": [
+255,
+255,
+78
+],
+"template": "new_dirt_rockslide",
+"user": "Bavarium Rockslide",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"rockslide_bare_small"
+]
+},
+"512": {
+"audio": "grass",
+"game": "stone",
+"group": "paintable_rubble_ruin",
+"n": 311,
+"name": "Meta206/Rule512",
+"proj": 0,
+"rgb": [
+198,
+180,
+120
+],
+"template": "new_rock_rockslide",
+"tint": [
+125,
+126,
+127
+],
+"user": "Rubble",
+"veg": [
+"dirt_ground_02",
+"grass_wild_lush",
+"rubble_ruin_01",
+"rubble_ruin_01"
+]
+},
+"513": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_rockslide_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_rockslide_01/default",
+"veg": []
+},
+"516": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_vulcano_shrub/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_vulcano_shrub/default",
+"veg": []
+},
+"52": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_overgrown",
+"name": "Meta171/Rule52",
+"proj": 0,
+"rgb": [
+111,
+111,
+102
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"522": {
+"audio": "bavarium",
+"game": "dirt",
+"group": "",
+"name": "paintable_bavarium_rockslide_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_bavarium_rockslide_01/default",
+"veg": []
+},
+"527": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_vulcano_dirt/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_vulcano_dirt/default",
+"veg": []
+},
+"53": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_scrubland_bush_dense",
+"n": 17,
+"name": "Meta164/Rule53",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+119,
+122,
+124
+],
+"tree_hashes": {
+"1286501588": 32,
+"1921566931": 14,
+"2676872379": 2,
+"3388005977": 28,
+"3814606258": 1,
+"3819643190": 2,
+"3973576481": 16
+},
+"trees": {
+"dest_bush_huge_01": 2,
+"dest_bush_lg_01": 1,
+"dest_bush_med_01": 30,
+"dest_bush_sm_01": 46,
+"fracture_temp": 16
+},
+"user": "Slope Bushes",
+"veg": [
+"bushes_cliffside_lush_small",
+"bushes_lush_large"
+]
+},
+"530": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_water_deep01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_water_deep01/default",
+"veg": []
+},
+"537": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_water_shallow01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_water_shallow01/default",
+"veg": []
+},
+"54": {
+"audio": "beach_sand",
+"game": "stone",
+"group": "master_beach",
+"n": 573,
+"name": "Meta3/Rule54",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+128,
+134,
+140
+],
+"user": "Rock Beach",
+"veg": [
+"rockslide_bare_medium",
+"rockslide_bare_small",
+"rockslide_bare_small"
+]
+},
+"544": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_vulcano_shrub_plain/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_vulcano_shrub_plain/default",
+"veg": []
+},
+"547": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_beach_rocks_grass/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_beach_rocks_grass/default",
+"veg": []
+},
+"55": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_default_forest_pasture/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_default_forest_pasture/default",
+"veg": []
+},
+"551": {
+"audio": "mountain",
+"game": "dirt",
+"group": "paintable_resort_beach",
+"name": "Meta104/Rule551",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_beach01/default",
+"veg": []
+},
+"555": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "scrubland_barren_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "scrubland_barren_01/default",
+"veg": []
+},
+"558": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_full01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_full01/default",
+"veg": []
+},
+"56": {
+"audio": "mountain",
+"game": "dirt",
+"group": "master_forest_oak_border",
+"name": "Meta172/Rule56",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "forest_oak_01/default",
+"veg": []
+},
+"566": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_dirt_full01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dirt_full01/default",
+"veg": []
+},
+"57": {
+"audio": "forest_leaf",
+"game": "grass",
+"group": "master_forest_oak_border",
+"n": 2351,
+"name": "Meta172/Rule57",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_oak",
+"tint": [
+126,
+127,
+128
+],
+"tree_hashes": {
+"1663622355": 56,
+"166688184": 16,
+"1820515600": 24,
+"3567735860": 8,
+"4265192924": 32,
+"846996764": 48
+},
+"trees": {
+"dest_tree_huge_leafs_01": 16,
+"dest_tree_huge_leafs_03": 32,
+"dest_tree_lg_leafs_01": 56,
+"pass_through_bush_01": 80
+},
+"user": "Forest",
+"veg": [
+"flower_red_small",
+"forest_oak_border",
+"forest_oak_border",
+"forest_oak_border"
+]
+},
+"573": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_pasture01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_pasture01/default",
+"veg": []
+},
+"58": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_oak_border",
+"n": 2654,
+"name": "Meta172/Rule58",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+124,
+126,
+127
+],
+"tree_hashes": {
+"1663622355": 28,
+"166688184": 8,
+"1820515600": 12,
+"3567735860": 4,
+"4265192924": 16,
+"846996764": 24
+},
+"trees": {
+"dest_tree_huge_leafs_01": 8,
+"dest_tree_huge_leafs_03": 16,
+"dest_tree_lg_leafs_01": 28,
+"pass_through_bush_01": 40
+},
+"user": "Rock Forest",
+"veg": [
+"forest_oak_border",
+"forest_oak_border"
+]
+},
+"582": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_pasture_flowers01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_pasture_flowers01/default",
+"veg": []
+},
+"589": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "field_meadow_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "field_meadow_01/default",
+"veg": []
+},
+"59": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_mountain_01_no_veg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_mountain_01_no_veg/default",
+"veg": []
+},
+"592": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_grass_cultivated",
+"n": 3,
+"name": "Meta114/Rule592",
+"proj": 4,
+"rgb": [
+90,
+93,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+130,
+132,
+134
+],
+"user": "Grass Cultivated",
+"veg": [
+"grass_cultivated",
+"grass_cultivated",
+"grass_cultivated",
+"grass_cultivated"
+]
+},
+"593": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "field_lavender_rows/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "field_lavender_rows/default",
+"veg": []
+},
+"594": {
+"audio": "meadow",
+"game": "dirt",
+"group": "",
+"n": 70,
+"name": "field_lavender_rows/Rule0",
+"proj": 4,
+"rgb": [
+51,
+45,
+30
+],
+"template": "new_field_rows",
+"tint": [
+127,
+127,
+127
+],
+"user": "Lavender 0 Degrees",
+"veg": [
+"field_dirt",
+"field_dirt",
+"lavender_rows",
+"lavender_rows"
+]
+},
+"595": {
+"audio": "meadow",
+"game": "dirt",
+"group": "paintable_field_lavender_rows",
+"name": "Meta112/Rule595",
+"proj": 4,
+"rgb": [
+213,
+192,
+132
+],
+"template": "new_field_rows",
+"user": "Lavender 90 Degrees",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"lavender_rows",
+"lavender_rows"
+]
+},
+"596": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_forest_evergreen01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_forest_evergreen01/default",
+"veg": []
+},
+"597": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_oak",
+"n": 182,
+"name": "Meta160/Rule597",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+124,
+124,
+124
+],
+"tree_hashes": {
+"1092264180": 18,
+"1873966499": 18,
+"591463213": 18
+},
+"trees": {
+"?": 54
+},
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_mossy_large",
+"rockslide_mossy_large",
+"rockslide_mossy_large"
+]
+},
+"598": {
+"audio": "forest_conifer",
+"game": "grass",
+"group": "master_forest_evergreen",
+"n": 415,
+"name": "Meta113/Rule598",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_evergreen",
+"tint": [
+125,
+125,
+125
+],
+"tree_hashes": {
+"1092264180": 3,
+"1118364952": 6,
+"1257493937": 4,
+"1286972145": 6,
+"1611845693": 6,
+"1873966499": 3,
+"2647014007": 8,
+"306418458": 7,
+"3873851722": 5,
+"591463213": 3,
+"957666217": 2
+},
+"trees": {
+"?": 9,
+"dest_bush_med_01": 25,
+"dest_tree_huge_cypress_02": 2,
+"dest_tree_lg_cypress_01": 4,
+"dest_tree_tall_02": 13,
+"dest_tree_thin_tall_tilted": 2
+},
+"user": "Cavity Forest",
+"veg": [
+"forest_evergreen_01_fern",
+"forest_evergreen_01_needles",
+"forest_evergreen_01_spruce",
+"rockslide_mossy_large"
+]
+},
+"599": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_evergreen",
+"n": 90,
+"name": "Meta113/Rule599",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+121,
+121,
+121
+],
+"tree_hashes": {
+"1092264180": 18,
+"1873966499": 18,
+"591463213": 18
+},
+"trees": {
+"?": 54
+},
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_mossy_large",
+"rockslide_mossy_large",
+"rockslide_mossy_large"
+]
+},
+"6": {
+"audio": "sea",
+"game": "stone",
+"group": "",
+"n": 3635,
+"name": "default_water_shallow01/Rule0",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_sand",
+"tint": [
+100,
+106,
+107
+],
+"user": "Underwater Sand",
+"veg": [
+"underwater_sand",
+"underwater_sand"
+]
+},
+"60": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_oak_border",
+"n": 100,
+"name": "Meta172/Rule60",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+117,
+117,
+117
+],
+"tree_hashes": {
+"1050760091": 2,
+"1092264180": 9,
+"1185669127": 12,
+"1781237715": 12,
+"1873966499": 9,
+"588444546": 4,
+"591463213": 9
+},
+"trees": {
+"?": 57
+},
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"600": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_cultivated01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_cultivated01/default",
+"veg": []
+},
+"601": {
+"audio": "grass",
+"game": "dirt",
+"group": "paintable_dirt",
+"n": 4835,
+"name": "Meta108/Rule601",
+"proj": 0,
+"rgb": [
+120,
+120,
+99
+],
+"template": "new_dirt",
+"tint": [
+124,
+125,
+125
+],
+"user": "Dirt",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_grass_01"
+]
+},
+"602": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_grass_cultivated",
+"name": "Meta114/Rule602",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"user": "Rock Grass",
+"veg": [
+"grass_cultivated"
+]
+},
+"603": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_groundhaze_test/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_groundhaze_test/default",
+"veg": []
+},
+"606": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_hay/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_hay/default",
+"veg": []
+},
+"607": {
+"audio": "pastoral_hayfield",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_hay/Rule0",
+"proj": 4,
+"rgb": [
+48,
+54,
+51
+],
+"template": "new_field_hay",
+"user": "Field Hay 45 Degrees",
+"veg": [
+"field_hay_01",
+"field_hay_01",
+"field_hay_01"
+]
+},
+"608": {
+"audio": "meadow",
+"game": "dirt",
+"group": "paintable_field_lavender_rows",
+"name": "Meta112/Rule608",
+"proj": 4,
+"rgb": [
+213,
+192,
+132
+],
+"template": "new_field_rows",
+"user": "Lavender 45 Degrees",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"lavender_rows",
+"lavender_rows"
+]
+},
+"609": {
+"audio": "pastoral_hayfield",
+"game": "dirt",
+"group": "paintable_field_hay",
+"name": "Meta116/Rule609",
+"proj": 4,
+"rgb": [
+48,
+54,
+51
+],
+"template": "new_field_hay",
+"user": "Field Hay 0 Degrees",
+"veg": [
+"field_hay_01",
+"field_hay_01",
+"field_hay_01"
+]
+},
+"61": {
+"audio": "mountain",
+"game": "dirt",
+"group": "master_forest_evergreen_border",
+"name": "Meta173/Rule61",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_forest_evergreen01/default",
+"veg": []
+},
+"610": {
+"audio": "pastoral_hayfield",
+"game": "dirt",
+"group": "paintable_field_hay",
+"n": 128,
+"name": "Meta116/Rule610",
+"proj": 4,
+"rgb": [
+48,
+54,
+51
+],
+"template": "new_field_hay",
+"tint": [
+127,
+127,
+127
+],
+"user": "Field Hay 90 degrees",
+"veg": [
+"field_hay_01",
+"field_hay_01",
+"field_hay_01"
+]
+},
+"611": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_coastal_grass/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_coastal_grass/default",
+"veg": []
+},
+"612": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_grass_noveg",
+"n": 535,
+"name": "Meta41/Rule612",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+125,
+127,
+129
+],
+"user": "Rock Grass No Vegetation",
+"veg": []
+},
+"613": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_grass_noveg",
+"n": 248,
+"name": "Meta41/Rule613",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+124,
+125,
+125
+],
+"user": "Grass No Vegetation",
+"veg": []
+},
+"614": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_field_meadow",
+"n": 2386,
+"name": "Meta111/Rule614",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+126,
+127,
+128
+],
+"user": "Rock Grass",
+"veg": [
+"grass_wild_lush"
+]
+},
+"615": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_field_meadow",
+"n": 373,
+"name": "Meta111/Rule615",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+125,
+126,
+126
+],
+"user": "Grass",
+"veg": [
+"flower_lavender_wild",
+"flower_red_small",
+"flower_yellow_small",
+"flower_yellow_small"
+]
+},
+"616": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_vulcano_dirt_no_veg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_vulcano_dirt_no_veg/default",
+"veg": []
+},
+"619": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_vulcano_shrub_plain_low_veg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_vulcano_shrub_plain_low_veg/default",
+"veg": []
+},
+"62": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_evergreen_border",
+"n": 9,
+"name": "Meta173/Rule62",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+125,
+127,
+129
+],
+"tree_hashes": {
+"1092264180": 18,
+"1873966499": 18,
+"591463213": 18
+},
+"trees": {
+"?": 54
+},
+"user": "Cavity Rockslide",
+"veg": [
+"rockslide_mossy_large",
+"rockslide_mossy_large",
+"rockslide_mossy_large"
+]
+},
+"622": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_bare02/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_bare02/default",
+"veg": []
+},
+"629": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_flowers01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_flowers01/default",
+"veg": []
+},
+"63": {
+"audio": "forest_conifer",
+"game": "grass",
+"group": "master_forest_evergreen_border",
+"n": 113,
+"name": "Meta173/Rule63",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_evergreen",
+"tint": [
+119,
+120,
+121
+],
+"tree_hashes": {
+"1092264180": 3,
+"1118364952": 12,
+"1257493937": 20,
+"1286972145": 40,
+"1873966499": 3,
+"306418458": 80,
+"591463213": 3,
+"957666217": 4
+},
+"trees": {
+"?": 9,
+"dest_bush_med_01": 132,
+"dest_tree_huge_cypress_02": 4,
+"dest_tree_lg_cypress_01": 20
+},
+"user": "Cavity Forest",
+"veg": [
+"forest_evergreen_border",
+"forest_evergreen_border",
+"forest_evergreen_border",
+"rockslide_mossy_large"
+]
+},
+"630": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_oak",
+"n": 4209,
+"name": "Meta160/Rule630",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+126,
+127,
+127
+],
+"tree_hashes": {
+"1564310309": 2,
+"1663622355": 9,
+"166688184": 5,
+"1820515600": 3,
+"1971568094": 24,
+"2459900625": 30,
+"2642922279": 2,
+"3567735860": 33,
+"4265192924": 6,
+"536759165": 2,
+"846996764": 2
+},
+"trees": {
+"dest_tree_huge_leafs_01": 5,
+"dest_tree_huge_leafs_03": 90,
+"dest_tree_lg_01": 2,
+"dest_tree_lg_02": 2,
+"dest_tree_lg_leafs_01": 9,
+"dest_tree_thin_tall_01": 2,
+"pass_through_bush_01": 8
+},
+"user": "Rock Forest",
+"veg": [
+"forest_oak_01_grass",
+"forest_oak_01_leaves_slope",
+"forest_oak_01_thicket_slope"
+]
+},
+"631": {
+"audio": "pastoral_sunflower",
+"game": "dirt",
+"group": "paintable_field_sunflower",
+"n": 31,
+"name": "Meta210/Rule631",
+"proj": 0,
+"rgb": [
+150,
+135,
+93
+],
+"template": "new_field_poppy",
+"tint": [
+128,
+128,
+129
+],
+"user": "Sunflowers",
+"veg": [
+"field_sunflowers",
+"field_sunflowers",
+"field_sunflowers",
+"field_sunflowers"
+]
+},
+"632": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_lavender01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_lavender01/default",
+"veg": []
+},
+"637": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "field_olive_trees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "field_olive_trees/default",
+"veg": []
+},
+"64": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_mountain_01_sparse_veg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_mountain_01_sparse_veg/default",
+"veg": []
+},
+"640": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_field_olive_trees",
+"name": "Meta123/Rule640",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {
+"1485052350": 4,
+"2391008590": 4,
+"4229572923": 4
+},
+"trees": {
+"pass_through_bush_01": 12
+},
+"user": "Slope Rock Grass",
+"veg": [
+"field_olive"
+]
+},
+"641": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_field_olive_trees",
+"n": 19,
+"name": "Meta123/Rule641",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+124,
+124,
+124
+],
+"tree_hashes": {
+"1485052350": 12,
+"2391008590": 12,
+"4229572923": 12
+},
+"trees": {
+"pass_through_bush_01": 36
+},
+"user": "Olive Trees",
+"veg": [
+"field_olive",
+"field_olive",
+"grass_wild_lush",
+"scrubland_grass_01"
+]
+},
+"642": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "scrubland_bush_dense_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "scrubland_bush_dense_01/default",
+"veg": []
+},
+"643": {
+"audio": "shrub",
+"game": "grass",
+"group": "copy_of_107_paintable_scrubland_forest",
+"name": "Meta10/Rule643",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1050760091": 8,
+"1185669127": 8,
+"1286501588": 60,
+"1781237715": 8,
+"1921566931": 20,
+"2676872379": 20,
+"2922184322": 20,
+"3388005977": 40,
+"3814606258": 16,
+"3819643190": 16,
+"499991273": 4,
+"620508988": 4
+},
+"trees": {
+"?": 24,
+"dest_bush_huge_01": 20,
+"dest_bush_lg_01": 16,
+"dest_bush_med_01": 56,
+"dest_bush_sm_01": 80,
+"dest_tree_huge_01": 4,
+"dest_tree_med_sea_pine_01": 4,
+"pass_through_bush_01": 20
+},
+"user": "Bush Forest",
+"veg": [
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush"
+]
+},
+"644": {
+"audio": "snow",
+"game": "stone",
+"group": "paintable_snow_dead",
+"name": "Meta94/Rule644",
+"proj": 0,
+"rgb": [
+129,
+105,
+69
+],
+"template": "new_snow_crust",
+"tree_hashes": {
+"4263620312": 12
+},
+"trees": {
+"dest_tree_lg_01": 30
+},
+"user": "Snowy Trees Dead",
+"veg": [
+"snow_dead_wood_01",
+"snow_dead_wood_01"
+]
+},
+"645": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "scrubland_bush_dense_noslope/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "scrubland_bush_dense_noslope/default",
+"veg": []
+},
+"647": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_dead_wood_01_bushes/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dead_wood_01_bushes/default",
+"veg": []
+},
+"65": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_evergreen_border",
+"n": 634,
+"name": "Meta173/Rule65",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+126,
+128,
+129
+],
+"tree_hashes": {
+"1118364952": 6,
+"1257493937": 10,
+"1286972145": 20,
+"306418458": 40,
+"957666217": 2
+},
+"trees": {
+"dest_bush_med_01": 66,
+"dest_tree_huge_cypress_02": 2,
+"dest_tree_lg_cypress_01": 10
+},
+"user": "Rock Slope Forest",
+"veg": [
+"forest_evergreen_border",
+"forest_evergreen_border"
+]
+},
+"651": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_vulcano_dirt_stumps/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_vulcano_dirt_stumps/default",
+"veg": []
+},
+"654": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_mountain_rockslide_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_mountain_rockslide_01/default",
+"veg": []
+},
+"657": {
+"audio": "shrub",
+"game": "grass",
+"group": "",
+"name": "default_coastal_01_dirtroad/default",
+"proj": 0,
+"rgb": [
+195,
+174,
+102
+],
+"template": "_Default_",
+"tree_hashes": {
+"1068675710": 10,
+"1958782914": 5,
+"2010931484": 35,
+"3825307379": 10,
+"431596865": 5,
+"499991273": 10
+},
+"trees": {
+"dest_palm_sm_01": 5,
+"dest_tree_med_sea_pine_01": 10,
+"pass_through_bush_01": 10,
+"pass_through_dust_01": 50
+},
+"user": "default_coastal_01_dirtroad/default",
+"veg": [
+"coastal_barren_01",
+"coastal_barren_01",
+"coastal_barren_01",
+"coastal_barren_01"
+]
+},
+"66": {
+"audio": "forest_conifer",
+"game": "grass",
+"group": "master_forest_evergreen_border",
+"n": 317,
+"name": "Meta173/Rule66",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_evergreen",
+"tint": [
+126,
+127,
+127
+],
+"tree_hashes": {
+"1118364952": 15,
+"1257493937": 25,
+"1286972145": 50,
+"306418458": 100,
+"957666217": 5
+},
+"trees": {
+"dest_bush_med_01": 165,
+"dest_tree_huge_cypress_02": 5,
+"dest_tree_lg_cypress_01": 25
+},
+"user": "Forest",
+"veg": [
+"forest_evergreen_border",
+"forest_evergreen_border",
+"forest_evergreen_border",
+"forest_evergreen_border"
+]
+},
+"662": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_paintable_rockslide_grass/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_paintable_rockslide_grass/default",
+"veg": []
+},
+"664": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_mountain_side_bushes/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_mountain_side_bushes/default",
+"veg": []
+},
+"666": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_coastal_rock_02/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_coastal_rock_02/default",
+"veg": []
+},
+"668": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_coastal_rock_03/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_coastal_rock_03/default",
+"veg": []
+},
+"67": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_evergreen_border",
+"name": "Meta173/Rule67",
+"proj": 0,
+"rgb": [
+111,
+93,
+66
+],
+"template": "new_rockforest_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 2,
+"1286501588": 15,
+"1781237715": 2,
+"1921566931": 5,
+"2676872379": 5,
+"2922184322": 5,
+"3388005977": 10,
+"3814606258": 4,
+"3819643190": 4,
+"499991273": 1,
+"620508988": 1
+},
+"trees": {
+"?": 6,
+"dest_bush_huge_01": 5,
+"dest_bush_lg_01": 4,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 20,
+"dest_tree_huge_01": 1,
+"dest_tree_med_sea_pine_01": 1,
+"pass_through_bush_01": 5
+},
+"user": "Rock Forest Rockslide",
+"veg": [
+"bushes_rocks_cluster_lush",
+"grass_wild_lush_low",
+"rockslide_bare_small"
+]
+},
+"670": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_coastal_rock_04/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_coastal_rock_04/default",
+"veg": []
+},
+"672": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_coastal_rock_05/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_coastal_rock_05/default",
+"veg": []
+},
+"674": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_snow_plain_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_snow_plain_01/default",
+"veg": []
+},
+"677": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_snow_rocks/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_snow_rocks/default",
+"veg": []
+},
+"68": {
+"audio": "forest_conifer",
+"game": "dirt",
+"group": "master_forest_evergreen_border",
+"name": "Meta173/Rule68",
+"proj": 0,
+"rgb": [
+153,
+138,
+105
+],
+"template": "new_forest_evergreen",
+"tree_hashes": {
+"1118364952": 12,
+"1257493937": 8,
+"1286972145": 12,
+"1611845693": 12,
+"2647014007": 16,
+"306418458": 14,
+"3873851722": 10,
+"957666217": 4
+},
+"trees": {
+"dest_bush_med_01": 50,
+"dest_tree_huge_cypress_02": 4,
+"dest_tree_lg_cypress_01": 8,
+"dest_tree_tall_02": 26,
+"dest_tree_thin_tall_tilted": 4
+},
+"user": "Rock Forest",
+"veg": [
+"forest_evergreen_01_needles",
+"forest_evergreen_01_needles",
+"forest_evergreen_01_spruce",
+"rockslide_bare_medium"
+]
+},
+"681": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_snow_piles_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_snow_piles_01/default",
+"veg": []
+},
+"686": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_snow_covered_pebbles/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_snow_covered_pebbles/default",
+"veg": []
+},
+"689": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_snow_plain_mountain_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_snow_plain_mountain_01/default",
+"veg": []
+},
+"69": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "default_coastal_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "default_coastal_01_noveg/default",
+"veg": []
+},
+"696": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "forest_oak_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "forest_oak_01/default",
+"veg": []
+},
+"699": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_dirt_grass_nodisp/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dirt_grass_nodisp/default",
+"veg": []
+},
+"7": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 3780,
+"name": "Meta1/Rule7",
+"proj": 5,
+"rgb": [
+60,
+54,
+39
+],
+"template": "new_underwater_rock",
+"tint": [
+113,
+122,
+130
+],
+"user": "Rock",
+"veg": [
+"underwater_sand",
+"underwater_sand"
+]
+},
+"70": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 101,
+"name": "Meta1/Rule70",
+"proj": 0,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_rock_rockslide",
+"tint": [
+107,
+113,
+115
+],
+"tree_hashes": {
+"2205964806": 1,
+"3864632480": 1,
+"614939015": 1
+},
+"trees": {
+"fracture_temp": 3
+},
+"user": "Rockslide",
+"veg": [
+"rockslide_underwater_large",
+"rockslide_underwater_small"
+]
+},
+"703": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_grass_nodisp/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_grass_nodisp/default",
+"veg": []
+},
+"71": {
+"audio": "sea",
+"game": "dirt",
+"group": "master_underwater",
+"name": "Meta1/Rule71",
+"proj": 0,
+"rgb": [
+255,
+0,
+0
+],
+"template": "_Default_",
+"user": "DEBUG",
+"veg": []
+},
+"710": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_mixed01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_mixed01/default",
+"veg": []
+},
+"719": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "paintable_asphalt_default_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_asphalt_default_01/default",
+"veg": []
+},
+"72": {
+"audio": "pastoral_hayfield",
+"game": "dirt",
+"group": "paintable_field_hay",
+"name": "Meta116/Rule72",
+"proj": 4,
+"rgb": [
+48,
+54,
+51
+],
+"template": "new_field_hay",
+"tree_hashes": {
+"1286501588": 30,
+"1921566931": 15,
+"2400374229": 24,
+"2676872379": 6,
+"2922184322": 15,
+"3388005977": 45,
+"3814606258": 3,
+"3819643190": 6,
+"449379621": 3,
+"734679435": 24
+},
+"trees": {
+"dest_bush_huge_01": 6,
+"dest_bush_lg_01": 3,
+"dest_bush_med_01": 51,
+"dest_bush_sm_01": 45,
+"dest_tree_huge_cypress_01": 3,
+"dest_tree_lg_cypress_01": 48,
+"pass_through_bush_01": 15
+},
+"user": "Border",
+"veg": [
+"field_border_cypress",
+"field_border_cypress",
+"field_border_cypress"
+]
+},
+"720": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "",
+"n": 83,
+"name": "paintable_asphalt_default_01/Rule0",
+"proj": 0,
+"rgb": [
+93,
+96,
+93
+],
+"template": "new_asphalt",
+"tint": [
+99,
+99,
+99
+],
+"user": "Asphalt",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"722": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_bavarium_mine",
+"name": "Meta90/Rule722",
+"proj": 0,
+"rgb": [
+255,
+255,
+57
+],
+"template": "new_bavarium_rock",
+"user": "Bavarium Striped",
+"veg": []
+},
+"723": {
+"audio": "pavement",
+"game": "asphalt",
+"group": "paintable_asphalt_normal",
+"name": "Meta202/Rule723",
+"proj": 0,
+"rgb": [
+117,
+117,
+108
+],
+"template": "new_asphalt",
+"user": "Asphalt Snowy",
+"veg": [
+"asphalt_01",
+"asphalt_01",
+"asphalt_01"
+]
+},
+"724": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_dirt_grass01_nodisp/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dirt_grass01_nodisp/default",
+"veg": []
+},
+"73": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland",
+"n": 1202,
+"name": "Meta107/Rule73",
+"proj": 4,
+"rgb": [
+75,
+72,
+15
+],
+"template": "new_grass_wild_variation",
+"tint": [
+122,
+123,
+124
+],
+"user": "Grass_variation",
+"veg": [
+"dirt_ground_02",
+"grass_wild_lush",
+"grass_wild_lush",
+"scrubland_grass_01"
+]
+},
+"733": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_dirt_full01_nodisp/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_dirt_full01_nodisp/default",
+"veg": []
+},
+"74": {
+"audio": "shrub",
+"game": "grass",
+"group": "master_scrubland",
+"n": 3397,
+"name": "Meta107/Rule74",
+"proj": 4,
+"rgb": [
+84,
+75,
+15
+],
+"template": "new_grass_wild",
+"tint": [
+125,
+128,
+131
+],
+"tree_hashes": {
+"1921566931": 14,
+"2676872379": 2,
+"3388005977": 12,
+"3814606258": 1,
+"3819643190": 2
+},
+"trees": {
+"dest_bush_huge_01": 2,
+"dest_bush_lg_01": 1,
+"dest_bush_med_01": 14,
+"dest_bush_sm_01": 14
+},
+"user": "Bushes",
+"veg": [
+"bushes_lush_large",
+"dirt_ground_02",
+"dirt_ground_02",
+"scrubland_grass_01"
+]
+},
+"740": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_forest_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_forest_01/default",
+"veg": []
+},
+"743": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_rubble_ruin_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_rubble_ruin_01/default",
+"veg": []
+},
+"745": {
+"audio": "pastoral_sunflower",
+"game": "dirt",
+"group": "",
+"name": "field_sunflower_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "field_sunflower_01/default",
+"veg": []
+},
+"747": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_mountain_01_bushes/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_mountain_01_bushes/default",
+"veg": []
+},
+"75": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_cave_rock",
+"name": "Meta151/Rule75",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Default",
+"veg": []
+},
+"752": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_mountain_01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_mountain_01/default",
+"veg": []
+},
+"754": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_m_cluster_scrubland_barren/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_m_cluster_scrubland_barren/default",
+"veg": []
+},
+"757": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_m_cluster_scrubland_bush_dry/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_m_cluster_scrubland_bush_dry/default",
+"veg": []
+},
+"76": {
+"audio": "grass",
+"game": "grass",
+"group": "",
+"name": "default_coastal_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"tree_hashes": {
+"1068675710": 10,
+"1958782914": 5,
+"2010931484": 35,
+"3825307379": 10,
+"431596865": 5,
+"499991273": 10
+},
+"trees": {
+"dest_palm_sm_01": 5,
+"dest_tree_med_sea_pine_01": 10,
+"pass_through_bush_01": 10,
+"pass_through_dust_01": 50
+},
+"user": "default_coastal_01_notrees/default",
+"veg": [
+"coastal_barren_01_notrees",
+"coastal_barren_01_notrees",
+"coastal_barren_01_notrees",
+"coastal_barren_01_notrees"
+]
+},
+"760": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_m_cluster_scrubland_bush/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_m_cluster_scrubland_bush/default",
+"veg": []
+},
+"763": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_m_cluster_scrubland_bush_dense/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_m_cluster_scrubland_bush_dense/default",
+"veg": []
+},
+"766": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "m_cluster_underwater_grass/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "m_cluster_underwater_grass/default",
+"veg": []
+},
+"769": {
+"audio": "sea",
+"game": "water",
+"group": "",
+"name": "m_cluster_underwater_coral/default",
+"proj": 0,
+"rgb": [
+192,
+171,
+126
+],
+"template": "_Default_",
+"user": "m_cluster_underwater_coral/default",
+"veg": [
+"underwater_coral",
+"underwater_coral",
+"underwater_coral_sparse",
+"underwater_coral_sparse"
+]
+},
+"77": {
+"audio": "mountain",
+"game": "grass",
+"group": "paintable_cave_mossy",
+"name": "Meta174/Rule77",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_rock_rough",
+"user": "Default",
+"veg": [
+"cave_stalactites"
+]
+},
+"772": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 27,
+"name": "Meta1/Rule772",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_grass",
+"tint": [
+95,
+104,
+107
+],
+"user": "Kelp Low",
+"veg": [
+"kelp_sparse",
+"kelp_sparse",
+"underwater_sand"
+]
+},
+"773": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"name": "Meta1/Rule773",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_grass",
+"user": "Grass Variation",
+"veg": [
+"underwater_grass",
+"underwater_sand",
+"underwater_sand"
+]
+},
+"774": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 12,
+"name": "Meta1/Rule774",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_grass",
+"tint": [
+88,
+100,
+104
+],
+"user": "Kelp High",
+"veg": [
+"kelp_dense",
+"kelp_dense",
+"underwater_sand"
+]
+},
+"775": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "m_cluster_underwater_sand/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "m_cluster_underwater_sand/default",
+"veg": []
+},
+"78": {
+"audio": "mountain",
+"game": "dirt",
+"group": "paintable_cave_mossy",
+"n": 141,
+"name": "Meta174/Rule78",
+"proj": 0,
+"rgb": [
+96,
+129,
+90
+],
+"template": "new_dirt_rocky",
+"tint": [
+123,
+123,
+123
+],
+"user": "Dirt",
+"veg": [
+"grass_wild_lush_low",
+"rockslide_mossy_small"
+]
+},
+"780": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_m_cluster_scrubland_flat_grass/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_m_cluster_scrubland_flat_grass/default",
+"veg": []
+},
+"783": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_offroad_grass_path/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_offroad_grass_path/default",
+"veg": []
+},
+"786": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "climatezone0_road_asphalt01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone0_road_asphalt01/default",
+"veg": []
+},
+"79": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_mossy",
+"n": 42,
+"name": "Meta174/Rule79",
+"proj": 0,
+"rgb": [
+213,
+186,
+135
+],
+"template": "new_rock_chipped",
+"tint": [
+130,
+134,
+137
+],
+"user": "Convex Rock Chipped",
+"veg": [
+"dirt_ground_02"
+]
+},
+"793": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "climatezone0_road_dirt01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone0_road_dirt01/default",
+"veg": []
+},
+"8": {
+"audio": "sea",
+"game": "stone",
+"group": "master_underwater",
+"n": 5910,
+"name": "Meta1/Rule8",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_grass",
+"tint": [
+99,
+106,
+108
+],
+"user": "Underwater Grass",
+"veg": [
+"underwater_grass",
+"underwater_sand",
+"underwater_sand"
+]
+},
+"80": {
+"audio": "mountain",
+"game": "grass",
+"group": "paintable_cave_mossy",
+"n": 609,
+"name": "Meta174/Rule80",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_rock_rough",
+"tint": [
+124,
+125,
+125
+],
+"user": "Concave Rock Rough",
+"veg": [
+"grass_wild_lush_low",
+"grass_wild_lush_low",
+"grass_wild_lush_low"
+]
+},
+"801": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "climatezone0_road_gravel01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone0_road_gravel01/default",
+"veg": []
+},
+"81": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_mossy",
+"n": 145,
+"name": "Meta174/Rule81",
+"proj": 0,
+"rgb": [
+111,
+138,
+96
+],
+"template": "new_rock_rockslide",
+"tint": [
+126,
+126,
+126
+],
+"user": "Concave Rock RockSlide",
+"veg": [
+"rockslide_mossy_medium",
+"rockslide_mossy_medium",
+"rockslide_mossy_small"
+]
+},
+"810": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "climatezone0_road_concrete01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone0_road_concrete01/default",
+"veg": []
+},
+"819": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "climatezone1_road_asphalt01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone1_road_asphalt01/default",
+"veg": []
+},
+"82": {
+"audio": "mountain",
+"game": "grass",
+"group": "paintable_cave_mossy",
+"name": "Meta174/Rule82",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_rock_eroded",
+"user": "Slope Rock Eroded",
+"veg": [
+"grass_wild_lush_low",
+"rockslide_mossy_small"
+]
+},
+"828": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "climatezone1_road_dirt01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone1_road_dirt01/default",
+"veg": []
+},
+"83": {
+"audio": "grass",
+"game": "grass",
+"group": "",
+"name": "depricated_scrubland_barren_01_noveg/default",
+"proj": 0,
+"rgb": [
+162,
+111,
+48
+],
+"template": "_Default_",
+"user": "depricated_scrubland_barren_01_noveg/default",
+"veg": [
+"scrubland_barren_01",
+"scrubland_barren_01"
+]
+},
+"837": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "climatezone1_road_gravel01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone1_road_gravel01/default",
+"veg": []
+},
+"84": {
+"audio": "grass",
+"game": "grass",
+"group": "",
+"name": "depricated_scrubland_barren_01_noveg/Rule0",
+"proj": 0,
+"rgb": [
+162,
+111,
+48
+],
+"template": "_Default_",
+"user": "depricated_scrubland_barren_01_noveg/Rule0",
+"veg": [
+"scrubland_barren_01",
+"scrubland_barren_01"
+]
+},
+"846": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "climatezone1_road_concrete01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone1_road_concrete01/default",
+"veg": []
+},
+"85": {
+"audio": "grass",
+"game": "stone",
+"group": "",
+"name": "depricated_scrubland_barren_01_noveg/Rule1",
+"proj": 0,
+"rgb": [
+165,
+147,
+111
+],
+"template": "_Default_",
+"user": "depricated_scrubland_barren_01_noveg/Rule1",
+"veg": []
+},
+"855": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "climatezone2_road_asphalt01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone2_road_asphalt01/default",
+"veg": []
+},
+"86": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_scrubland_barren_01_notrees/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_scrubland_barren_01_notrees/default",
+"veg": []
+},
+"864": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "climatezone2_road_dirt01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone2_road_dirt01/default",
+"veg": []
+},
+"87": {
+"audio": "mountain",
+"game": "grass",
+"group": "paintable_cave_mossy",
+"name": "Meta174/Rule87",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_rock_smooth",
+"user": "Slope Rock Smooth",
+"veg": [
+"grass_wild_lush_low"
+]
+},
+"873": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "climatezone2_road_gravel01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone2_road_gravel01/default",
+"veg": []
+},
+"88": {
+"audio": "mountain",
+"game": "grass",
+"group": "paintable_cave_mossy",
+"n": 9,
+"name": "Meta174/Rule88",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_rock_stripes",
+"tint": [
+128,
+130,
+131
+],
+"user": "Slope Rock Stripes",
+"veg": [
+"grass_wild_lush_low"
+]
+},
+"882": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "climatezone2_road_concrete01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone2_road_concrete01/default",
+"veg": []
+},
+"89": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "paintable_field_bare01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "paintable_field_bare01/default",
+"veg": []
+},
+"891": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "climatezone3_road_asphalt01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone3_road_asphalt01/default",
+"veg": []
+},
+"9": {
+"audio": "beach_sand",
+"game": "stone",
+"group": "master_beach",
+"name": "Meta3/Rule9",
+"proj": 5,
+"rgb": [
+66,
+57,
+45
+],
+"template": "new_underwater_sand",
+"user": "Underwater Sand",
+"veg": [
+"underwater_sand",
+"underwater_sand"
+]
+},
+"90": {
+"audio": "mountain",
+"game": "dirt",
+"group": "paintable_cave_rock",
+"n": 642,
+"name": "Meta151/Rule90",
+"proj": 0,
+"rgb": [
+147,
+135,
+105
+],
+"template": "new_dirt_rocky",
+"tint": [
+124,
+124,
+125
+],
+"user": "Dirt",
+"veg": [
+"rockslide_bare_small"
+]
+},
+"900": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "climatezone3_road_dirt01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone3_road_dirt01/default",
+"veg": []
+},
+"909": {
+"audio": "pavement",
+"game": "dirt",
+"group": "",
+"name": "climatezone3_road_gravel01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone3_road_gravel01/default",
+"veg": []
+},
+"91": {
+"audio": "mountain",
+"game": "grass",
+"group": "paintable_cave_mossy",
+"n": 6,
+"name": "Meta174/Rule91",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_rock_rough",
+"tint": [
+126,
+127,
+127
+],
+"user": "Slope Rock Rough",
+"veg": [
+"cave_hanging_roots",
+"grass_wild_lush_low",
+"grass_wild_lush_low"
+]
+},
+"918": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "climatezone3_road_concrete01/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "climatezone3_road_concrete01/default",
+"veg": []
+},
+"92": {
+"audio": "mountain",
+"game": "grass",
+"group": "paintable_cave_mossy",
+"name": "Meta174/Rule92",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_rock_rough",
+"user": "Stalagcites",
+"veg": [
+"cave_stalactites",
+"cave_stalactites",
+"grass_wild_lush_low",
+"grass_wild_lush_low"
+]
+},
+"927": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "test_billboard_normals/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "test_billboard_normals/default",
+"veg": []
+},
+"93": {
+"audio": "mountain",
+"game": "grass",
+"group": "paintable_cave_mossy",
+"n": 95,
+"name": "Meta174/Rule93",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_rock_rough",
+"tint": [
+127,
+127,
+128
+],
+"user": "Concave Rock Stalactites",
+"veg": [
+"cave_stalactites",
+"grass_wild_lush_low",
+"grass_wild_lush_low",
+"grass_wild_lush_low"
+]
+},
+"930": {
+"audio": "grass",
+"game": "grass",
+"group": "",
+"name": "test_vegetation_destruction/default",
+"proj": 0,
+"rgb": [
+78,
+75,
+30
+],
+"template": "_Default_",
+"tree_hashes": {
+"1257493937": 40,
+"1663622355": 40,
+"166688184": 40,
+"1820515600": 40,
+"2400374229": 40,
+"2642922279": 40,
+"449379621": 40,
+"734679435": 40
+},
+"trees": {
+"dest_tree_huge_cypress_01": 40,
+"dest_tree_huge_leafs_01": 40,
+"dest_tree_huge_leafs_03": 40,
+"dest_tree_lg_02": 40,
+"dest_tree_lg_cypress_01": 120,
+"dest_tree_lg_leafs_01": 40
+},
+"user": "test_vegetation_destruction/default",
+"veg": [
+"test_vegetation_destruction",
+"test_vegetation_destruction",
+"test_vegetation_destruction",
+"test_vegetation_destruction"
+]
+},
+"931": {
+"audio": "grass",
+"game": "grass",
+"group": "",
+"name": "test_vegetation_destruction/Rule0",
+"proj": 0,
+"rgb": [
+78,
+75,
+15
+],
+"template": "_Default_",
+"tree_hashes": {
+"1257493937": 40,
+"1663622355": 40,
+"166688184": 40,
+"1820515600": 40,
+"2400374229": 40,
+"2642922279": 40,
+"449379621": 40,
+"734679435": 40
+},
+"trees": {
+"dest_tree_huge_cypress_01": 40,
+"dest_tree_huge_leafs_01": 40,
+"dest_tree_huge_leafs_03": 40,
+"dest_tree_lg_02": 40,
+"dest_tree_lg_cypress_01": 120,
+"dest_tree_lg_leafs_01": 40
+},
+"user": "test_vegetation_destruction/Rule0",
+"veg": [
+"test_vegetation_destruction",
+"test_vegetation_destruction",
+"test_vegetation_destruction",
+"test_vegetation_destruction"
+]
+},
+"932": {
+"audio": "grass",
+"game": "dirt",
+"group": "",
+"name": "test_vegetation_destruction/Rule1",
+"proj": 0,
+"rgb": [
+78,
+75,
+15
+],
+"template": "_Default_",
+"tree_hashes": {
+"1520443891": 25
+},
+"trees": {
+"pass_through_bush_01": 25
+},
+"user": "test_vegetation_destruction/Rule1",
+"veg": [
+"test_billboard_normals",
+"test_billboard_normals",
+"test_billboard_normals",
+"test_billboard_normals"
+]
+},
+"933": {
+"audio": "mountain",
+"game": "stone",
+"group": "",
+"name": "default_mountain_01/Rule933",
+"proj": 0,
+"rgb": [
+213,
+186,
+135
+],
+"template": "new_rock_chipped",
+"user": "Convex Rock Chipped",
+"veg": [
+"dirt_ground_02"
+]
+},
+"934": {
+"audio": "mountain",
+"game": "stone",
+"group": "",
+"name": "default_mountain_01/Rule934",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"user": "Concave Rock Rough",
+"veg": []
+},
+"935": {
+"audio": "mountain",
+"game": "stone",
+"group": "",
+"name": "default_mountain_01/Rule935",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Concave Rock RockSlide",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"936": {
+"audio": "mountain",
+"game": "stone",
+"group": "",
+"name": "default_mountain_01/Rule936",
+"proj": 0,
+"rgb": [
+207,
+174,
+123
+],
+"template": "new_rock_eroded",
+"user": "Slope Rock Eroded",
+"veg": []
+},
+"937": {
+"audio": "mountain",
+"game": "stone",
+"group": "",
+"name": "default_mountain_01/Rule937",
+"proj": 0,
+"rgb": [
+147,
+141,
+108
+],
+"template": "new_rock_smooth",
+"user": "Slope Rock Smooth",
+"veg": []
+},
+"939": {
+"audio": "mountain",
+"game": "stone",
+"group": "",
+"name": "default_mountain_01/Rule939",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"user": "Slope Rock Rough",
+"veg": []
+},
+"94": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"n": 540,
+"name": "Meta151/Rule94",
+"proj": 0,
+"rgb": [
+213,
+186,
+135
+],
+"template": "new_rock_chipped",
+"tint": [
+128,
+130,
+132
+],
+"user": "Convex Rock Chipped",
+"veg": [
+"dirt_ground_02"
+]
+},
+"940": {
+"audio": "mountain",
+"game": "stone",
+"group": "copy_of_107_master_mountain",
+"name": "Meta2/Rule940",
+"proj": 0,
+"rgb": [
+171,
+159,
+126
+],
+"template": "new_rock_stripes",
+"user": "Slope Rock Stripes",
+"veg": []
+},
+"946": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_beach",
+"n": 188,
+"name": "Meta3/Rule946",
+"proj": 0,
+"rgb": [
+45,
+39,
+30
+],
+"template": "new_rock_rough",
+"tint": [
+134,
+144,
+155
+],
+"user": "Rock Black",
+"veg": []
+},
+"947": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_beach",
+"n": 411,
+"name": "Meta3/Rule947",
+"proj": 0,
+"rgb": [
+45,
+39,
+30
+],
+"template": "new_rock_rough",
+"tint": [
+130,
+133,
+137
+],
+"user": "Rock White",
+"veg": []
+},
+"948": {
+"audio": "beach_sand",
+"game": "stone",
+"group": "master_beach",
+"n": 1170,
+"name": "Meta3/Rule948",
+"proj": 5,
+"rgb": [
+78,
+69,
+51
+],
+"template": "new_sand_beach",
+"tint": [
+127,
+129,
+131
+],
+"user": "Sand Wet",
+"veg": []
+},
+"95": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"n": 104,
+"name": "Meta151/Rule95",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"tint": [
+126,
+126,
+127
+],
+"user": "Concave Rock Rough",
+"veg": [
+"cave_hanging_roots",
+"cave_hanging_roots"
+]
+},
+"952": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_field_lavender_rows",
+"name": "Meta112/Rule952",
+"proj": 0,
+"rgb": [
+120,
+120,
+99
+],
+"template": "new_dirt",
+"user": "Dirt Pathways",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"dirt_ground_02"
+]
+},
+"954": {
+"audio": "beach_sand",
+"game": "sand",
+"group": "paintable_beach_grass",
+"n": 257,
+"name": "Meta38/Rule954",
+"proj": 4,
+"rgb": [
+255,
+246,
+150
+],
+"template": "new_sand_beach_grass",
+"tint": [
+123,
+126,
+129
+],
+"tree_hashes": {
+"3825307379": 4
+},
+"trees": {
+"pass_through_bush_01": 4
+},
+"user": "Beach Grass Variation",
+"veg": [
+"grass_wild_lush_beach_low",
+"grass_wild_lush_beach_tall"
+]
+},
+"956": {
+"audio": "meadow",
+"game": "grass",
+"group": "paintable_field_poppy",
+"n": 110,
+"name": "Meta121/Rule956",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_field_poppy",
+"tint": [
+124,
+125,
+127
+],
+"user": "Flowers",
+"veg": [
+"grass_wild_lush",
+"grass_wild_lush",
+"pasture_flowers_01",
+"pasture_flowers_01"
+]
+},
+"957": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_forest_evergreen",
+"n": 2028,
+"name": "Meta113/Rule957",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+126,
+126,
+127
+],
+"tree_hashes": {
+"1118364952": 12,
+"1286972145": 12,
+"1611845693": 12,
+"306418458": 12
+},
+"trees": {
+"dest_bush_med_01": 48
+},
+"user": "Rock Slope Forest",
+"veg": [
+"forest_evergreen_01_spruce",
+"forest_evergreen_01_spruce"
+]
+},
+"958": {
+"audio": "forest_conifer",
+"game": "grass",
+"group": "master_forest_evergreen",
+"n": 7521,
+"name": "Meta113/Rule958",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_evergreen",
+"tint": [
+127,
+127,
+127
+],
+"tree_hashes": {
+"1118364952": 6,
+"1257493937": 8,
+"1286972145": 6,
+"1611845693": 6,
+"2647014007": 16,
+"306418458": 8,
+"3873851722": 10,
+"957666217": 4
+},
+"trees": {
+"dest_bush_med_01": 26,
+"dest_tree_huge_cypress_02": 4,
+"dest_tree_lg_cypress_01": 8,
+"dest_tree_tall_02": 26,
+"dest_tree_thin_tall_tilted": 4
+},
+"user": "Forest",
+"veg": [
+"forest_evergreen_01_fern",
+"forest_evergreen_01_needles",
+"forest_evergreen_01_needles",
+"forest_evergreen_01_spruce"
+]
+},
+"959": {
+"audio": "shrub",
+"game": "grass",
+"group": "paintable_field_meadow",
+"n": 326,
+"name": "Meta111/Rule959",
+"proj": 4,
+"rgb": [
+75,
+72,
+15
+],
+"template": "new_grass_wild_variation",
+"tint": [
+126,
+126,
+127
+],
+"user": "Grass Variation",
+"veg": [
+"dirt_ground_02",
+"grass_wild_lush",
+"grass_wild_lush",
+"grass_wild_lush_low"
+]
+},
+"96": {
+"audio": "mountain",
+"game": "dirt",
+"group": "",
+"name": "depricated_forest_oak_01_noveg/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "depricated_forest_oak_01_noveg/default",
+"veg": []
+},
+"961": {
+"audio": "snow",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule961",
+"proj": 0,
+"rgb": [
+129,
+105,
+69
+],
+"template": "new_snow_crust",
+"user": "Snow",
+"veg": []
+},
+"962": {
+"audio": "snow",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule962",
+"proj": 0,
+"rgb": [
+255,
+255,
+255
+],
+"template": "new_snow_crust",
+"user": "Cavity Snow",
+"veg": []
+},
+"963": {
+"audio": "snow",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule963",
+"proj": 0,
+"rgb": [
+255,
+216,
+150
+],
+"template": "new_snow_crust",
+"user": "Cavity Snowy Rock",
+"veg": []
+},
+"964": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule964",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tree_hashes": {},
+"trees": {
+"fracture_temp": 30
+},
+"user": "Cavity Rockslide Snowy",
+"veg": [
+"rockslide_snow_large",
+"rockslide_snow_medium",
+"rockslide_snow_small"
+]
+},
+"965": {
+"audio": "snow_forest",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule965",
+"proj": 0,
+"rgb": [
+129,
+105,
+69
+],
+"template": "new_snow_crust",
+"tree_hashes": {
+"1968541603": 3,
+"2116700058": 36,
+"2891844718": 9,
+"434419853": 42,
+"997883016": 48
+},
+"trees": {
+"break_wood_01": 15,
+"dest_tree_snow_lg_01": 48,
+"dest_tree_snow_lg_02": 42,
+"dest_tree_snow_lg_03": 36,
+"dest_tree_snow_tall_01": 9,
+"dest_tree_stump_snow_01": 42
+},
+"user": "Snowy Trees",
+"veg": [
+"snow_forest_01",
+"snow_forest_01"
+]
+},
+"966": {
+"audio": "cliff",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule966",
+"proj": 0,
+"rgb": [
+171,
+159,
+126
+],
+"template": "new_rock_stripes",
+"user": "Rock Stripes",
+"veg": []
+},
+"967": {
+"audio": "cliff",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule967",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"user": "Rock Rough",
+"veg": []
+},
+"968": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule968",
+"proj": 0,
+"rgb": [
+165,
+156,
+120
+],
+"template": "new_rock_rough",
+"user": "Cavity Non Snowy Rock",
+"veg": []
+},
+"969": {
+"audio": "snow",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule969",
+"proj": 0,
+"rgb": [
+207,
+177,
+123
+],
+"template": "new_rock_chipped_snow",
+"user": "Convexity Rock Chipped Non Snowy",
+"veg": []
+},
+"97": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"n": 287,
+"name": "Meta151/Rule97",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tint": [
+125,
+125,
+125
+],
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Concave Rock RockSlide",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"970": {
+"audio": "snow_forest",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule970",
+"proj": 0,
+"rgb": [
+207,
+177,
+123
+],
+"template": "new_snow_trees_low",
+"tree_hashes": {
+"1118364952": 10,
+"1286972145": 10,
+"1611845693": 6,
+"306418458": 18
+},
+"trees": {
+"dest_bush_med_01": 44
+},
+"user": "Non Snowy Trees",
+"veg": [
+"tree_spruce_snow_transistion",
+"tree_spruce_snow_transistion_02"
+]
+},
+"971": {
+"audio": "snow_forest",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule971",
+"proj": 0,
+"rgb": [
+207,
+177,
+123
+],
+"template": "new_snow_trees_low",
+"tree_hashes": {
+"1118364952": 2,
+"1286972145": 2,
+"306418458": 6,
+"4263620312": 8
+},
+"trees": {
+"dest_bush_med_01": 10,
+"dest_tree_lg_01": 20
+},
+"user": "Non Snowy Trees Dead",
+"veg": [
+"snow_dead_wood_01",
+"tree_spruce_snow_transistion"
+]
+},
+"972": {
+"audio": "mountain",
+"game": "stone",
+"group": "master_snow",
+"name": "Meta81/Rule972",
+"proj": 0,
+"rgb": [
+111,
+105,
+84
+],
+"template": "new_rock_rockslide",
+"tree_hashes": {
+"1050760091": 2,
+"1185669127": 12,
+"1781237715": 12,
+"588444546": 4
+},
+"trees": {
+"?": 30
+},
+"user": "Cavity Rockslide Non Snowy",
+"veg": [
+"rockslide_bare_large",
+"rockslide_bare_medium",
+"rockslide_bare_small"
+]
+},
+"973": {
+"audio": "forest_dead",
+"game": "stone",
+"group": "paintable_dead_wood",
+"n": 148,
+"name": "Meta87/Rule973",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tint": [
+126,
+127,
+129
+],
+"tree_hashes": {},
+"trees": {
+"fracture_temp": 24
+},
+"user": "Slope Forest Variation",
+"veg": [
+"dead_wood_bushes"
+]
+},
+"974": {
+"audio": "forest_dead",
+"game": "grass",
+"group": "paintable_dead_wood",
+"n": 193,
+"name": "Meta87/Rule974",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_forest_dead",
+"tint": [
+126,
+127,
+127
+],
+"tree_hashes": {
+"1564310309": 8,
+"3390759765": 4,
+"536759165": 4
+},
+"trees": {
+"dest_tree_huge_leafs_03": 4,
+"dest_tree_lg_01": 4,
+"dest_tree_thin_tall_01": 8,
+"fracture_temp": 48
+},
+"user": "Dead Forest Variation 2",
+"veg": [
+"dead_wood_bushes",
+"dead_wood_dense",
+"dead_wood_dense",
+"dirt_ground_02"
+]
+},
+"975": {
+"audio": "pavement",
+"game": "dirt",
+"group": "paintable_litter_dirt_dense",
+"n": 38,
+"name": "Meta84/Rule975",
+"proj": 0,
+"rgb": [
+120,
+120,
+99
+],
+"template": "new_dirt",
+"tint": [
+125,
+126,
+127
+],
+"user": "Dirt Litter Dense",
+"veg": [
+"litter_dense_dirt",
+"litter_dense_dirt",
+"litter_dense_dirt",
+"litter_dense_dirt"
+]
+},
+"976": {
+"audio": "pavement",
+"game": "stone",
+"group": "paintable_dirt",
+"name": "Meta108/Rule976",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_dirt",
+"user": "Dirt Snowy",
+"veg": [
+"dirt_ground_02"
+]
+},
+"977": {
+"audio": "meadow",
+"game": "grass",
+"group": "paintable_field_meadow",
+"name": "Meta111/Rule977",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_field_poppy",
+"user": "Flowers Poppy",
+"veg": [
+"grass_wild_lush",
+"grass_wild_lush",
+"pasture_flowers_01",
+"pasture_flowers_01"
+]
+},
+"978": {
+"audio": "meadow",
+"game": "grass",
+"group": "paintable_field_meadow",
+"name": "Meta111/Rule978",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "new_field_poppy",
+"user": "Flowers Lavender",
+"veg": [
+"grass_wild_lush",
+"grass_wild_lush",
+"lavender_rows",
+"lavender_rows"
+]
+},
+"979": {
+"audio": "mountain",
+"game": "stone",
+"group": "copy_of_107_paintable_scrubland_forest",
+"name": "Meta10/Rule979",
+"proj": 0,
+"rgb": [
+189,
+162,
+117
+],
+"template": "new_rock_eroded_grass",
+"tree_hashes": {
+"1050760091": 4,
+"1185669127": 4,
+"1286501588": 30,
+"1781237715": 4,
+"1921566931": 10,
+"2676872379": 10,
+"2922184322": 10,
+"3388005977": 20,
+"3814606258": 8,
+"3819643190": 8,
+"499991273": 2,
+"620508988": 2
+},
+"trees": {
+"?": 12,
+"dest_bush_huge_01": 10,
+"dest_bush_lg_01": 8,
+"dest_bush_med_01": 28,
+"dest_bush_sm_01": 40,
+"dest_tree_huge_01": 2,
+"dest_tree_med_sea_pine_01": 2,
+"pass_through_bush_01": 10
+},
+"user": "Slope Bush Forest",
+"veg": [
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush"
+]
+},
+"98": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"n": 670,
+"name": "Meta151/Rule98",
+"proj": 0,
+"rgb": [
+207,
+174,
+123
+],
+"template": "new_rock_eroded",
+"tint": [
+123,
+124,
+125
+],
+"user": "Slope Rock Eroded",
+"veg": []
+},
+"980": {
+"audio": "sea",
+"game": "dirt",
+"group": "",
+"name": "Meta138/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Meta138/default",
+"veg": [
+"kelp_dense",
+"kelp_dense",
+"kelp_dense",
+"kelp_dense"
+]
+},
+"982": {
+"audio": "sea",
+"game": "dirt",
+"group": "",
+"name": "Meta143/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"tree_hashes": {
+"2205964806": 5,
+"3864632480": 5,
+"614939015": 5
+},
+"trees": {
+"fracture_temp": 15
+},
+"user": "Meta143/default",
+"veg": [
+"rockslide_underwater_large",
+"rockslide_underwater_large",
+"rockslide_underwater_large",
+"rockslide_underwater_large"
+]
+},
+"983": {
+"audio": "sea",
+"game": "dirt",
+"group": "",
+"name": "Meta144/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"tree_hashes": {
+"2205964806": 2,
+"3864632480": 2,
+"614939015": 2
+},
+"trees": {
+"fracture_temp": 6
+},
+"user": "Meta144/default",
+"veg": [
+"rockslide_underwater_large"
+]
+},
+"984": {
+"audio": "sea",
+"game": "grass",
+"group": "",
+"name": "Meta145/default",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "_Default_",
+"user": "Meta145/default",
+"veg": [
+"flower_white_small",
+"flower_white_small",
+"flower_white_small",
+"flower_white_small"
+]
+},
+"985": {
+"audio": "sea",
+"game": "grass",
+"group": "",
+"name": "Meta146/default",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "_Default_",
+"user": "Meta146/default",
+"veg": [
+"flower_red_small",
+"flower_red_small",
+"flower_red_small",
+"flower_red_small"
+]
+},
+"986": {
+"audio": "sea",
+"game": "grass",
+"group": "",
+"name": "Meta147/default",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "_Default_",
+"user": "Meta147/default",
+"veg": [
+"flower_yellow_small",
+"flower_yellow_small",
+"flower_yellow_small",
+"flower_yellow_small"
+]
+},
+"987": {
+"audio": "sea",
+"game": "grass",
+"group": "",
+"name": "Meta148/default",
+"proj": 0,
+"rgb": [
+147,
+105,
+48
+],
+"template": "_Default_",
+"tree_hashes": {
+"1050760091": 10,
+"1185669127": 10,
+"1286501588": 75,
+"1781237715": 10,
+"1921566931": 25,
+"2676872379": 25,
+"2922184322": 25,
+"3388005977": 50,
+"3814606258": 20,
+"3819643190": 20,
+"499991273": 5,
+"620508988": 5
+},
+"trees": {
+"?": 30,
+"dest_bush_huge_01": 25,
+"dest_bush_lg_01": 20,
+"dest_bush_med_01": 70,
+"dest_bush_sm_01": 100,
+"dest_tree_huge_01": 5,
+"dest_tree_med_sea_pine_01": 5,
+"pass_through_bush_01": 25
+},
+"user": "Meta148/default",
+"veg": [
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush",
+"bushes_rocks_cluster_lush"
+]
+},
+"988": {
+"audio": "sea",
+"game": "stone",
+"group": "",
+"name": "Meta149/default",
+"proj": 0,
+"rgb": [
+180,
+159,
+114
+],
+"template": "_Default_",
+"user": "Meta149/default",
+"veg": []
+},
+"989": {
+"audio": "sea",
+"game": "snow",
+"group": "",
+"name": "Meta150/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+255
+],
+"template": "_Default_",
+"tree_hashes": {
+"1118364952": 10,
+"1286972145": 10,
+"306418458": 30
+},
+"trees": {
+"dest_bush_med_01": 50
+},
+"user": "Meta150/default",
+"veg": [
+"tree_spruce_snow_transistion",
+"tree_spruce_snow_transistion",
+"tree_spruce_snow_transistion",
+"tree_spruce_snow_transistion"
+]
+},
+"99": {
+"audio": "mountain",
+"game": "stone",
+"group": "paintable_cave_rock",
+"n": 3,
+"name": "Meta151/Rule99",
+"proj": 0,
+"rgb": [
+147,
+141,
+108
+],
+"template": "new_rock_smooth",
+"tint": [
+129,
+131,
+133
+],
+"user": "Slope Rock Smooth",
+"veg": []
+},
+"990": {
+"audio": "sea",
+"game": "dirt",
+"group": "",
+"name": "Meta152/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"tree_hashes": {
+"1520443891": 25
+},
+"trees": {
+"pass_through_bush_01": 25
+},
+"user": "Meta152/default",
+"veg": [
+"test_billboard_normals",
+"test_billboard_normals",
+"test_billboard_normals",
+"test_billboard_normals"
+]
+},
+"991": {
+"audio": "sea",
+"game": "dirt",
+"group": "",
+"name": "Meta153/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Meta153/default",
+"veg": [
+"rockslide_underwater_small",
+"rockslide_underwater_small",
+"rockslide_underwater_small",
+"rockslide_underwater_small"
+]
+},
+"993": {
+"audio": "sea",
+"game": "dirt",
+"group": "",
+"name": "Meta155/default",
+"proj": 0,
+"rgb": [
+255,
+255,
+198
+],
+"template": "_Default_",
+"user": "Meta155/default",
+"veg": []
+},
+"994": {
+"audio": "sea",
+"game": "grass",
+"group": "",
+"name": "Meta154/default",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "_Default_",
+"tree_hashes": {
+"1921566931": 70,
+"2676872379": 10,
+"3388005977": 60,
+"3814606258": 5,
+"3819643190": 10
+},
+"trees": {
+"dest_bush_huge_01": 10,
+"dest_bush_lg_01": 5,
+"dest_bush_med_01": 70,
+"dest_bush_sm_01": 70
+},
+"user": "Meta154/default",
+"veg": [
+"bushes_lush_large",
+"bushes_lush_large",
+"bushes_lush_large",
+"bushes_lush_large"
+]
+},
+"995": {
+"audio": "sea",
+"game": "grass",
+"group": "",
+"name": "Meta156/default",
+"proj": 0,
+"rgb": [
+72,
+69,
+15
+],
+"template": "_Default_",
+"tree_hashes": {
+"1921566931": 60,
+"3388005977": 60,
+"3973576481": 80
+},
+"trees": {
+"dest_bush_med_01": 60,
+"dest_bush_sm_01": 60,
+"fracture_temp": 80
+},
+"user": "Meta156/default",
+"veg": [
+"bushes_lush_small",
+"bushes_lush_small",
+"bushes_lush_small",
+"bushes_lush_small"
+]
+},
+"996": {
+"audio": "shrub",
+"game": "grass",
+"group": "",
+"name": "Meta157/default",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "Meta157/default",
+"veg": []
+},
+"997": {
+"audio": "shrub",
+"game": "grass",
+"group": "",
+"name": "Meta158/default",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "Meta158/default",
+"veg": []
+},
+"998": {
+"audio": "shrub",
+"game": "grass",
+"group": "",
+"name": "Meta142/default",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"user": "Meta142/default",
+"veg": [
+"dirt_ground_02",
+"dirt_ground_02",
+"grass_wild_lush_low"
+]
+},
+"999": {
+"audio": "shrub",
+"game": "grass",
+"group": "",
+"name": "Meta159/default",
+"proj": 4,
+"rgb": [
+81,
+75,
+15
+],
+"template": "new_grass_wild",
+"tree_hashes": {
+"1221314242": 75,
+"1921566931": 80,
+"2619326252": 40,
+"4059514091": 80
+},
+"trees": {
+"dest_bush_sm_01": 80,
+"fracture_temp": 195
+},
+"user": "Meta159/default",
+"veg": [
+"bushes_lush_coastal_small",
+"bushes_lush_coastal_small",
+"bushes_lush_coastal_small",
+"bushes_lush_coastal_small"
+]
+}
+}
+}

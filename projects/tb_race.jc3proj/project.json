@@ -1,0 +1,7 @@
+{
+  "format": "jc3proj",
+  "schema": 1,
+  "name": "tb_race",
+  "layers": ["island"],
+  "build": {"out": "build/tb_race", "index": "dlc/w901_scorpiongun/w901_scorpiongun_world.bin"}
+}

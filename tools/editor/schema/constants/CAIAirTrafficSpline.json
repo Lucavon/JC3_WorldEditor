@@ -1,0 +1,13 @@
+{
+ "format": 1,
+ "class": "CAIAirTrafficSpline",
+ "about": "R4 tracks step (ai_objects.py); template: the first spline of vanilla global/airplane_paths.",
+ "exposed": {
+  "altitude_type": "air_spline.altitude_type",
+  "authority_only": "air_spline.authority_only"
+ },
+ "derived": {
+  "spline": "air_spline.points (relative to the object, w 0.5)"
+ },
+ "constants": {}
+}

@@ -1,0 +1,107 @@
+{
+ "kernels": {
+  "surface_mesh": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_mesh_adaptive.py",
+     "functions": [],
+     "constants": [
+      "SPHERE_CODES",
+      "MAX_QUADS"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "dot3",
+      "norm3"
+     ],
+     "constants": [
+      "ATLAS_W",
+      "LIMIT_ATLAS_H",
+      "LIMIT_TEXELS",
+      "LIMIT_BUCKETS",
+      "MIN_TEXEL_SPACING",
+      "SEA"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_mesh.py",
+     "functions": [
+      "disp_range"
+     ],
+     "constants": [
+      "XZ_PACK",
+      "DISP_RANGE"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_steep.py",
+     "constants": [
+      "CODE_MAX"
+     ],
+     "functions": []
+    }
+   ],
+   "hash": "e1af4ea874408e935c2d10822a1e11dee90c4c9e"
+  },
+  "surface_grid": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "dot3",
+      "norm3"
+     ],
+     "constants": [
+      "TILE",
+      "PITCH",
+      "ATLAS_W",
+      "LIMIT_ATLAS_H",
+      "LIMIT_TEXELS",
+      "LIMIT_BUCKETS",
+      "MIN_TEXEL_SPACING",
+      "SEA"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_mesh.py",
+     "functions": [
+      "disp_range"
+     ],
+     "constants": [
+      "XZ_PACK",
+      "DISP_RANGE"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_steep.py",
+     "constants": [
+      "CODE_MAX"
+     ],
+     "functions": []
+    }
+   ],
+   "hash": "9ffcc6cdbe583b749b738df779c1a5f2b7dd6aa9"
+  },
+  "surface_slope": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_mesh_adaptive.py",
+     "functions": [],
+     "constants": [
+      "SLOPE_FROM",
+      "SLOPE_TO"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "smoothstep"
+     ]
+    }
+   ],
+   "hash": "6c75662ddb886a4f7f8255aac3c3b287199ee3af"
+  }
+ }
+}

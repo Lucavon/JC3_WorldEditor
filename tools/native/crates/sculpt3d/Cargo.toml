@@ -1,0 +1,23 @@
+[package]
+name = "jc3-sculpt3d"
+description = "S3D: the sparse SDF sculpt volume (8^3 bricks over the heightfield), its brushes, per-chunk surface extraction, QEM decimation, op log and snapshot, and the s3d_* C ABI. One implementation for the game DLL, the editor and the builder."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+# rlib: jc3kern links it (Python reaches s3d_* through jc3kern.dll); cdylib: jc3_sculpt3d.dll, which the game DLL loads at run time.
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+jc3-core = { workspace = true, features = ["zlib"] }
+flate2.workspace = true
+rayon.workspace = true
+# the bake's LOD 9 mesher: the game's live preview meshes a patch with the same call as the build (build/s3d/board/b-k-eng-one-mesher.md)
+jc3-mesher = { path = "../mesher" }
+jc3-surface = { path = "../surface" }
+# float_roundtrip: the op log reads back the exact doubles it printed (game, editor and builder replay the same bricks)
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[dev-dependencies]
+rayon.workspace = true

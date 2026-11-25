@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Cliff face",
+ "category": "Cliffs",
+ "source": {
+  "type": "param",
+  "shape": "rect"
+ },
+ "size_m": [
+  80,
+  12
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": 25.0,
+  "profile": "cliff",
+  "feather_m": 6.0,
+  "edge": 1.0
+ }
+}

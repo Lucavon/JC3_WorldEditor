@@ -1,0 +1,22 @@
+{
+ "format": 1,
+ "name": "Rounded pad",
+ "category": "Pads",
+ "source": {
+  "type": "param",
+  "shape": "rrect",
+  "radius": 0.3
+ },
+ "size_m": [
+  40,
+  40
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "level",
+  "target": "median",
+  "profile": "smooth",
+  "feather_m": 8.0,
+  "edge": 0.0
+ }
+}

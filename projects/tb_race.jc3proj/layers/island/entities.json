@@ -1,0 +1,2810 @@
+{
+  "entities": [
+    {
+      "id": "ent_00009ae73adc",
+      "kind": "road",
+      "name": "road",
+      "parent": "lyr_7e677bf14e1c",
+      "pos": [0.0, 0.0, 0.0],
+      "yaw": 0,
+      "props": {
+        "segments": 8,
+        "closed": true,
+        "terrain": "graded",
+        "preset": "Asphalt 2 Lanes",
+        "shoulder": 8.0,
+        "points": [
+          [2454.185, 1065.461, 2045.9840000000002],
+          [2376.815, 1069.243, 2233.603],
+          [2173.724, 1075.359, 2349.655],
+          [1922.276, 1075.359, 2349.655],
+          [1719.185, 1069.243, 2233.603],
+          [1641.815, 1065.461, 2045.9840000000002],
+          [1719.185, 1068.987, 1858.365],
+          [1922.276, 1074.938, 1742.313],
+          [2173.724, 1074.938, 1742.313],
+          [2376.815, 1068.987, 1858.365]
+        ]
+      }
+    },
+    {
+      "id": "ent_0000984824b6",
+      "kind": "group",
+      "name": "along_road",
+      "parent": "lyr_7e677bf14e1c",
+      "pos": [2050.63, 0.0, 2045.97],
+      "yaw": 0,
+      "props": {}
+    },
+    {
+      "id": "ent_000027aa7d27",
+      "kind": "prop",
+      "name": "jc2_barrel_a_1",
+      "parent": "ent_0000984824b6",
+      "pos": [410.95, 0.0, 3.06],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000048c7d104",
+      "kind": "prop",
+      "name": "jc2_barrel_a_2",
+      "parent": "ent_0000984824b6",
+      "pos": [396.16, 0.0, -3.04],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00003079bc2f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_3",
+      "parent": "ent_0000984824b6",
+      "pos": [405.23, 0.0, 16.93],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000022fda85c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_4",
+      "parent": "ent_0000984824b6",
+      "pos": [390.44, 0.0, 10.83],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000071182b24",
+      "kind": "prop",
+      "name": "jc2_barrel_a_5",
+      "parent": "ent_0000984824b6",
+      "pos": [399.51, 0.0, 30.8],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000bb9d0332",
+      "kind": "prop",
+      "name": "jc2_barrel_a_6",
+      "parent": "ent_0000984824b6",
+      "pos": [384.72, 0.0, 24.7],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000dd7c8e91",
+      "kind": "prop",
+      "name": "jc2_barrel_a_7",
+      "parent": "ent_0000984824b6",
+      "pos": [393.79, 0.0, 44.67],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000088599f77",
+      "kind": "prop",
+      "name": "jc2_barrel_a_8",
+      "parent": "ent_0000984824b6",
+      "pos": [379.0, 0.0, 38.57],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001fdd0985",
+      "kind": "prop",
+      "name": "jc2_barrel_a_9",
+      "parent": "ent_0000984824b6",
+      "pos": [388.08, 0.0, 58.53],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000087f97c36",
+      "kind": "prop",
+      "name": "jc2_barrel_a_10",
+      "parent": "ent_0000984824b6",
+      "pos": [373.29, 0.0, 52.43],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00006a57e171",
+      "kind": "prop",
+      "name": "jc2_barrel_a_11",
+      "parent": "ent_0000984824b6",
+      "pos": [382.36, 0.0, 72.4],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000045e28734",
+      "kind": "prop",
+      "name": "jc2_barrel_a_12",
+      "parent": "ent_0000984824b6",
+      "pos": [367.57, 0.0, 66.3],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000491a799e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_13",
+      "parent": "ent_0000984824b6",
+      "pos": [376.64, 0.0, 86.27],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000095519b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_14",
+      "parent": "ent_0000984824b6",
+      "pos": [361.85, 0.0, 80.17],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e93a52b1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_15",
+      "parent": "ent_0000984824b6",
+      "pos": [370.92, 0.0, 100.13],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e58f997b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_16",
+      "parent": "ent_0000984824b6",
+      "pos": [356.13, 0.0, 94.04],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ab2cf629",
+      "kind": "prop",
+      "name": "jc2_barrel_a_17",
+      "parent": "ent_0000984824b6",
+      "pos": [365.2, 0.0, 114.0],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d76daf4f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_18",
+      "parent": "ent_0000984824b6",
+      "pos": [350.41, 0.0, 107.9],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a7882687",
+      "kind": "prop",
+      "name": "jc2_barrel_a_19",
+      "parent": "ent_0000984824b6",
+      "pos": [359.48, 0.0, 127.87],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000c97bbeb",
+      "kind": "prop",
+      "name": "jc2_barrel_a_20",
+      "parent": "ent_0000984824b6",
+      "pos": [344.69, 0.0, 121.77],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000eb9dc72c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_21",
+      "parent": "ent_0000984824b6",
+      "pos": [353.77, 0.0, 141.74],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000097e3ae5f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_22",
+      "parent": "ent_0000984824b6",
+      "pos": [338.97, 0.0, 135.64000000000001],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000caee3d42",
+      "kind": "prop",
+      "name": "jc2_barrel_a_23",
+      "parent": "ent_0000984824b6",
+      "pos": [348.05, 0.0, 155.6],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000073ec2504",
+      "kind": "prop",
+      "name": "jc2_barrel_a_24",
+      "parent": "ent_0000984824b6",
+      "pos": [333.26, 0.0, 149.5],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000758cb2e3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_25",
+      "parent": "ent_0000984824b6",
+      "pos": [342.33, 0.0, 169.47],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a69fdb32",
+      "kind": "prop",
+      "name": "jc2_barrel_a_26",
+      "parent": "ent_0000984824b6",
+      "pos": [327.54, 0.0, 163.37],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000588e6ed1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_27",
+      "parent": "ent_0000984824b6",
+      "pos": [336.61, 0.0, 183.34],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000dec0c3e8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_28",
+      "parent": "ent_0000984824b6",
+      "pos": [321.82, 0.0, 177.24],
+      "yaw": 247.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e73b9aff",
+      "kind": "prop",
+      "name": "jc2_barrel_a_29",
+      "parent": "ent_0000984824b6",
+      "pos": [324.03000000000003, 0.0, 198.08],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b86fc8f2",
+      "kind": "prop",
+      "name": "jc2_barrel_a_30",
+      "parent": "ent_0000984824b6",
+      "pos": [316.09000000000003, 0.0, 184.19],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a7e954e6",
+      "kind": "prop",
+      "name": "jc2_barrel_a_31",
+      "parent": "ent_0000984824b6",
+      "pos": [311.01, 0.0, 205.52],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000795bd31a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_32",
+      "parent": "ent_0000984824b6",
+      "pos": [303.07, 0.0, 191.63],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b3e9bd25",
+      "kind": "prop",
+      "name": "jc2_barrel_a_33",
+      "parent": "ent_0000984824b6",
+      "pos": [297.98, 0.0, 212.96],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d2fd8f79",
+      "kind": "prop",
+      "name": "jc2_barrel_a_34",
+      "parent": "ent_0000984824b6",
+      "pos": [290.04, 0.0, 199.07],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000f779cba",
+      "kind": "prop",
+      "name": "jc2_barrel_a_35",
+      "parent": "ent_0000984824b6",
+      "pos": [284.96, 0.0, 220.41],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f0b12b4b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_36",
+      "parent": "ent_0000984824b6",
+      "pos": [277.02, 0.0, 206.51],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000039abf7a8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_37",
+      "parent": "ent_0000984824b6",
+      "pos": [271.93, 0.0, 227.85],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005255c86d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_38",
+      "parent": "ent_0000984824b6",
+      "pos": [264.0, 0.0, 213.96],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ae451d72",
+      "kind": "prop",
+      "name": "jc2_barrel_a_39",
+      "parent": "ent_0000984824b6",
+      "pos": [258.91, 0.0, 235.29],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000040465aaf",
+      "kind": "prop",
+      "name": "jc2_barrel_a_40",
+      "parent": "ent_0000984824b6",
+      "pos": [250.97, 0.0, 221.4],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000052713c52",
+      "kind": "prop",
+      "name": "jc2_barrel_a_41",
+      "parent": "ent_0000984824b6",
+      "pos": [245.89000000000001, 0.0, 242.73000000000002],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00002c4dc572",
+      "kind": "prop",
+      "name": "jc2_barrel_a_42",
+      "parent": "ent_0000984824b6",
+      "pos": [237.95000000000002, 0.0, 228.84],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009ca654df",
+      "kind": "prop",
+      "name": "jc2_barrel_a_43",
+      "parent": "ent_0000984824b6",
+      "pos": [232.86, 0.0, 250.17000000000002],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009b9e7d30",
+      "kind": "prop",
+      "name": "jc2_barrel_a_44",
+      "parent": "ent_0000984824b6",
+      "pos": [224.93, 0.0, 236.28],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000041a63a77",
+      "kind": "prop",
+      "name": "jc2_barrel_a_45",
+      "parent": "ent_0000984824b6",
+      "pos": [219.84, 0.0, 257.62],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000015785afd",
+      "kind": "prop",
+      "name": "jc2_barrel_a_46",
+      "parent": "ent_0000984824b6",
+      "pos": [211.9, 0.0, 243.72],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009800bbf7",
+      "kind": "prop",
+      "name": "jc2_barrel_a_47",
+      "parent": "ent_0000984824b6",
+      "pos": [206.82, 0.0, 265.06],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000022601de7",
+      "kind": "prop",
+      "name": "jc2_barrel_a_48",
+      "parent": "ent_0000984824b6",
+      "pos": [198.88, 0.0, 251.17000000000002],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c8a61558",
+      "kind": "prop",
+      "name": "jc2_barrel_a_49",
+      "parent": "ent_0000984824b6",
+      "pos": [193.79, 0.0, 272.5],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005432173f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_50",
+      "parent": "ent_0000984824b6",
+      "pos": [185.86, 0.0, 258.61],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001eda0f10",
+      "kind": "prop",
+      "name": "jc2_barrel_a_51",
+      "parent": "ent_0000984824b6",
+      "pos": [180.77, 0.0, 279.94],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b2dc35ec",
+      "kind": "prop",
+      "name": "jc2_barrel_a_52",
+      "parent": "ent_0000984824b6",
+      "pos": [172.83, 0.0, 266.05],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00006d495e8a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_53",
+      "parent": "ent_0000984824b6",
+      "pos": [167.75, 0.0, 287.38],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009381dbbf",
+      "kind": "prop",
+      "name": "jc2_barrel_a_54",
+      "parent": "ent_0000984824b6",
+      "pos": [159.81, 0.0, 273.49],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b67436a3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_55",
+      "parent": "ent_0000984824b6",
+      "pos": [154.72, 0.0, 294.83],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000083d7632c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_56",
+      "parent": "ent_0000984824b6",
+      "pos": [146.78, 0.0, 280.93],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00008576d853",
+      "kind": "prop",
+      "name": "jc2_barrel_a_57",
+      "parent": "ent_0000984824b6",
+      "pos": [141.70000000000002, 0.0, 302.27],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000484482fd",
+      "kind": "prop",
+      "name": "jc2_barrel_a_58",
+      "parent": "ent_0000984824b6",
+      "pos": [133.76, 0.0, 288.38],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000fef58744",
+      "kind": "prop",
+      "name": "jc2_barrel_a_59",
+      "parent": "ent_0000984824b6",
+      "pos": [128.67000000000002, 0.0, 309.71],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ab57f191",
+      "kind": "prop",
+      "name": "jc2_barrel_a_60",
+      "parent": "ent_0000984824b6",
+      "pos": [120.74000000000001, 0.0, 295.82],
+      "yaw": 209.74,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c9c3943f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_61",
+      "parent": "ent_0000984824b6",
+      "pos": [109.95, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00006ccd2c96",
+      "kind": "prop",
+      "name": "jc2_barrel_a_62",
+      "parent": "ent_0000984824b6",
+      "pos": [109.95, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000015b88771",
+      "kind": "prop",
+      "name": "jc2_barrel_a_63",
+      "parent": "ent_0000984824b6",
+      "pos": [94.95, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009ec87347",
+      "kind": "prop",
+      "name": "jc2_barrel_a_64",
+      "parent": "ent_0000984824b6",
+      "pos": [94.95, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c74c2dd6",
+      "kind": "prop",
+      "name": "jc2_barrel_a_65",
+      "parent": "ent_0000984824b6",
+      "pos": [79.95, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000de925a48",
+      "kind": "prop",
+      "name": "jc2_barrel_a_66",
+      "parent": "ent_0000984824b6",
+      "pos": [79.95, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000cf3b4d63",
+      "kind": "prop",
+      "name": "jc2_barrel_a_67",
+      "parent": "ent_0000984824b6",
+      "pos": [64.95, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a6b60c32",
+      "kind": "prop",
+      "name": "jc2_barrel_a_68",
+      "parent": "ent_0000984824b6",
+      "pos": [64.95, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e0ebf009",
+      "kind": "prop",
+      "name": "jc2_barrel_a_69",
+      "parent": "ent_0000984824b6",
+      "pos": [49.95, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00004e1c78df",
+      "kind": "prop",
+      "name": "jc2_barrel_a_70",
+      "parent": "ent_0000984824b6",
+      "pos": [49.95, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00006acfa5e0",
+      "kind": "prop",
+      "name": "jc2_barrel_a_71",
+      "parent": "ent_0000984824b6",
+      "pos": [34.95, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000bcd8014e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_72",
+      "parent": "ent_0000984824b6",
+      "pos": [34.95, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b30e22fb",
+      "kind": "prop",
+      "name": "jc2_barrel_a_73",
+      "parent": "ent_0000984824b6",
+      "pos": [19.95, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000eda47514",
+      "kind": "prop",
+      "name": "jc2_barrel_a_74",
+      "parent": "ent_0000984824b6",
+      "pos": [19.95, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d2a9aea2",
+      "kind": "prop",
+      "name": "jc2_barrel_a_75",
+      "parent": "ent_0000984824b6",
+      "pos": [4.95, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001817566a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_76",
+      "parent": "ent_0000984824b6",
+      "pos": [4.95, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001a7752be",
+      "kind": "prop",
+      "name": "jc2_barrel_a_77",
+      "parent": "ent_0000984824b6",
+      "pos": [-10.05, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ecae34cc",
+      "kind": "prop",
+      "name": "jc2_barrel_a_78",
+      "parent": "ent_0000984824b6",
+      "pos": [-10.05, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000023933769",
+      "kind": "prop",
+      "name": "jc2_barrel_a_79",
+      "parent": "ent_0000984824b6",
+      "pos": [-25.05, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a10493a8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_80",
+      "parent": "ent_0000984824b6",
+      "pos": [-25.05, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00007b2e0d5e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_81",
+      "parent": "ent_0000984824b6",
+      "pos": [-40.050000000000004, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f7715c3d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_82",
+      "parent": "ent_0000984824b6",
+      "pos": [-40.050000000000004, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000018c336ce",
+      "kind": "prop",
+      "name": "jc2_barrel_a_83",
+      "parent": "ent_0000984824b6",
+      "pos": [-55.050000000000004, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f10a55c4",
+      "kind": "prop",
+      "name": "jc2_barrel_a_84",
+      "parent": "ent_0000984824b6",
+      "pos": [-55.050000000000004, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e067b271",
+      "kind": "prop",
+      "name": "jc2_barrel_a_85",
+      "parent": "ent_0000984824b6",
+      "pos": [-70.05, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000daee4f71",
+      "kind": "prop",
+      "name": "jc2_barrel_a_86",
+      "parent": "ent_0000984824b6",
+      "pos": [-70.05, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000fda5abb0",
+      "kind": "prop",
+      "name": "jc2_barrel_a_87",
+      "parent": "ent_0000984824b6",
+      "pos": [-85.05, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a4318b78",
+      "kind": "prop",
+      "name": "jc2_barrel_a_88",
+      "parent": "ent_0000984824b6",
+      "pos": [-85.05, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000da58bfe6",
+      "kind": "prop",
+      "name": "jc2_barrel_a_89",
+      "parent": "ent_0000984824b6",
+      "pos": [-100.05, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009b56a571",
+      "kind": "prop",
+      "name": "jc2_barrel_a_90",
+      "parent": "ent_0000984824b6",
+      "pos": [-100.05, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000225c0d50",
+      "kind": "prop",
+      "name": "jc2_barrel_a_91",
+      "parent": "ent_0000984824b6",
+      "pos": [-115.05, 0.0, 311.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000acb09b45",
+      "kind": "prop",
+      "name": "jc2_barrel_a_92",
+      "parent": "ent_0000984824b6",
+      "pos": [-115.05, 0.0, 295.69],
+      "yaw": 180.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a9b16e11",
+      "kind": "prop",
+      "name": "jc2_barrel_a_93",
+      "parent": "ent_0000984824b6",
+      "pos": [-133.79, 0.0, 309.79],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a7467d9d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_94",
+      "parent": "ent_0000984824b6",
+      "pos": [-125.86, 0.0, 295.90000000000003],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000029ad88d0",
+      "kind": "prop",
+      "name": "jc2_barrel_a_95",
+      "parent": "ent_0000984824b6",
+      "pos": [-146.82, 0.0, 302.35],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c04a3010",
+      "kind": "prop",
+      "name": "jc2_barrel_a_96",
+      "parent": "ent_0000984824b6",
+      "pos": [-138.88, 0.0, 288.46],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000713fc046",
+      "kind": "prop",
+      "name": "jc2_barrel_a_97",
+      "parent": "ent_0000984824b6",
+      "pos": [-159.84, 0.0, 294.91],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b6dfd4c1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_98",
+      "parent": "ent_0000984824b6",
+      "pos": [-151.91, 0.0, 281.01],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000739a998a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_99",
+      "parent": "ent_0000984824b6",
+      "pos": [-172.87, 0.0, 287.46],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000efb938ca",
+      "kind": "prop",
+      "name": "jc2_barrel_a_100",
+      "parent": "ent_0000984824b6",
+      "pos": [-164.93, 0.0, 273.57],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c0ada888",
+      "kind": "prop",
+      "name": "jc2_barrel_a_101",
+      "parent": "ent_0000984824b6",
+      "pos": [-185.89000000000001, 0.0, 280.02],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009806946d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_102",
+      "parent": "ent_0000984824b6",
+      "pos": [-177.95000000000002, 0.0, 266.13],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e3411dd6",
+      "kind": "prop",
+      "name": "jc2_barrel_a_103",
+      "parent": "ent_0000984824b6",
+      "pos": [-198.91, 0.0, 272.58],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000077483c95",
+      "kind": "prop",
+      "name": "jc2_barrel_a_104",
+      "parent": "ent_0000984824b6",
+      "pos": [-190.98, 0.0, 258.69],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ac74c09a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_105",
+      "parent": "ent_0000984824b6",
+      "pos": [-211.94, 0.0, 265.14],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a63f3e6a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_106",
+      "parent": "ent_0000984824b6",
+      "pos": [-204.0, 0.0, 251.25],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000bb4a13f1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_107",
+      "parent": "ent_0000984824b6",
+      "pos": [-224.96, 0.0, 257.7],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000cf89a58",
+      "kind": "prop",
+      "name": "jc2_barrel_a_108",
+      "parent": "ent_0000984824b6",
+      "pos": [-217.02, 0.0, 243.8],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000dcc3055b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_109",
+      "parent": "ent_0000984824b6",
+      "pos": [-237.98000000000002, 0.0, 250.25],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c438e30b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_110",
+      "parent": "ent_0000984824b6",
+      "pos": [-230.05, 0.0, 236.36],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000445dc0b3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_111",
+      "parent": "ent_0000984824b6",
+      "pos": [-251.01000000000002, 0.0, 242.81],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000033593b3f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_112",
+      "parent": "ent_0000984824b6",
+      "pos": [-243.07, 0.0, 228.92000000000002],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001647c996",
+      "kind": "prop",
+      "name": "jc2_barrel_a_113",
+      "parent": "ent_0000984824b6",
+      "pos": [-264.03000000000003, 0.0, 235.37],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000057bb359e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_114",
+      "parent": "ent_0000984824b6",
+      "pos": [-256.09000000000003, 0.0, 221.48000000000002],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e09a188d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_115",
+      "parent": "ent_0000984824b6",
+      "pos": [-277.05, 0.0, 227.93],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00002cb4dee5",
+      "kind": "prop",
+      "name": "jc2_barrel_a_116",
+      "parent": "ent_0000984824b6",
+      "pos": [-269.12, 0.0, 214.04],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00006654d48b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_117",
+      "parent": "ent_0000984824b6",
+      "pos": [-290.08, 0.0, 220.49],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009938a646",
+      "kind": "prop",
+      "name": "jc2_barrel_a_118",
+      "parent": "ent_0000984824b6",
+      "pos": [-282.14, 0.0, 206.59],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000d63e741",
+      "kind": "prop",
+      "name": "jc2_barrel_a_119",
+      "parent": "ent_0000984824b6",
+      "pos": [-303.1, 0.0, 213.04],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00002515f4cf",
+      "kind": "prop",
+      "name": "jc2_barrel_a_120",
+      "parent": "ent_0000984824b6",
+      "pos": [-295.17, 0.0, 199.15],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001e86a4fe",
+      "kind": "prop",
+      "name": "jc2_barrel_a_121",
+      "parent": "ent_0000984824b6",
+      "pos": [-316.13, 0.0, 205.6],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000063dcfbb8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_122",
+      "parent": "ent_0000984824b6",
+      "pos": [-308.19, 0.0, 191.71],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009c192ee8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_123",
+      "parent": "ent_0000984824b6",
+      "pos": [-329.15000000000003, 0.0, 198.16],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000cc86e6e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_124",
+      "parent": "ent_0000984824b6",
+      "pos": [-321.21, 0.0, 184.27],
+      "yaw": 150.26,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00004b11be7f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_125",
+      "parent": "ent_0000984824b6",
+      "pos": [-341.81, 0.0, 183.49],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000fa5cfad8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_126",
+      "parent": "ent_0000984824b6",
+      "pos": [-327.02, 0.0, 177.39000000000001],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a5c5c9b2",
+      "kind": "prop",
+      "name": "jc2_barrel_a_127",
+      "parent": "ent_0000984824b6",
+      "pos": [-347.53000000000003, 0.0, 169.62],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000035a0f282",
+      "kind": "prop",
+      "name": "jc2_barrel_a_128",
+      "parent": "ent_0000984824b6",
+      "pos": [-332.74, 0.0, 163.52],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000067725aa0",
+      "kind": "prop",
+      "name": "jc2_barrel_a_129",
+      "parent": "ent_0000984824b6",
+      "pos": [-353.25, 0.0, 155.75],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000612b2880",
+      "kind": "prop",
+      "name": "jc2_barrel_a_130",
+      "parent": "ent_0000984824b6",
+      "pos": [-338.45, 0.0, 149.65],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000095eeb0bb",
+      "kind": "prop",
+      "name": "jc2_barrel_a_131",
+      "parent": "ent_0000984824b6",
+      "pos": [-358.96, 0.0, 141.88],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e8a9b88f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_132",
+      "parent": "ent_0000984824b6",
+      "pos": [-344.17, 0.0, 135.78],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000095def5be",
+      "kind": "prop",
+      "name": "jc2_barrel_a_133",
+      "parent": "ent_0000984824b6",
+      "pos": [-364.68, 0.0, 128.02],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d4c700d5",
+      "kind": "prop",
+      "name": "jc2_barrel_a_134",
+      "parent": "ent_0000984824b6",
+      "pos": [-349.89, 0.0, 121.92],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009c97d5d4",
+      "kind": "prop",
+      "name": "jc2_barrel_a_135",
+      "parent": "ent_0000984824b6",
+      "pos": [-370.40000000000003, 0.0, 114.15],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000826d4302",
+      "kind": "prop",
+      "name": "jc2_barrel_a_136",
+      "parent": "ent_0000984824b6",
+      "pos": [-355.61, 0.0, 108.05],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00008cd91603",
+      "kind": "prop",
+      "name": "jc2_barrel_a_137",
+      "parent": "ent_0000984824b6",
+      "pos": [-376.12, 0.0, 100.28],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000062f7033c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_138",
+      "parent": "ent_0000984824b6",
+      "pos": [-361.33, 0.0, 94.18],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d33917a7",
+      "kind": "prop",
+      "name": "jc2_barrel_a_139",
+      "parent": "ent_0000984824b6",
+      "pos": [-381.84000000000003, 0.0, 86.42],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a74e1ba0",
+      "kind": "prop",
+      "name": "jc2_barrel_a_140",
+      "parent": "ent_0000984824b6",
+      "pos": [-367.05, 0.0, 80.32000000000001],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005e2c4f62",
+      "kind": "prop",
+      "name": "jc2_barrel_a_141",
+      "parent": "ent_0000984824b6",
+      "pos": [-387.56, 0.0, 72.55],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001c6caa60",
+      "kind": "prop",
+      "name": "jc2_barrel_a_142",
+      "parent": "ent_0000984824b6",
+      "pos": [-372.77, 0.0, 66.45],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f06bed26",
+      "kind": "prop",
+      "name": "jc2_barrel_a_143",
+      "parent": "ent_0000984824b6",
+      "pos": [-393.28000000000003, 0.0, 58.68],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000077c752e3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_144",
+      "parent": "ent_0000984824b6",
+      "pos": [-378.48, 0.0, 52.58],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000afe002a7",
+      "kind": "prop",
+      "name": "jc2_barrel_a_145",
+      "parent": "ent_0000984824b6",
+      "pos": [-398.99, 0.0, 44.81],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f08a9881",
+      "kind": "prop",
+      "name": "jc2_barrel_a_146",
+      "parent": "ent_0000984824b6",
+      "pos": [-384.2, 0.0, 38.71],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000068064798",
+      "kind": "prop",
+      "name": "jc2_barrel_a_147",
+      "parent": "ent_0000984824b6",
+      "pos": [-404.71000000000004, 0.0, 30.95],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c81d509d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_148",
+      "parent": "ent_0000984824b6",
+      "pos": [-389.92, 0.0, 24.85],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00002d68bab2",
+      "kind": "prop",
+      "name": "jc2_barrel_a_149",
+      "parent": "ent_0000984824b6",
+      "pos": [-410.43, 0.0, 17.080000000000002],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000094257bc8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_150",
+      "parent": "ent_0000984824b6",
+      "pos": [-395.64, 0.0, 10.98],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ce6ac636",
+      "kind": "prop",
+      "name": "jc2_barrel_a_151",
+      "parent": "ent_0000984824b6",
+      "pos": [-416.15000000000003, 0.0, 3.21],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e08d34a1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_152",
+      "parent": "ent_0000984824b6",
+      "pos": [-401.36, 0.0, -2.89],
+      "yaw": 112.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000090af341c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_153",
+      "parent": "ent_0000984824b6",
+      "pos": [-410.55, 0.0, -16.75],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00004b9da478",
+      "kind": "prop",
+      "name": "jc2_barrel_a_154",
+      "parent": "ent_0000984824b6",
+      "pos": [-395.76, 0.0, -10.65],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00007c46582e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_155",
+      "parent": "ent_0000984824b6",
+      "pos": [-404.83, 0.0, -30.62],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005271c81f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_156",
+      "parent": "ent_0000984824b6",
+      "pos": [-390.04, 0.0, -24.52],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000094c14b4f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_157",
+      "parent": "ent_0000984824b6",
+      "pos": [-399.12, 0.0, -44.49],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d2756dca",
+      "kind": "prop",
+      "name": "jc2_barrel_a_158",
+      "parent": "ent_0000984824b6",
+      "pos": [-384.33, 0.0, -38.39],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005083c417",
+      "kind": "prop",
+      "name": "jc2_barrel_a_159",
+      "parent": "ent_0000984824b6",
+      "pos": [-393.40000000000003, 0.0, -58.36],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000630e59a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_160",
+      "parent": "ent_0000984824b6",
+      "pos": [-378.61, 0.0, -52.26],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a7e2621c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_161",
+      "parent": "ent_0000984824b6",
+      "pos": [-387.68, 0.0, -72.22],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b4f0f6e8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_162",
+      "parent": "ent_0000984824b6",
+      "pos": [-372.89, 0.0, -66.12],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009b5bbb26",
+      "kind": "prop",
+      "name": "jc2_barrel_a_163",
+      "parent": "ent_0000984824b6",
+      "pos": [-381.96, 0.0, -86.09],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000fe5fbf45",
+      "kind": "prop",
+      "name": "jc2_barrel_a_164",
+      "parent": "ent_0000984824b6",
+      "pos": [-367.17, 0.0, -79.99],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ddd52840",
+      "kind": "prop",
+      "name": "jc2_barrel_a_165",
+      "parent": "ent_0000984824b6",
+      "pos": [-376.24, 0.0, -99.960000000000008],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000ee72764",
+      "kind": "prop",
+      "name": "jc2_barrel_a_166",
+      "parent": "ent_0000984824b6",
+      "pos": [-361.45, 0.0, -93.86],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00004e4a77bb",
+      "kind": "prop",
+      "name": "jc2_barrel_a_167",
+      "parent": "ent_0000984824b6",
+      "pos": [-370.52, 0.0, -113.82000000000001],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a0ca8e79",
+      "kind": "prop",
+      "name": "jc2_barrel_a_168",
+      "parent": "ent_0000984824b6",
+      "pos": [-355.73, 0.0, -107.72],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a2868fe0",
+      "kind": "prop",
+      "name": "jc2_barrel_a_169",
+      "parent": "ent_0000984824b6",
+      "pos": [-364.8, 0.0, -127.69],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000dcf77c2b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_170",
+      "parent": "ent_0000984824b6",
+      "pos": [-350.01, 0.0, -121.59],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00004c029e11",
+      "kind": "prop",
+      "name": "jc2_barrel_a_171",
+      "parent": "ent_0000984824b6",
+      "pos": [-359.09000000000003, 0.0, -141.56],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000073829779",
+      "kind": "prop",
+      "name": "jc2_barrel_a_172",
+      "parent": "ent_0000984824b6",
+      "pos": [-344.29, 0.0, -135.46],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000092dfbe5c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_173",
+      "parent": "ent_0000984824b6",
+      "pos": [-353.37, 0.0, -155.43],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d9663275",
+      "kind": "prop",
+      "name": "jc2_barrel_a_174",
+      "parent": "ent_0000984824b6",
+      "pos": [-338.58, 0.0, -149.33],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c7f79a3a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_175",
+      "parent": "ent_0000984824b6",
+      "pos": [-347.65000000000003, 0.0, -169.29],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ec7dba98",
+      "kind": "prop",
+      "name": "jc2_barrel_a_176",
+      "parent": "ent_0000984824b6",
+      "pos": [-332.86, 0.0, -163.19],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001af31198",
+      "kind": "prop",
+      "name": "jc2_barrel_a_177",
+      "parent": "ent_0000984824b6",
+      "pos": [-341.93, 0.0, -183.16],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000021eed5f5",
+      "kind": "prop",
+      "name": "jc2_barrel_a_178",
+      "parent": "ent_0000984824b6",
+      "pos": [-327.14, 0.0, -177.06],
+      "yaw": 67.59,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000327dc99b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_179",
+      "parent": "ent_0000984824b6",
+      "pos": [-329.43, 0.0, -197.97],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000cedb80e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_180",
+      "parent": "ent_0000984824b6",
+      "pos": [-321.49, 0.0, -184.08],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ce228fc3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_181",
+      "parent": "ent_0000984824b6",
+      "pos": [-316.40000000000003, 0.0, -205.41],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000499f15af",
+      "kind": "prop",
+      "name": "jc2_barrel_a_182",
+      "parent": "ent_0000984824b6",
+      "pos": [-308.47, 0.0, -191.52],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00003ba0c58c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_183",
+      "parent": "ent_0000984824b6",
+      "pos": [-303.38, 0.0, -212.86],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000072cee2c2",
+      "kind": "prop",
+      "name": "jc2_barrel_a_184",
+      "parent": "ent_0000984824b6",
+      "pos": [-295.44, 0.0, -198.96],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000cf2efa86",
+      "kind": "prop",
+      "name": "jc2_barrel_a_185",
+      "parent": "ent_0000984824b6",
+      "pos": [-290.36, 0.0, -220.3],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a8789620",
+      "kind": "prop",
+      "name": "jc2_barrel_a_186",
+      "parent": "ent_0000984824b6",
+      "pos": [-282.42, 0.0, -206.4],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000bf559e56",
+      "kind": "prop",
+      "name": "jc2_barrel_a_187",
+      "parent": "ent_0000984824b6",
+      "pos": [-277.33, 0.0, -227.74],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00003886c8d6",
+      "kind": "prop",
+      "name": "jc2_barrel_a_188",
+      "parent": "ent_0000984824b6",
+      "pos": [-269.4, 0.0, -213.85],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e9a84d3d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_189",
+      "parent": "ent_0000984824b6",
+      "pos": [-264.31, 0.0, -235.18],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000bf0a8520",
+      "kind": "prop",
+      "name": "jc2_barrel_a_190",
+      "parent": "ent_0000984824b6",
+      "pos": [-256.37, 0.0, -221.29],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00002e8be153",
+      "kind": "prop",
+      "name": "jc2_barrel_a_191",
+      "parent": "ent_0000984824b6",
+      "pos": [-251.29, 0.0, -242.62],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000071582acb",
+      "kind": "prop",
+      "name": "jc2_barrel_a_192",
+      "parent": "ent_0000984824b6",
+      "pos": [-243.35, 0.0, -228.73000000000002],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000607b198a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_193",
+      "parent": "ent_0000984824b6",
+      "pos": [-238.26, 0.0, -250.07],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000365db602",
+      "kind": "prop",
+      "name": "jc2_barrel_a_194",
+      "parent": "ent_0000984824b6",
+      "pos": [-230.33, 0.0, -236.17000000000002],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00006bb9965d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_195",
+      "parent": "ent_0000984824b6",
+      "pos": [-225.24, 0.0, -257.51],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000085a4e00b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_196",
+      "parent": "ent_0000984824b6",
+      "pos": [-217.3, 0.0, -243.62],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000042e53427",
+      "kind": "prop",
+      "name": "jc2_barrel_a_197",
+      "parent": "ent_0000984824b6",
+      "pos": [-212.21, 0.0, -264.95],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000240853f0",
+      "kind": "prop",
+      "name": "jc2_barrel_a_198",
+      "parent": "ent_0000984824b6",
+      "pos": [-204.28, 0.0, -251.06],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00003cde88ff",
+      "kind": "prop",
+      "name": "jc2_barrel_a_199",
+      "parent": "ent_0000984824b6",
+      "pos": [-199.19, 0.0, -272.39],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c5426e6e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_200",
+      "parent": "ent_0000984824b6",
+      "pos": [-191.25, 0.0, -258.5],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005bf531c8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_201",
+      "parent": "ent_0000984824b6",
+      "pos": [-186.17000000000002, 0.0, -279.83],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000044989f85",
+      "kind": "prop",
+      "name": "jc2_barrel_a_202",
+      "parent": "ent_0000984824b6",
+      "pos": [-178.23, 0.0, -265.94],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000bb99fdfb",
+      "kind": "prop",
+      "name": "jc2_barrel_a_203",
+      "parent": "ent_0000984824b6",
+      "pos": [-173.14000000000001, 0.0, -287.28000000000003],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00008a0c36c7",
+      "kind": "prop",
+      "name": "jc2_barrel_a_204",
+      "parent": "ent_0000984824b6",
+      "pos": [-165.21, 0.0, -273.38],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00002526257b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_205",
+      "parent": "ent_0000984824b6",
+      "pos": [-160.12, 0.0, -294.72],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005733059a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_206",
+      "parent": "ent_0000984824b6",
+      "pos": [-152.18, 0.0, -280.83],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001a82ab28",
+      "kind": "prop",
+      "name": "jc2_barrel_a_207",
+      "parent": "ent_0000984824b6",
+      "pos": [-147.1, 0.0, -302.16],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d13ab6ac",
+      "kind": "prop",
+      "name": "jc2_barrel_a_208",
+      "parent": "ent_0000984824b6",
+      "pos": [-139.16, 0.0, -288.27],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c1dfc0a9",
+      "kind": "prop",
+      "name": "jc2_barrel_a_209",
+      "parent": "ent_0000984824b6",
+      "pos": [-134.07, 0.0, -309.6],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000304342db",
+      "kind": "prop",
+      "name": "jc2_barrel_a_210",
+      "parent": "ent_0000984824b6",
+      "pos": [-126.14, 0.0, -295.71],
+      "yaw": 29.75,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e905cb5a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_211",
+      "parent": "ent_0000984824b6",
+      "pos": [-115.37, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009c8adec3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_212",
+      "parent": "ent_0000984824b6",
+      "pos": [-115.37, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a9592f9b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_213",
+      "parent": "ent_0000984824b6",
+      "pos": [-100.37, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009d607669",
+      "kind": "prop",
+      "name": "jc2_barrel_a_214",
+      "parent": "ent_0000984824b6",
+      "pos": [-100.37, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00007e8c2c2b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_215",
+      "parent": "ent_0000984824b6",
+      "pos": [-85.37, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f189186b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_216",
+      "parent": "ent_0000984824b6",
+      "pos": [-85.37, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000350a67c5",
+      "kind": "prop",
+      "name": "jc2_barrel_a_217",
+      "parent": "ent_0000984824b6",
+      "pos": [-70.37, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000053c28981",
+      "kind": "prop",
+      "name": "jc2_barrel_a_218",
+      "parent": "ent_0000984824b6",
+      "pos": [-70.37, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000de30ceaf",
+      "kind": "prop",
+      "name": "jc2_barrel_a_219",
+      "parent": "ent_0000984824b6",
+      "pos": [-55.370000000000005, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c1caff3a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_220",
+      "parent": "ent_0000984824b6",
+      "pos": [-55.370000000000005, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000054b12a1a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_221",
+      "parent": "ent_0000984824b6",
+      "pos": [-40.37, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e628d11f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_222",
+      "parent": "ent_0000984824b6",
+      "pos": [-40.37, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000c2cb42e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_223",
+      "parent": "ent_0000984824b6",
+      "pos": [-25.37, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000020eb42d5",
+      "kind": "prop",
+      "name": "jc2_barrel_a_224",
+      "parent": "ent_0000984824b6",
+      "pos": [-25.37, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00006b44cbe7",
+      "kind": "prop",
+      "name": "jc2_barrel_a_225",
+      "parent": "ent_0000984824b6",
+      "pos": [-10.370000000000001, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009e085158",
+      "kind": "prop",
+      "name": "jc2_barrel_a_226",
+      "parent": "ent_0000984824b6",
+      "pos": [-10.370000000000001, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000055acf741",
+      "kind": "prop",
+      "name": "jc2_barrel_a_227",
+      "parent": "ent_0000984824b6",
+      "pos": [4.63, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00008cb70703",
+      "kind": "prop",
+      "name": "jc2_barrel_a_228",
+      "parent": "ent_0000984824b6",
+      "pos": [4.63, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000090542c64",
+      "kind": "prop",
+      "name": "jc2_barrel_a_229",
+      "parent": "ent_0000984824b6",
+      "pos": [19.63, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00003901db8b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_230",
+      "parent": "ent_0000984824b6",
+      "pos": [19.63, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000267d70da",
+      "kind": "prop",
+      "name": "jc2_barrel_a_231",
+      "parent": "ent_0000984824b6",
+      "pos": [34.63, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d4ba85d6",
+      "kind": "prop",
+      "name": "jc2_barrel_a_232",
+      "parent": "ent_0000984824b6",
+      "pos": [34.63, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d654cae5",
+      "kind": "prop",
+      "name": "jc2_barrel_a_233",
+      "parent": "ent_0000984824b6",
+      "pos": [49.63, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00007bbe84e8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_234",
+      "parent": "ent_0000984824b6",
+      "pos": [49.63, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d1e0c3c1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_235",
+      "parent": "ent_0000984824b6",
+      "pos": [64.63, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c96d4d84",
+      "kind": "prop",
+      "name": "jc2_barrel_a_236",
+      "parent": "ent_0000984824b6",
+      "pos": [64.63, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000098957095",
+      "kind": "prop",
+      "name": "jc2_barrel_a_237",
+      "parent": "ent_0000984824b6",
+      "pos": [79.63, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e92e86a3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_238",
+      "parent": "ent_0000984824b6",
+      "pos": [79.63, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000724c8f81",
+      "kind": "prop",
+      "name": "jc2_barrel_a_239",
+      "parent": "ent_0000984824b6",
+      "pos": [94.63, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000062a994ac",
+      "kind": "prop",
+      "name": "jc2_barrel_a_240",
+      "parent": "ent_0000984824b6",
+      "pos": [94.63, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000094f5dd8c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_241",
+      "parent": "ent_0000984824b6",
+      "pos": [109.63, 0.0, -311.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a8f3b6d3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_242",
+      "parent": "ent_0000984824b6",
+      "pos": [109.63, 0.0, -295.66],
+      "yaw": 0.0,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009add1d67",
+      "kind": "prop",
+      "name": "jc2_barrel_a_243",
+      "parent": "ent_0000984824b6",
+      "pos": [128.4, 0.0, -309.84000000000003],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000d19ffe9",
+      "kind": "prop",
+      "name": "jc2_barrel_a_244",
+      "parent": "ent_0000984824b6",
+      "pos": [120.46000000000001, 0.0, -295.95],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000042ab4ee7",
+      "kind": "prop",
+      "name": "jc2_barrel_a_245",
+      "parent": "ent_0000984824b6",
+      "pos": [141.42000000000002, 0.0, -302.40000000000003],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000128a7bf2",
+      "kind": "prop",
+      "name": "jc2_barrel_a_246",
+      "parent": "ent_0000984824b6",
+      "pos": [133.48, 0.0, -288.51],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00001f91b3fb",
+      "kind": "prop",
+      "name": "jc2_barrel_a_247",
+      "parent": "ent_0000984824b6",
+      "pos": [154.44, 0.0, -294.96],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00002225b6fa",
+      "kind": "prop",
+      "name": "jc2_barrel_a_248",
+      "parent": "ent_0000984824b6",
+      "pos": [146.51, 0.0, -281.07],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000096e53817",
+      "kind": "prop",
+      "name": "jc2_barrel_a_249",
+      "parent": "ent_0000984824b6",
+      "pos": [167.47, 0.0, -287.52],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ea741df6",
+      "kind": "prop",
+      "name": "jc2_barrel_a_250",
+      "parent": "ent_0000984824b6",
+      "pos": [159.53, 0.0, -273.62],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00008e903808",
+      "kind": "prop",
+      "name": "jc2_barrel_a_251",
+      "parent": "ent_0000984824b6",
+      "pos": [180.49, 0.0, -280.07],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000acd504ab",
+      "kind": "prop",
+      "name": "jc2_barrel_a_252",
+      "parent": "ent_0000984824b6",
+      "pos": [172.55, 0.0, -266.18],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000648892f1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_253",
+      "parent": "ent_0000984824b6",
+      "pos": [193.51, 0.0, -272.63],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00003ece67fe",
+      "kind": "prop",
+      "name": "jc2_barrel_a_254",
+      "parent": "ent_0000984824b6",
+      "pos": [185.58, 0.0, -258.74],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f281f945",
+      "kind": "prop",
+      "name": "jc2_barrel_a_255",
+      "parent": "ent_0000984824b6",
+      "pos": [206.54, 0.0, -265.19],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000099fa55da",
+      "kind": "prop",
+      "name": "jc2_barrel_a_256",
+      "parent": "ent_0000984824b6",
+      "pos": [198.6, 0.0, -251.3],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b79ab8ee",
+      "kind": "prop",
+      "name": "jc2_barrel_a_257",
+      "parent": "ent_0000984824b6",
+      "pos": [219.56, 0.0, -257.75],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a0f6543b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_258",
+      "parent": "ent_0000984824b6",
+      "pos": [211.62, 0.0, -243.85],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000ad63ba1a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_259",
+      "parent": "ent_0000984824b6",
+      "pos": [232.58, 0.0, -250.3],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a46460ee",
+      "kind": "prop",
+      "name": "jc2_barrel_a_260",
+      "parent": "ent_0000984824b6",
+      "pos": [224.65, 0.0, -236.41],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000097f6ce72",
+      "kind": "prop",
+      "name": "jc2_barrel_a_261",
+      "parent": "ent_0000984824b6",
+      "pos": [245.61, 0.0, -242.86],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d4bb7d44",
+      "kind": "prop",
+      "name": "jc2_barrel_a_262",
+      "parent": "ent_0000984824b6",
+      "pos": [237.67000000000002, 0.0, -228.97],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a02599ba",
+      "kind": "prop",
+      "name": "jc2_barrel_a_263",
+      "parent": "ent_0000984824b6",
+      "pos": [258.63, 0.0, -235.42000000000002],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00007dd6748c",
+      "kind": "prop",
+      "name": "jc2_barrel_a_264",
+      "parent": "ent_0000984824b6",
+      "pos": [250.69, 0.0, -221.53],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000036161a47",
+      "kind": "prop",
+      "name": "jc2_barrel_a_265",
+      "parent": "ent_0000984824b6",
+      "pos": [271.66, 0.0, -227.98000000000002],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000a1dd6854",
+      "kind": "prop",
+      "name": "jc2_barrel_a_266",
+      "parent": "ent_0000984824b6",
+      "pos": [263.72, 0.0, -214.09],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e7b62546",
+      "kind": "prop",
+      "name": "jc2_barrel_a_267",
+      "parent": "ent_0000984824b6",
+      "pos": [284.68, 0.0, -220.54],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00006ba7fb42",
+      "kind": "prop",
+      "name": "jc2_barrel_a_268",
+      "parent": "ent_0000984824b6",
+      "pos": [276.74, 0.0, -206.64000000000001],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00004783e743",
+      "kind": "prop",
+      "name": "jc2_barrel_a_269",
+      "parent": "ent_0000984824b6",
+      "pos": [297.7, 0.0, -213.09],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000c3964210",
+      "kind": "prop",
+      "name": "jc2_barrel_a_270",
+      "parent": "ent_0000984824b6",
+      "pos": [289.77, 0.0, -199.20000000000002],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f9afaef1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_271",
+      "parent": "ent_0000984824b6",
+      "pos": [310.73, 0.0, -205.65],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000bdff313a",
+      "kind": "prop",
+      "name": "jc2_barrel_a_272",
+      "parent": "ent_0000984824b6",
+      "pos": [302.79, 0.0, -191.76],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00008da5c904",
+      "kind": "prop",
+      "name": "jc2_barrel_a_273",
+      "parent": "ent_0000984824b6",
+      "pos": [323.75, 0.0, -198.21],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d63fc2d8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_274",
+      "parent": "ent_0000984824b6",
+      "pos": [315.81, 0.0, -184.32],
+      "yaw": 330.25,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d87e4b3f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_275",
+      "parent": "ent_0000984824b6",
+      "pos": [336.49, 0.0, -183.61],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d0381543",
+      "kind": "prop",
+      "name": "jc2_barrel_a_276",
+      "parent": "ent_0000984824b6",
+      "pos": [321.7, 0.0, -177.51],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000041e03530",
+      "kind": "prop",
+      "name": "jc2_barrel_a_277",
+      "parent": "ent_0000984824b6",
+      "pos": [342.21, 0.0, -169.74],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000031c75353",
+      "kind": "prop",
+      "name": "jc2_barrel_a_278",
+      "parent": "ent_0000984824b6",
+      "pos": [327.42, 0.0, -163.64000000000001],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e4f3e967",
+      "kind": "prop",
+      "name": "jc2_barrel_a_279",
+      "parent": "ent_0000984824b6",
+      "pos": [347.92, 0.0, -155.87],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f29b672f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_280",
+      "parent": "ent_0000984824b6",
+      "pos": [333.13, 0.0, -149.77],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00003409a532",
+      "kind": "prop",
+      "name": "jc2_barrel_a_281",
+      "parent": "ent_0000984824b6",
+      "pos": [353.64, 0.0, -142.0],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000081135ef3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_282",
+      "parent": "ent_0000984824b6",
+      "pos": [338.85, 0.0, -135.9],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f6238ec5",
+      "kind": "prop",
+      "name": "jc2_barrel_a_283",
+      "parent": "ent_0000984824b6",
+      "pos": [359.36, 0.0, -128.14000000000001],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005f9903b6",
+      "kind": "prop",
+      "name": "jc2_barrel_a_284",
+      "parent": "ent_0000984824b6",
+      "pos": [344.57, 0.0, -122.04],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e8bb447b",
+      "kind": "prop",
+      "name": "jc2_barrel_a_285",
+      "parent": "ent_0000984824b6",
+      "pos": [365.08, 0.0, -114.27],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000de2a5791",
+      "kind": "prop",
+      "name": "jc2_barrel_a_286",
+      "parent": "ent_0000984824b6",
+      "pos": [350.29, 0.0, -108.17],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000f0da06e8",
+      "kind": "prop",
+      "name": "jc2_barrel_a_287",
+      "parent": "ent_0000984824b6",
+      "pos": [370.8, 0.0, -100.4],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00000e3a9722",
+      "kind": "prop",
+      "name": "jc2_barrel_a_288",
+      "parent": "ent_0000984824b6",
+      "pos": [356.01, 0.0, -94.3],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d4bdb8f2",
+      "kind": "prop",
+      "name": "jc2_barrel_a_289",
+      "parent": "ent_0000984824b6",
+      "pos": [376.52, 0.0, -86.54],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00009d36613d",
+      "kind": "prop",
+      "name": "jc2_barrel_a_290",
+      "parent": "ent_0000984824b6",
+      "pos": [361.73, 0.0, -80.44],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00007f2243ac",
+      "kind": "prop",
+      "name": "jc2_barrel_a_291",
+      "parent": "ent_0000984824b6",
+      "pos": [382.24, 0.0, -72.67],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e4057bcf",
+      "kind": "prop",
+      "name": "jc2_barrel_a_292",
+      "parent": "ent_0000984824b6",
+      "pos": [367.44, 0.0, -66.57000000000001],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000081bbc0a2",
+      "kind": "prop",
+      "name": "jc2_barrel_a_293",
+      "parent": "ent_0000984824b6",
+      "pos": [387.95, 0.0, -58.800000000000004],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000e08fdb34",
+      "kind": "prop",
+      "name": "jc2_barrel_a_294",
+      "parent": "ent_0000984824b6",
+      "pos": [373.16, 0.0, -52.7],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000025ffbc23",
+      "kind": "prop",
+      "name": "jc2_barrel_a_295",
+      "parent": "ent_0000984824b6",
+      "pos": [393.67, 0.0, -44.93],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d80d13af",
+      "kind": "prop",
+      "name": "jc2_barrel_a_296",
+      "parent": "ent_0000984824b6",
+      "pos": [378.88, 0.0, -38.83],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005ca8ecd1",
+      "kind": "prop",
+      "name": "jc2_barrel_a_297",
+      "parent": "ent_0000984824b6",
+      "pos": [399.39, 0.0, -31.07],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000b59677f3",
+      "kind": "prop",
+      "name": "jc2_barrel_a_298",
+      "parent": "ent_0000984824b6",
+      "pos": [384.6, 0.0, -24.97],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00003111384e",
+      "kind": "prop",
+      "name": "jc2_barrel_a_299",
+      "parent": "ent_0000984824b6",
+      "pos": [405.11, 0.0, -17.2],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000086c45af4",
+      "kind": "prop",
+      "name": "jc2_barrel_a_300",
+      "parent": "ent_0000984824b6",
+      "pos": [390.32, 0.0, -11.1],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_0000d9bda27f",
+      "kind": "prop",
+      "name": "jc2_barrel_a_301",
+      "parent": "ent_0000984824b6",
+      "pos": [410.83, 0.0, -3.33],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_000074a597a7",
+      "kind": "prop",
+      "name": "jc2_barrel_a_302",
+      "parent": "ent_0000984824b6",
+      "pos": [396.04, 0.0, 2.77],
+      "yaw": 292.41,
+      "props": {"ground": true, "with": "prefab", "asset": "models/jc_environments/props/barrel/jc2_barrel_a.lod"}
+    },
+    {
+      "id": "ent_00005b6d8f8d",
+      "kind": "prop",
+      "name": "streetlight_rural_a",
+      "parent": "lyr_7e677bf14e1c",
+      "pos": [2299.4500000000003, 0.0, 1987.96],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "with": "prefab",
+        "asset": "models/jc_environments/structures/infrastructure/streetlight/streetlight_rural_a.lod"
+      }
+    },
+    {
+      "id": "ent_00005c2ea20c",
+      "kind": "prop",
+      "name": "streetlight_rural_a_2",
+      "parent": "lyr_7e677bf14e1c",
+      "pos": [2299.4500000000003, 0.0, 2045.98],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "with": "prefab",
+        "asset": "models/jc_environments/structures/infrastructure/streetlight/streetlight_rural_a.lod"
+      }
+    },
+    {
+      "id": "ent_0000e373147e",
+      "kind": "prop",
+      "name": "streetlight_rural_a_3",
+      "parent": "lyr_7e677bf14e1c",
+      "pos": [2299.4500000000003, 0.0, 2104.01],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "with": "prefab",
+        "asset": "models/jc_environments/structures/infrastructure/streetlight/streetlight_rural_a.lod"
+      }
+    },
+    {
+      "id": "ent_000031eef4c6",
+      "kind": "prop",
+      "name": "streetlight_rural_a_4",
+      "parent": "lyr_7e677bf14e1c",
+      "pos": [2299.4500000000003, 0.0, 2162.04],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "with": "prefab",
+        "asset": "models/jc_environments/structures/infrastructure/streetlight/streetlight_rural_a.lod"
+      }
+    }
+  ]
+}

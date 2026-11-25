@@ -1,0 +1,11 @@
+[package]
+name = "jc3-buffers"
+description = "Patch buffers and collision (RS-5): order, groups, index, vertex, QuadInfo, TriangleIndices, buckets, the physics packfile, zlib."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+jc3-core = { workspace = true, features = ["zlib"] }
+bytemuck.workspace = true
+flate2.workspace = true

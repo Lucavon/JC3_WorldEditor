@@ -1,0 +1,218 @@
+{
+ "label": "Bridge (vanilla)",
+ "transform": ["pos", "yaw"],
+ "common": {
+  "pos": {
+   "show_axes": "xz",
+   "tooltip": "The deck centre (x, z); the deck height is Deck height (or the higher bank)."
+  },
+  "yaw": {
+   "label": "Heading",
+   "tooltip": "Direction of the deck (0 = along +X)."
+  }
+ },
+ "tooltip": "A whole vanilla bridge placed across a gap, like a prefab: deck spans, pillars, abutments, end caps, guard rails and lamps, all destructible as in the game (a destroyed deck span stops traffic and stays down while the bridge streams out and in, for the session). The span is the vanilla one (no scaling: choose the bridge whose span fits the gap). pos = deck centre (x, z; y ignored), yaw = the deck direction. With Banks auto the ground is shaped for it: a pad at deck height under each end cap and abutment, the ground under every pillar foot brought into the foundation's reach, and the road's terrain corridor stops at the deck ends. Also offered (B1e): the destructible bridges of four villages / towns (only the bridge is copied) and the static ones: the 80 m stone arch and the 300 m DLC2 concrete viaduct (no destruction; listed with \"needs DLC\" only when Mech Land Assault is installed, and a project using it needs that DLC).",
+ "props": [
+  {
+   "name": "from",
+   "type": "enum",
+   "label": "Bridge",
+   "default": "bridge_town_06",
+   "options": [
+    {
+     "value": "52x50_traintrack",
+     "label": "Stone arch (static), 80 m (52x50_traintrack)"
+    },
+    {
+     "value": "55x41_bridge",
+     "label": "Stone arch (static), 80 m (55x41_bridge)"
+    },
+    {
+     "value": "47x42_bridge",
+     "label": "Small concrete, 144 m (47x42_bridge)"
+    },
+    {
+     "value": "56x44",
+     "label": "Small concrete, 144 m (56x44)"
+    },
+    {
+     "value": "53x47",
+     "label": "Wide concrete, 192 m (53x47)"
+    },
+    {
+     "value": "35x24",
+     "label": "Rail viaduct, 240 m (35x24)"
+    },
+    {
+     "value": "50x54",
+     "label": "Small concrete, 240 m (50x54)"
+    },
+    {
+     "value": "45x26",
+     "label": "Rail viaduct, 240 m (45x26)"
+    },
+    {
+     "value": "52x44",
+     "label": "Small concrete, 240 m (52x44)"
+    },
+    {
+     "value": "bridge_entrance_03",
+     "label": "Small concrete, 240 m (bridge_entrance_03)"
+    },
+    {
+     "value": "bridge_harbor_02",
+     "label": "Small concrete, 240 m (bridge_harbor_02)"
+    },
+    {
+     "value": "bridge_town_02",
+     "label": "Small concrete, 240 m (bridge_town_02)"
+    },
+    {
+     "value": "24x17",
+     "label": "Rail viaduct, 240 m (24x17)"
+    },
+    {
+     "value": "40x29",
+     "label": "Rail viaduct, 240 m (40x29)"
+    },
+    {
+     "value": "47x23",
+     "label": "Rail viaduct, 240 m (47x23)"
+    },
+    {
+     "value": "47x26",
+     "label": "Rail viaduct, 240 m (47x26)"
+    },
+    {
+     "value": "56x48_bridge",
+     "label": "Small concrete, 287 m (56x48_bridge)"
+    },
+    {
+     "value": "51x45_bridge",
+     "label": "Wide concrete, 288 m (51x45_bridge)"
+    },
+    {
+     "value": "50x28_bridge",
+     "label": "Rail viaduct, 288 m (50x28_bridge)"
+    },
+    {
+     "value": "bridge_entrance_01",
+     "label": "Small concrete, 288 m (bridge_entrance_01)"
+    },
+    {
+     "value": "bridge_town_06",
+     "label": "Small concrete, 288 m (bridge_town_06)"
+    },
+    {
+     "value": "bridge_entrance_02",
+     "label": "Small concrete, 288 m (bridge_entrance_02)"
+    },
+    {
+     "value": "bridge_transmitter_02",
+     "label": "Small concrete, 288 m (bridge_transmitter_02)"
+    },
+    {
+     "value": "26x23",
+     "label": "Rail viaduct, 288 m (26x23)"
+    },
+    {
+     "value": "43x25",
+     "label": "Rail viaduct, 288 m (43x25)"
+    },
+    {
+     "value": "dlc2_bridge_02",
+     "label": "Concrete viaduct, DLC2 (static), 300 m (dlc2_bridge_02)"
+    },
+    {
+     "value": "dlc2_bridge_03",
+     "label": "Concrete viaduct, DLC2 (static), 300 m (dlc2_bridge_03)"
+    },
+    {
+     "value": "dlc2_bridge_01",
+     "label": "Concrete viaduct, DLC2 (static), 300 m (dlc2_bridge_01)"
+    },
+    {
+     "value": "53x49_bridge",
+     "label": "Wide concrete, 336 m (53x49_bridge)"
+    },
+    {
+     "value": "35x32",
+     "label": "Wide concrete, 336 m (35x32)"
+    },
+    {
+     "value": "50x47_bridge",
+     "label": "Wide concrete, 384 m (50x47_bridge)"
+    }
+   ],
+   "tooltip": "The vanilla bridge to copy (type, span between the two deck ends, location). The span is fixed: pick one at least as long as the gap; the pillars' feet must reach the ground (Banks auto shapes it). Static bridges (stone arch, DLC2 viaduct) have their piers in the deck model: the build warns where a pier hangs above the ground."
+  },
+  {
+   "name": "deck_y",
+   "type": "float",
+   "label": "Deck height",
+   "unit": "m",
+   "optional": true,
+   "tooltip": "World height of the deck ends (1024 = sea level). Absent = the higher of the two banks' ground at the deck ends."
+  },
+  {
+   "name": "banks",
+   "type": "enum",
+   "label": "Banks",
+   "default": "auto",
+   "options": [
+    {
+     "value": "auto",
+     "label": "auto (shape the ground for the bridge)"
+    },
+    {
+     "value": "off",
+     "label": "off (ground as it is)"
+    }
+   ],
+   "tooltip": "auto: a pad at deck height under each end cap and abutment, the ground under each pillar foot brought into its foundation's reach, and the road corridor stops at the deck ends. off: the ground stays as drawn (the build warns where a pillar foot or an abutment does not reach it)."
+  },
+  {
+   "name": "road",
+   "type": "string",
+   "label": "Road over the deck",
+   "optional": true,
+   "tooltip": "Name of the road (or rail) entity that crosses the deck: its points between the deck ends are laid on the deck (0.4 m under the deck ends, width scale 0.75, no terrain bed and no road rules there). Absent = no road on the bridge."
+  },
+  {
+   "name": "persist",
+   "type": "bool",
+   "label": "Stays destroyed",
+   "default": true,
+   "advanced": true,
+   "tooltip": "Keep the vanilla persistence script (as vanilla). Seen in the game on vanilla bridges: destroyed spans are whole again after the bridge streams out and back in, so the script may keep nothing; it is never saved. Off: the script is left out. Bridges without the script in vanilla (rail viaducts, wide concrete) have nothing to keep."
+  },
+  {
+   "name": "landmark",
+   "type": "enum",
+   "label": "Far view",
+   "default": "copy",
+   "advanced": true,
+   "group": "Streaming",
+   "options": [
+    {
+     "value": "copy",
+     "label": "copy (the vanilla bridge's own far model)"
+    },
+    {
+     "value": "generate",
+     "label": "generate (a new far model from the placed bridge, ~3 min)"
+    }
+   ],
+   "tooltip": "What stands in for the bridge beyond its load distance (~1.2 km): copy = the vanilla bridge's landmark model placed with the bridge (no build time); generate = a model made from the placed bridge (landmark.py, slow). A bridge without a vanilla landmark is generated either way."
+  },
+  {
+   "name": "location",
+   "type": "string",
+   "label": "Location file",
+   "optional": true,
+   "group": "Streaming",
+   "advanced": true,
+   "tooltip": "Location (streamed set of objects) the bridge goes to; absent = <entity name>_bridge in the layer's location folder (the _bridge name rule gives at least 1,200 / 1,500 m load distances at speed)."
+  }
+ ]
+}

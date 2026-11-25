@@ -1,0 +1,265 @@
+{
+ "about": "Border rules: too few points, no border, points too far apart (open side and the closing side), a vanilla edit without points (clean).",
+ "layers": [
+  {
+   "layer": {
+    "id": "lay_a",
+    "kind": "island",
+    "name": "Fixture isle",
+    "origin": [
+     -4096,
+     0
+    ],
+    "terrain": {
+     "shape": {
+      "kind": "ellipse"
+     }
+    }
+   },
+   "entities": [
+    {
+     "id": "ent_reg",
+     "kind": "region",
+     "name": "isle",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "Isle",
+      "province": "isle_p",
+      "province_label": "Isle",
+      "points": [
+       [
+        0.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        0.0
+       ],
+       [
+        400.0,
+        0,
+        0.0
+       ],
+       [
+        400.0,
+        0,
+        200.0
+       ],
+       [
+        400.0,
+        0,
+        400.0
+       ],
+       [
+        200.0,
+        0,
+        400.0
+       ],
+       [
+        0.0,
+        0,
+        400.0
+       ],
+       [
+        0.0,
+        0,
+        200.0
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_set_3",
+     "kind": "settlement",
+     "name": "three",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "Three",
+      "type": 13,
+      "points": [
+       [
+        0.0,
+        0,
+        0.0
+       ],
+       [
+        100.0,
+        0,
+        0.0
+       ],
+       [
+        100.0,
+        0,
+        100.0
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_set_none",
+     "kind": "settlement",
+     "name": "none",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "None",
+      "type": 13
+     }
+    },
+    {
+     "id": "ent_set_van",
+     "kind": "settlement",
+     "name": "van",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "vanilla": "Settlement_x"
+     }
+    },
+    {
+     "id": "ent_prov_far",
+     "kind": "province",
+     "name": "far",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        100,
+        0,
+        0
+       ],
+       [
+        400,
+        0,
+        0
+       ],
+       [
+        200,
+        0,
+        100
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_prov_loop",
+     "kind": "province",
+     "name": "loop",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        200,
+        0,
+        0
+       ],
+       [
+        200,
+        0,
+        200
+       ],
+       [
+        0,
+        0,
+        260
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_prov_empty",
+     "kind": "province",
+     "name": "empty",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {}
+    }
+   ]
+  }
+ ],
+ "expect": [
+  {
+   "rule": "settlement.points.min_items",
+   "entity": "ent_set_3",
+   "field": "points",
+   "severity": "error"
+  },
+  {
+   "rule": "settlement.needs_border",
+   "entity": "ent_set_none",
+   "field": "points",
+   "severity": "error"
+  },
+  {
+   "rule": "province.points.max_spacing",
+   "entity": "ent_prov_far",
+   "field": "points",
+   "severity": "error",
+   "point": 2
+  },
+  {
+   "rule": "province.points.max_spacing",
+   "entity": "ent_prov_loop",
+   "field": "points",
+   "severity": "error",
+   "point": 0
+  },
+  {
+   "rule": "province.points.required",
+   "entity": "ent_prov_empty",
+   "field": "points",
+   "severity": "error"
+  }
+ ]
+}

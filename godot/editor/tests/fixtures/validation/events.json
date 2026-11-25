@@ -1,0 +1,95 @@
+{
+ "about": "Event lists: object ids 'AAAAAAAA:b' (hex : decimal); the second entry of the region's on_enter_event is not one.",
+ "layers": [
+  {
+   "layer": {
+    "id": "lay_a",
+    "kind": "island",
+    "name": "Fixture isle",
+    "origin": [
+     -4096,
+     0
+    ],
+    "terrain": {
+     "shape": {
+      "kind": "ellipse"
+     }
+    }
+   },
+   "entities": [
+    {
+     "id": "ent_reg",
+     "kind": "region",
+     "name": "isle",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "Isle",
+      "province": "isle_p",
+      "province_label": "Isle",
+      "on_enter_event": [
+       "0A1B2C3D:1",
+       "mission start"
+      ],
+      "do_complete_event": [
+       "FFFF0000:12"
+      ]
+     }
+    },
+    {
+     "id": "ent_prov",
+     "kind": "province",
+     "name": "p",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        200.0
+       ],
+       [
+        0.0,
+        0,
+        200.0
+       ]
+      ],
+      "on_exit_event": [
+       "12AB:0"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "expect": [
+  {
+   "rule": "region.on_enter_event.item_pattern",
+   "entity": "ent_reg",
+   "field": "on_enter_event",
+   "severity": "error",
+   "point": 1
+  }
+ ]
+}

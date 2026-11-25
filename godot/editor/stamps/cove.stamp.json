@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Cove (bay)",
+ "category": "Holes",
+ "source": {
+  "type": "radial",
+  "name": "cove"
+ },
+ "size_m": [
+  200,
+  200
+ ],
+ "interpret": "relief",
+ "defaults": {
+  "mode": "level",
+  "target": "absolute",
+  "target_y": -3.0,
+  "only": "cut",
+  "feather_m": 0.0
+ }
+}

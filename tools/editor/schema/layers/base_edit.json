@@ -1,0 +1,8 @@
+{
+  "label": "Base edits",
+  "tooltip": "Edits of objects this project does not own: vanilla's or another installed mod's, addressed by their stable game id. Holds only edit entities. The build writes them to base_edit.json and the mod merger applies them on top of merge(vanilla, mods) (docs/modmerge.md \"Base edits\"). Everything in it is in world space: the layer has no transform.",
+  "props": [
+    {"name": "origin", "type": "vec2", "unit": "m", "readonly": true, "default": [0, 0], "tooltip": "Unused: a base_edit layer has no transform (edits name world positions). Always [0, 0]."},
+    {"name": "enabled", "type": "bool", "default": true, "tooltip": "Disabled layers are not built: their edits are not written."}
+  ]
+}

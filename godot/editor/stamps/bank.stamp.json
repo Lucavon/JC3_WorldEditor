@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Bank (one-sided slope)",
+ "category": "Slopes",
+ "source": {
+  "type": "param",
+  "shape": "rect"
+ },
+ "size_m": [
+  80,
+  24
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": 8.0,
+  "profile": "smooth",
+  "feather_m": 20.0,
+  "edge": 1.0
+ }
+}

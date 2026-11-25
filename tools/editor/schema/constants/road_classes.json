@@ -1,0 +1,361 @@
+{
+ "format": 1,
+ "about": "Road classes for the road/rail kinds (tracks step, r6_build.road_class): CRoadObject.size rows of settings/road_logic.bin and the 16 editor presets of settings/road_presets.bin (R9_roads A3-A5, B5, B6, C3). Versioned copy of schema/vanilla/tables/road_{size,presets}.json (those are generated); keep in step if the tables change. `width` m (rendered half-width = width/2 x _width_scale); graph LaneCount = lanes, LaneWidth = width/lanes (exact on 2,082 vanilla edges). `surface`: dirt = no asphalt material (276) under the road by default.",
+ "sizes": [
+  {
+   "id": 0,
+   "name": "PATROL_PATH",
+   "width": 2.0,
+   "lanes": 1,
+   "traffic_interval": 8.0
+  },
+  {
+   "id": 1,
+   "name": "DIRT_ROAD",
+   "width": 6.0,
+   "lanes": 2,
+   "traffic_interval": 12.0
+  },
+  {
+   "id": 2,
+   "name": "ASPHALT_SMALL",
+   "width": 12.0,
+   "lanes": 2,
+   "traffic_interval": 10.0
+  },
+  {
+   "id": 3,
+   "name": "ASPHALT_MEDIUM",
+   "width": 24.0,
+   "lanes": 4,
+   "traffic_interval": 3.0
+  },
+  {
+   "id": 4,
+   "name": "HIGHWAY",
+   "width": 48.0,
+   "lanes": 4,
+   "traffic_interval": 2.0
+  },
+  {
+   "id": 5,
+   "name": "SINGLE_LANE",
+   "width": 4.0,
+   "lanes": 1,
+   "traffic_interval": 16.0
+  }
+ ],
+ "presets": [
+  {
+   "name": "Asphalt 1 Lane",
+   "visual_type": 18,
+   "size": 1,
+   "layer2": [
+    0.2,
+    0.2
+   ],
+   "layer3": [
+    0.4,
+    0.4
+   ],
+   "layer4": [
+    0.8,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Asphalt 1 Lane: Randomized",
+   "visual_type": 18,
+   "size": 1,
+   "layer2": [
+    0.2,
+    0.4
+   ],
+   "layer3": [
+    0.15,
+    0.35
+   ],
+   "layer4": [
+    0.25,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Asphalt 2 Lanes",
+   "visual_type": 6,
+   "size": 2,
+   "layer2": [
+    0.2,
+    0.2
+   ],
+   "layer3": [
+    0.4,
+    0.4
+   ],
+   "layer4": [
+    0.8,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Asphalt 2 Lanes Military",
+   "visual_type": 9,
+   "size": 2,
+   "layer2": [
+    0.2,
+    0.2
+   ],
+   "layer3": [
+    0.4,
+    0.4
+   ],
+   "layer4": [
+    0.8,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Asphalt 2 Lanes Military: Randomized",
+   "visual_type": 9,
+   "size": 2,
+   "layer2": [
+    0.1,
+    0.3
+   ],
+   "layer3": [
+    0.35,
+    0.45
+   ],
+   "layer4": [
+    0.4,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Asphalt 2 Lanes: Randomized",
+   "visual_type": 6,
+   "size": 2,
+   "layer2": [
+    0.1,
+    0.3
+   ],
+   "layer3": [
+    0.2,
+    0.35
+   ],
+   "layer4": [
+    0.4,
+    0.7
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Asphalt 4 Lanes",
+   "visual_type": 7,
+   "size": 3,
+   "layer2": [
+    0.2,
+    0.2
+   ],
+   "layer3": [
+    0.4,
+    0.4
+   ],
+   "layer4": [
+    0.8,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Asphalt 4 Lanes: Randomized",
+   "visual_type": 7,
+   "size": 3,
+   "layer2": [
+    0.1,
+    0.3
+   ],
+   "layer3": [
+    0.2,
+    0.45
+   ],
+   "layer4": [
+    0.5,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Autostrada",
+   "visual_type": 10,
+   "size": 4,
+   "layer2": [
+    0.2,
+    0.2
+   ],
+   "layer3": [
+    0.4,
+    0.4
+   ],
+   "layer4": [
+    0.7,
+    0.7
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Autostrada: Randomized",
+   "visual_type": 10,
+   "size": 4,
+   "layer2": [
+    0.1,
+    1.0
+   ],
+   "layer3": [
+    0.4,
+    0.6
+   ],
+   "layer4": [
+    0.7,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "GRAVEL Track Medium",
+   "visual_type": 16,
+   "size": 2,
+   "layer2": [
+    0.0,
+    0.5
+   ],
+   "layer3": [
+    0.7,
+    1.0
+   ],
+   "layer4": [
+    0.0,
+    0.0
+   ],
+   "surface": "dirt"
+  },
+  {
+   "name": "GRAVEL Track Small",
+   "visual_type": 8,
+   "size": 1,
+   "layer2": [
+    0.2,
+    0.75
+   ],
+   "layer3": [
+    0.3,
+    0.8
+   ],
+   "layer4": [
+    0.0,
+    0.0
+   ],
+   "surface": "dirt"
+  },
+  {
+   "name": "MUD Track Small",
+   "visual_type": 12,
+   "size": 1,
+   "layer2": [
+    0.0,
+    1.0
+   ],
+   "layer3": [
+    0.8,
+    1.0
+   ],
+   "layer4": [
+    0.0,
+    0.0
+   ],
+   "surface": "dirt"
+  },
+  {
+   "name": "Runway Taxiway: Randomized",
+   "visual_type": 19,
+   "size": 3,
+   "layer2": [
+    0.2,
+    0.5
+   ],
+   "layer3": [
+    0.35,
+    0.45
+   ],
+   "layer4": [
+    0.3,
+    0.6
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Runway: Randomized",
+   "visual_type": 11,
+   "size": 4,
+   "layer2": [
+    0.2,
+    0.4
+   ],
+   "layer3": [
+    0.5,
+    0.6
+   ],
+   "layer4": [
+    0.8,
+    1.0
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Train Track",
+   "visual_type": 4,
+   "size": 2,
+   "layer2": [
+    0.2,
+    0.2
+   ],
+   "layer3": [
+    0.4,
+    0.4
+   ],
+   "layer4": [
+    0.8,
+    0.8
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "name": "Train Track: Randomized",
+   "visual_type": 4,
+   "size": 2,
+   "layer2": [
+    0.2,
+    0.25
+   ],
+   "layer3": [
+    0.2,
+    0.4
+   ],
+   "layer4": [
+    0.8,
+    1.0
+   ],
+   "surface": "asphalt"
+  }
+ ],
+ "defaults": {
+  "preset": "Asphalt 2 Lanes",
+  "dist_between_vehicles": 64,
+  "graph_speed_limit": 5.0
+ }
+}

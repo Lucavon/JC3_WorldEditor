@@ -1,0 +1,23 @@
+{
+  "id": "lyr_6bc9122cd75b",
+  "kind": "island",
+  "name": "tb_town",
+  "origin": [4096, 4096],
+  "enabled": true,
+  "entities": "entities.json",
+  "terrain": {
+    "heightmap": "heightmap.png",
+    "hm_range": [-200, 800],
+    "bake_res": 2049,
+    "shore": {"step": 1.0, "width": 0.35, "offset": 0.15},
+    "passes": [{"lods": [9], "grid": 24}, {"lods": [10, 11, 12], "grid": 16}]
+  },
+  "locations": {
+    "folder": "locations/world_locations/jc3mod_tb_town/",
+    "props": "island_props",
+    "statics": "island_statics",
+    "roads": "island_roads"
+  },
+  "landmarks": {"tag": "v1", "mode": "toc"},
+  "pda": {"curves": true}
+}

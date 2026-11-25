@@ -1,0 +1,588 @@
+{
+ "about": "R3-d: the music tracks every music field offers (CMusicTrack names of region_{1,2,3}_global.blo and global/global_music.blo). Readable label, group, detail (raw id · where it comes from). Fields name the list with options_from: \"music_tracks\" (Godot Schemas and jc3proj resolve it). \"preview\": \"music\": the picker plays the track (R3-h).",
+ "options": [
+  {
+   "value": "none",
+   "label": "None",
+   "detail": "no music of this kind",
+   "group": ""
+  },
+  {
+   "value": "jc3_mus_air_exploration",
+   "label": "Air exploration",
+   "group": "Exploration",
+   "detail": "jc3_mus_air_exploration · global_music.blo",
+   "keywords": [
+    "jc3_mus_air_exploration"
+   ]
+  },
+  {
+   "value": "Region_1_Music_Exp",
+   "label": "Region 1 · exploration",
+   "group": "Exploration",
+   "detail": "Region_1_Music_Exp · the region's own track (region_1_global.blo)",
+   "keywords": [
+    "region_1_music_exp"
+   ]
+  },
+  {
+   "value": "Region_2_Music_Exp",
+   "label": "Region 2 · exploration",
+   "group": "Exploration",
+   "detail": "Region_2_Music_Exp · the region's own track (region_2_global.blo)",
+   "keywords": [
+    "region_2_music_exp"
+   ]
+  },
+  {
+   "value": "Region_3_Music_Exp",
+   "label": "Region 3 · exploration",
+   "group": "Exploration",
+   "detail": "Region_3_Music_Exp · the region's own track (region_3_global.blo)",
+   "keywords": [
+    "region_3_music_exp"
+   ]
+  },
+  {
+   "value": "MusicTrack_region_exploration",
+   "label": "Region exploration",
+   "group": "Exploration",
+   "detail": "MusicTrack_region_exploration · the region slot of all 3 vanilla regions",
+   "keywords": [
+    "musictrack_region_exploration"
+   ]
+  },
+  {
+   "value": "Region_1_Music_Threat",
+   "label": "Region 1 · combat",
+   "group": "Combat",
+   "detail": "Region_1_Music_Threat · the region's own track (region_1_global.blo)",
+   "keywords": [
+    "region_1_music_threat"
+   ]
+  },
+  {
+   "value": "Region_2_Music_Threat",
+   "label": "Region 2 · combat",
+   "group": "Combat",
+   "detail": "Region_2_Music_Threat · the region's own track (region_2_global.blo)",
+   "keywords": [
+    "region_2_music_threat"
+   ]
+  },
+  {
+   "value": "Region_3_Music_Threat",
+   "label": "Region 3 · combat",
+   "group": "Combat",
+   "detail": "Region_3_Music_Threat · the region's own track (region_3_global.blo)",
+   "keywords": [
+    "region_3_music_threat"
+   ]
+  },
+  {
+   "value": "MusicTrack_threat_c1r1",
+   "label": "Threat c1r1 · combat (province)",
+   "group": "Combat",
+   "detail": "MusicTrack_threat_c1r1 · a province's combat slot in vanilla",
+   "keywords": [
+    "musictrack_threat_c1r1"
+   ]
+  },
+  {
+   "value": "MusicTrack_threat_c1r2",
+   "label": "Threat c1r2 · combat (province)",
+   "group": "Combat",
+   "detail": "MusicTrack_threat_c1r2 · a province's combat slot in vanilla",
+   "keywords": [
+    "musictrack_threat_c1r2"
+   ]
+  },
+  {
+   "value": "MusicTrack_threat_c1r3",
+   "label": "Threat c1r3 · combat (province)",
+   "group": "Combat",
+   "detail": "MusicTrack_threat_c1r3 · a province's combat slot in vanilla",
+   "keywords": [
+    "musictrack_threat_c1r3"
+   ]
+  },
+  {
+   "value": "MusicTrack_threat_c3r1",
+   "label": "Threat c3r1 · combat (province)",
+   "group": "Combat",
+   "detail": "MusicTrack_threat_c3r1 · a province's combat slot in vanilla",
+   "keywords": [
+    "musictrack_threat_c3r1"
+   ]
+  },
+  {
+   "value": "MusicTrack_threat_c3r2",
+   "label": "Threat c3r2 · combat (province)",
+   "group": "Combat",
+   "detail": "MusicTrack_threat_c3r2 · a province's combat slot in vanilla",
+   "keywords": [
+    "musictrack_threat_c3r2"
+   ]
+  },
+  {
+   "value": "MusicTrack_threat_c3r3",
+   "label": "Threat c3r3 · combat (province)",
+   "group": "Combat",
+   "detail": "MusicTrack_threat_c3r3 · a province's combat slot in vanilla",
+   "keywords": [
+    "musictrack_threat_c3r3"
+   ]
+  },
+  {
+   "value": "Music_Heat_Action_A",
+   "label": "Heat · action a",
+   "group": "Heat",
+   "detail": "Music_Heat_Action_A · a province's heat slot in vanilla",
+   "keywords": [
+    "music_heat_action_a"
+   ]
+  },
+  {
+   "value": "Music_Heat_Action_B",
+   "label": "Heat · action b",
+   "group": "Heat",
+   "detail": "Music_Heat_Action_B · a province's heat slot in vanilla",
+   "keywords": [
+    "music_heat_action_b"
+   ]
+  },
+  {
+   "value": "Music_Heat_Horde",
+   "label": "Heat · horde",
+   "group": "Heat",
+   "detail": "Music_Heat_Horde · a province's heat slot in vanilla",
+   "keywords": [
+    "music_heat_horde"
+   ]
+  },
+  {
+   "value": "Region_1_Music_Heat",
+   "label": "Region 1 · heat",
+   "group": "Heat",
+   "detail": "Region_1_Music_Heat · the region's own track (region_1_global.blo)",
+   "keywords": [
+    "region_1_music_heat"
+   ]
+  },
+  {
+   "value": "Region_2_Music_Heat",
+   "label": "Region 2 · heat",
+   "group": "Heat",
+   "detail": "Region_2_Music_Heat · the region's own track (region_2_global.blo)",
+   "keywords": [
+    "region_2_music_heat"
+   ]
+  },
+  {
+   "value": "Region_3_Music_Heat",
+   "label": "Region 3 · heat",
+   "group": "Heat",
+   "detail": "Region_3_Music_Heat · the region's own track (region_3_global.blo)",
+   "keywords": [
+    "region_3_music_heat"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mf100",
+   "label": "Cutscene mf100",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mf100 · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mf100"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mf200",
+   "label": "Cutscene mf200",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mf200 · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mf200"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mf300",
+   "label": "Cutscene mf300",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mf300 · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mf300"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm110csb",
+   "label": "Cutscene mm110 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm110csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm110csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm110csd",
+   "label": "Cutscene mm110 d",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm110csd · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm110csd"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm120csa",
+   "label": "Cutscene mm120 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm120csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm120csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm120csb",
+   "label": "Cutscene mm120 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm120csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm120csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm120csc",
+   "label": "Cutscene mm120 c",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm120csc · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm120csc"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm120csd",
+   "label": "Cutscene mm120 d",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm120csd · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm120csd"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm150csa",
+   "label": "Cutscene mm150 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm150csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm150csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm150csa_shot01",
+   "label": "Cutscene mm150 a (shot01)",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm150csa_shot01 · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm150csa_shot01"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm150csb",
+   "label": "Cutscene mm150 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm150csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm150csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm155csa",
+   "label": "Cutscene mm155 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm155csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm155csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm155csb",
+   "label": "Cutscene mm155 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm155csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm155csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm160csb",
+   "label": "Cutscene mm160 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm160csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm160csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm170csb",
+   "label": "Cutscene mm170 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm170csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm170csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm180csa",
+   "label": "Cutscene mm180 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm180csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm180csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm180csc",
+   "label": "Cutscene mm180 c",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm180csc · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm180csc"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm185csa",
+   "label": "Cutscene mm185 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm185csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm185csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm210csa",
+   "label": "Cutscene mm210 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm210csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm210csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm210csc",
+   "label": "Cutscene mm210 c",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm210csc · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm210csc"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm210csd",
+   "label": "Cutscene mm210 d",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm210csd · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm210csd"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm210cse",
+   "label": "Cutscene mm210 e",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm210cse · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm210cse"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm230csa",
+   "label": "Cutscene mm230 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm230csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm230csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm250csa",
+   "label": "Cutscene mm250 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm250csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm250csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm250csb",
+   "label": "Cutscene mm250 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm250csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm250csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm260csa",
+   "label": "Cutscene mm260 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm260csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm260csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm260csb",
+   "label": "Cutscene mm260 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm260csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm260csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm270csa",
+   "label": "Cutscene mm270 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm270csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm270csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm310csa",
+   "label": "Cutscene mm310 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm310csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm310csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm310csb",
+   "label": "Cutscene mm310 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm310csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm310csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm320csa",
+   "label": "Cutscene mm320 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm320csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm320csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm330csa",
+   "label": "Cutscene mm330 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm330csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm330csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm340csa",
+   "label": "Cutscene mm340 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm340csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm340csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm340csb",
+   "label": "Cutscene mm340 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm340csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm340csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm350csa",
+   "label": "Cutscene mm350 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm350csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm350csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm360csa",
+   "label": "Cutscene mm360 a",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm360csa · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm360csa"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm360csb",
+   "label": "Cutscene mm360 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm360csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm360csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm400csb",
+   "label": "Cutscene mm400 b",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm400csb · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm400csb"
+   ]
+  },
+  {
+   "value": "jc3_mus_cutscene_mm400csb_gunshot",
+   "label": "Cutscene mm400 b (gunshot)",
+   "group": "Cutscenes",
+   "detail": "jc3_mus_cutscene_mm400csb_gunshot · a story cutscene's music (global_music.blo)",
+   "keywords": [
+    "jc3_mus_cutscene_mm400csb_gunshot"
+   ]
+  },
+  {
+   "value": "wingsuit_intro_music",
+   "label": "Wingsuit intro",
+   "group": "Cutscenes",
+   "detail": "wingsuit_intro_music · global_music.blo",
+   "keywords": [
+    "wingsuit_intro_music"
+   ]
+  },
+  {
+   "value": "Blank_Music_Track",
+   "label": "Blank track",
+   "group": "Silence",
+   "detail": "Blank_Music_Track · plays nothing (global_music.blo)",
+   "keywords": [
+    "blank_music_track"
+   ]
+  },
+  {
+   "value": "jc3_mus_silent",
+   "label": "Silence",
+   "group": "Silence",
+   "detail": "jc3_mus_silent · plays nothing (global_music.blo)",
+   "keywords": [
+    "jc3_mus_silent"
+   ]
+  },
+  {
+   "value": "jc3_mus_silent_open",
+   "label": "Silence (open)",
+   "group": "Silence",
+   "detail": "jc3_mus_silent_open · plays nothing (global_music.blo)",
+   "keywords": [
+    "jc3_mus_silent_open"
+   ]
+  }
+ ],
+ "preview": "music"
+}

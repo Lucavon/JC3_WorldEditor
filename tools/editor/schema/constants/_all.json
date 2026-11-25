@@ -1,0 +1,10 @@
+{
+ "format": 1,
+ "about": "Applies to every class. 'children' = rules for sub-objects (not the object a writer places): node labels carry no behaviour.",
+ "children": {
+  "derived": {
+   "name": "node label of a copied sub-object (the class name or the artist's label); the writer never renames sub-objects",
+   "name_hash": "hashlittle of that label, kept with it"
+  }
+ }
+}

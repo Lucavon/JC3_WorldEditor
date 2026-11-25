@@ -1,0 +1,649 @@
+{
+  "label": "Traffic rule",
+  "tooltip": "Own CAmbientTrafficRule (G3; docs/regions-traffic.md §2): which vehicles the ambient spawner creates, how many, and when. A copy of a vanilla rule (see `template`) written into the project's regions location (global/jc3mod_regions). Rules are not attached to a region: every loaded rule checks its conditions against the province the player is in, so own_provinces_only (the default) keeps it to regions of this project, which are 'completed' at runtime (a vanilla region completes only at the end of the game). The vanilla south pool still runs there (the 'liberated' variants) and every vanilla rule that passes keeps at least one vehicle; the four global random-encounter rules (convoy rescue ...) cannot be told apart from vanilla at all. Position = where the rule object sits (unused by the game; y absolute). Takes effect at a world start.",
+  "transform": ["pos"], "stored_yaw": "ignored",
+  "props": [
+    {
+      "name": "vehicle_tags",
+      "type": "string",
+      "group": "Vehicles",
+      "vanilla": "CAmbientTrafficRule.vehicle_tags",
+      "tooltip": "Which vehicles the rule spawns: a tag list as the engine reads it (CAmbientTrafficRule vehicle_tags; tokens split on ' ,|', a leading '-' removes, tags no vehicle definition has are skipped, the engine adds ',vehicle'). A vehicle definition (settings/spawn_vehicle_defs.bin: 86 ground, spawn_boat_defs.bin, spawn_aircraft_defs.bin) carries tags like 'car', 'bike', 'truck', 'civilian', 'military', 'rebel', 'ambient', 'global_neutral', 'liberated', 'highend' and its own unique name, so one exact vehicle is e.g. 'v0302_car_kensington_modernlimo_civilian_01'. The build refuses tags that select nothing; `python tools/re/traffic_rule.py tags \"<list>\"` lists the matches, `... templates` the 34 vanilla lists (39 distinct in the 46 vanilla rules)."
+    },
+    {
+      "name": "template",
+      "type": "enum",
+      "options": [
+        {
+          "value": "auto",
+          "label": "auto (by the vehicles the tags select: car / boat / aircraft rule)"
+        },
+        {
+          "value": "01_CivilianCarGlobalNeutral",
+          "label": "01_CivilianCarGlobalNeutral (civilian cars: driver + passenger seats)"
+        },
+        {
+          "value": "02_CivilianBikeGlobalNeutral",
+          "label": "02_CivilianBikeGlobalNeutral (civilian bikes)"
+        },
+        {
+          "value": "11_TruckOutsideSettlementsTrafficRule",
+          "label": "11_TruckOutsideSettlementsTrafficRule (trucks)"
+        },
+        {
+          "value": "99_OpenWorldAuthority_MilitaryTrafficRule",
+          "label": "99_OpenWorldAuthority_MilitaryTrafficRule (military road traffic, soldiers)"
+        },
+        {
+          "value": "NOW01_ProvinceOppressed_MilitaryTrafficRule",
+          "label": "NOW01_ProvinceOppressed_MilitaryTrafficRule (north: military trucks)"
+        },
+        {
+          "value": "B01_MilitaryJeepTrafficRule",
+          "label": "B01_MilitaryJeepTrafficRule (military jeep: driver + 2 soldiers)"
+        },
+        {
+          "value": "B00_RebelTechnicalJeepTrafficRule",
+          "label": "B00_RebelTechnicalJeepTrafficRule (rebel jeep)"
+        },
+        {
+          "value": "AmbientWaterTrafficRuleSea",
+          "label": "AmbientWaterTrafficRuleSea (civilian boats at sea)"
+        },
+        {
+          "value": "CivilianAmbientLowAltitudeAirTrafficRule",
+          "label": "CivilianAmbientLowAltitudeAirTrafficRule (civilian planes)"
+        }
+      ],
+      "default": "auto",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "The vanilla rule the object is copied from: its driver / passenger seats (who sits in the vehicle: SSpawnSeat children, character and weapon tags, behaviour tree) and every field you do not set. 'auto' picks the car / boat / aircraft rule from the tags."
+    },
+    {
+      "name": "spawn_weight",
+      "hard_min": 1, "limit": "a weight below 1 never spawns", "type": "int",
+      "min": 1,
+      "max": 100000,
+      "slider": [
+        1,
+        200
+      ],
+      "vanilla": "CAmbientTrafficRule.spawn_weight",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "CAmbientTrafficRule spawn_weight: the rule's share of its pool. A rule keeps max(1, active vehicle cap * weight / sum of the weights of all rules that pass their conditions) vehicles (cap = the pool's m_MaxActiveLandVehicles), so a rule with a much larger weight than the vanilla rules crowds them out, but every vanilla rule that passes still keeps at least one vehicle. Vanilla: 1-101 (civilian cars 80). Absent = the template rule's value."
+    },
+    {
+      "name": "max_num_vehicles",
+      "hard_min": -1, "limit": "-1 means no cap", "type": "int",
+      "min": -1,
+      "max": 64,
+      "slider": [
+        -1,
+        16
+      ],
+      "vanilla": "CAmbientTrafficRule.max_num_vehicles",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "CAmbientTrafficRule max_num_vehicles: at most this many of the rule's vehicles at once; -1 = no cap of its own. Vanilla: -1 (12 rules), 1-10. Absent = the template rule's value."
+    },
+    {
+      "name": "spawn_inner_range",
+      "type": "float",
+      "unit": "m",
+      "min": 0,
+      "max": 5000,
+      "slider": [
+        0,
+        800
+      ],
+      "vanilla": "CAmbientTrafficRule.spawn_inner_range",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Nearest distance from the player a vehicle of this rule is spawned (CAmbientTrafficRule spawn_inner_range). Vanilla: 50-600 m (75 for civilians). Absent = the template rule's value."
+    },
+    {
+      "name": "spawn_outer_range",
+      "type": "float",
+      "unit": "m",
+      "min": 0,
+      "max": 5000,
+      "slider": [
+        0,
+        2000
+      ],
+      "vanilla": "CAmbientTrafficRule.spawn_outer_range",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Farthest spawn distance (spawn_outer_range); must stay above the inner range. Vanilla: 400-1600 m (400 for most). Absent = the template rule's value."
+    },
+    {
+      "name": "is_large_vehicle",
+      "type": "bool",
+      "vanilla": "CAmbientTrafficRule.is_large_vehicle",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "The vehicles are large (trucks, buses): they only use road points that allow large vehicles. Vanilla: 4 of 46 rules. Absent = the template rule's value."
+    },
+    {
+      "name": "has_dirt_road_vehicles",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.has_dirt_road_vehicles",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Part of the rule's vehicles are dirt-road types (CAmbientTrafficRule has_dirt_road_vehicles; one vanilla rule). Absent = the template rule's value."
+    },
+    {
+      "name": "allow_rebel_swap",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.allow_rebel_swap",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "The vehicles may be swapped for rebel ones when the province is liberated far enough (SRebelSwap; needs a liberated province, so inert in ours). Vanilla: 10 of 46. Absent = the template rule's value."
+    },
+    {
+      "name": "is_authority",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.D604ED4C",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "The rule's vehicles belong to the authority (military / police) traffic budget (m_MaxActiveLandVehicles_Authority instead of the civilian one; hash D604ED4C). Vanilla: 29 of 46. Absent = the template rule's value."
+    },
+    {
+      "name": "use_impostors",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.use_impostors",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Distant vehicles may be swapped for cheap impostors (one vanilla rule: the civilian cars). Absent = the template rule's value."
+    },
+    {
+      "name": "spawn_timer",
+      "type": "float",
+      "advanced": true,
+      "unit": "s",
+      "min": 0,
+      "max": 600,
+      "slider": [
+        0,
+        60
+      ],
+      "vanilla": "CAmbientTrafficRule.spawn_timer",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Seconds between two spawns of the rule (air rules 15-30 s; land rules 0). Absent = the template rule's value."
+    },
+    {
+      "name": "recycle_chance",
+      "type": "float",
+      "advanced": true,
+      "min": 0,
+      "max": 1,
+      "slider": [
+        0,
+        1
+      ],
+      "vanilla": "CAmbientTrafficRule.recycle_chance",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Chance that a far vehicle is moved ahead instead of despawned (0-1; vanilla 0, 0.5, 1). Absent = the template rule's value."
+    },
+    {
+      "name": "spawn_height_limit",
+      "type": "float",
+      "advanced": true,
+      "unit": "m",
+      "min": -1,
+      "max": 5000,
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Maximum height above the player for air spawns; -1 = unlimited (all 46 vanilla rules). Absent = the template rule's value."
+    },
+    {
+      "name": "min_road_width",
+      "type": "float",
+      "advanced": true,
+      "unit": "m",
+      "min": 0,
+      "max": 100,
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Narrowest road (m) the rule spawns on (hash 4009E1C0; vanilla 0 everywhere). Absent = the template rule's value."
+    },
+    {
+      "name": "max_road_width",
+      "type": "float",
+      "advanced": true,
+      "unit": "m",
+      "min": 0,
+      "max": 100,
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "Widest road (m) the rule spawns on (hash 16475209; vanilla 100 everywhere). Absent = the template rule's value."
+    },
+    {
+      "name": "start_active",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.start_active",
+      "optional": true,
+      "group": "Vehicles",
+      "tooltip": "The rule is on when the world loads (vanilla: all 46). Absent = the template rule's value."
+    },
+    {
+      "name": "own_provinces_only",
+      "type": "bool",
+      "default": true,
+      "optional": true,
+      "group": "Where",
+      "tooltip": "true (default): the rule runs only in regions of this project. It sets region_status 2 (\"region completed\"): at runtime every region and province of this editor is COMPLETED at once (no settlements to liberate; measured in the game), while a vanilla region only completes at the very end of the game. false: the rule follows the plain fields below and also runs in vanilla provinces of its pool. Without any region in the project the rule would run only where the player is in no region."
+    },
+    {
+      "name": "province_location",
+      "type": "enum",
+      "options": [
+        {
+          "value": 1,
+          "label": "south (every other province, and outside any)"
+        },
+        {
+          "value": 2,
+          "label": "north (inert in provinces of this editor)"
+        },
+        {
+          "value": 0,
+          "label": "any province"
+        },
+        {
+          "value": 3,
+          "label": "sky fortress (as south)"
+        }
+      ],
+      "default": 1,
+      "vanilla": "CAmbientTrafficRule.province_location",
+      "optional": true,
+      "group": "Where",
+      "tooltip": "Which provinces the rule runs in (CSpawnRule province_location). 'south' / 'sky fortress' = every province that is not north, and also where the player is in no province (open sea, gaps: without a province record the province conditions are skipped). 'north' needs north_of_the_wall AND a province that is not completed: never true for provinces of this editor (completed at once), so it makes the rule inert there. Our provinces run the vanilla south pool (the 'liberated' variants); it cannot be switched off, but a rule with a much larger weight crowds it down to one vehicle per vanilla rule. Vanilla: any 16, south 17, north 2, DLC gates 11 (not offered: they need the current region to be Region_5 / Region_6)."
+    },
+    {
+      "name": "province_status",
+      "type": "enum",
+      "options": [
+        {
+          "value": 0,
+          "label": "any"
+        },
+        {
+          "value": 1,
+          "label": "not completed (oppressed)"
+        },
+        {
+          "value": 2,
+          "label": "completed (liberated)"
+        },
+        {
+          "value": 3,
+          "label": "completion inside the range"
+        },
+        {
+          "value": 4,
+          "label": "completion outside the range"
+        }
+      ],
+      "default": 0,
+      "vanilla": "CAmbientTrafficRule.province_status",
+      "optional": true,
+      "group": "Where",
+      "tooltip": "Condition on the province record (province_status). 1/2 = province not completed / completed (liberated; provinces of this editor are completed), 3/4 = completion inside / outside complete_percent_min..max. Skipped when the player is in no province. Vanilla: any 36, not completed 7, completed 3."
+    },
+    {
+      "name": "complete_percent_min",
+      "type": "int",
+      "unit": "%",
+      "min": 0,
+      "max": 100,
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.3966A848",
+      "optional": true,
+      "group": "Where",
+      "tooltip": "Lower end of the completion range (percent) that province_status 3/4, region_status 3/4 and settlement_status 3/4 use."
+    },
+    {
+      "name": "complete_percent_max",
+      "type": "int",
+      "unit": "%",
+      "min": 0,
+      "max": 100,
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.718FB06F",
+      "optional": true,
+      "group": "Where",
+      "tooltip": "Upper end of the completion range (percent)."
+    },
+    {
+      "name": "region_status",
+      "type": "enum",
+      "options": [
+        {
+          "value": 6,
+          "label": "peace mode (default; civilian traffic)"
+        },
+        {
+          "value": 5,
+          "label": "battle mode (rebel war)"
+        },
+        {
+          "value": 0,
+          "label": "any"
+        },
+        {
+          "value": 1,
+          "label": "region not completed"
+        },
+        {
+          "value": 2,
+          "label": "region completed"
+        },
+        {
+          "value": 3,
+          "label": "completion inside the range"
+        },
+        {
+          "value": 4,
+          "label": "completion outside the range"
+        }
+      ],
+      "default": 6,
+      "vanilla": "CAmbientTrafficRule.region_status",
+      "optional": true,
+      "group": "Where",
+      "tooltip": "Condition on the player's region (region_status). 5 / 6 read the CRegion object's battle-mode flag: peace mode (6) is the default state of every region, battle mode (rebel-war traffic) is switched by mission events only. 1/2 region not completed / completed (what own_provinces_only uses: 2), 3/4 completion range. Without a region record only 5 fails. Vanilla: peace 33, battle 12."
+    },
+    {
+      "name": "settlement_status",
+      "type": "enum",
+      "options": [
+        {
+          "value": 0,
+          "label": "any"
+        },
+        {
+          "value": 1,
+          "label": "not completed"
+        },
+        {
+          "value": 2,
+          "label": "completed"
+        },
+        {
+          "value": 3,
+          "label": "completion inside the range"
+        },
+        {
+          "value": 4,
+          "label": "completion outside the range"
+        }
+      ],
+      "default": 0,
+      "vanilla": "CAmbientTrafficRule.settlement_status",
+      "optional": true,
+      "group": "Where",
+      "tooltip": "Condition on the settlement the player is in (settlement_status): ignored while the project has no settlement (G4) or the player is in none. 1 incomplete (oppressed), 2 completed (liberated). Vanilla: any 39, 1: 4, 2: 3."
+    },
+    {
+      "name": "use_closest_settlement",
+      "type": "enum",
+      "options": [
+        {
+          "value": 0,
+          "label": "off"
+        },
+        {
+          "value": 1,
+          "label": "any settlement"
+        },
+        {
+          "value": 2,
+          "label": "civilian"
+        },
+        {
+          "value": 3,
+          "label": "military"
+        }
+      ],
+      "default": 0,
+      "advanced": true,
+      "optional": true,
+      "group": "Where",
+      "tooltip": "Decide by the nearest civilian / military settlement when the player is in none (use_closest_settlement; vanilla 0 everywhere)."
+    },
+    {
+      "name": "distance_limit",
+      "type": "float",
+      "default": 100000,
+      "unit": "m",
+      "min": 0,
+      "max": 1000000,
+      "advanced": true,
+      "optional": true,
+      "group": "Where",
+      "tooltip": "CSpawnRule distance_limit (m): the generic rule check fails the rule while the player is farther than this from the rule's own position. All 46 vanilla rules have 1200 and run everywhere regardless (they sit far from where they spawn), so the mechanism is not understood; traffic rules of this editor default to 100000 (never limits) so the position does not matter."
+    },
+    {
+      "name": "time_start",
+      "hard_max": 2359, "limit": "a time written HHMM", "type": "int",
+      "min": 0,
+      "max": 2359,
+      "slider": [
+        0,
+        2359
+      ],
+      "vanilla": "CAmbientTrafficRule.time_start",
+      "optional": true,
+      "group": "When",
+      "tooltip": "Start of the time of day the rule runs, as HHMM (1830 = 18:30); start = end disables the condition (vanilla traffic rules: 0 / 0; placement rules use 900-2100). If start is after end the window wraps over midnight."
+    },
+    {
+      "name": "time_end",
+      "hard_max": 2359, "limit": "a time written HHMM", "type": "int",
+      "min": 0,
+      "max": 2359,
+      "slider": [
+        0,
+        2359
+      ],
+      "vanilla": "CAmbientTrafficRule.time_end",
+      "optional": true,
+      "group": "When",
+      "tooltip": "End of the time window (HHMM)."
+    },
+    {
+      "name": "weather",
+      "type": "enum",
+      "options": [
+        {
+          "value": 0,
+          "label": "any"
+        },
+        {
+          "value": 1,
+          "label": "only in rain"
+        },
+        {
+          "value": 2,
+          "label": "only dry"
+        }
+      ],
+      "default": 0,
+      "vanilla": "CAmbientTrafficRule.weather",
+      "optional": true,
+      "group": "When",
+      "tooltip": "Run only in rain / only without rain (weather; vanilla traffic rules: any)."
+    },
+    {
+      "name": "heat_level",
+      "type": "int",
+      "min": 0,
+      "max": 5,
+      "vanilla": "CAmbientTrafficRule.heat_level",
+      "optional": true,
+      "group": "When",
+      "tooltip": "The wanted level the heat conditions compare with (0-5). The rule passes when the player's heat is below / equal to / above this level and the matching switch is on. Vanilla: 0 (43 rules), 1 (3)."
+    },
+    {
+      "name": "heat_less_than",
+      "type": "bool",
+      "vanilla": "CAmbientTrafficRule.heat_less_than",
+      "optional": true,
+      "group": "When",
+      "tooltip": "Run while the player's heat is below heat_level. All three heat switches on (default for most vanilla rules) = heat is ignored; e.g. police traffic: less off, equal + greater on = only with heat >= heat_level. Absent = the template rule's value."
+    },
+    {
+      "name": "heat_equal",
+      "type": "bool",
+      "vanilla": "CAmbientTrafficRule.heat_equal",
+      "optional": true,
+      "group": "When",
+      "tooltip": "Run while the heat equals heat_level. Absent = the template rule's value."
+    },
+    {
+      "name": "heat_greater_than",
+      "type": "bool",
+      "vanilla": "CAmbientTrafficRule.239A9E59",
+      "optional": true,
+      "group": "When",
+      "tooltip": "Run while the heat is above heat_level (hash 239A9E59). Absent = the template rule's value."
+    },
+    {
+      "name": "during_cinematic",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.during_cinematic",
+      "optional": true,
+      "group": "When",
+      "tooltip": "Run during cutscenes (vanilla: 15 of 46 yes). Absent = the template rule's value."
+    },
+    {
+      "name": "during_challenge",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.during_challenge",
+      "optional": true,
+      "group": "When",
+      "tooltip": "Run during challenges / ROMs (vanilla: all yes). Absent = the template rule's value."
+    },
+    {
+      "name": "before_mission",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.1ABE57CE",
+      "optional": true,
+      "group": "When",
+      "tooltip": "Mission conditions (hashes 1ABE57CE / 1C23F954 / C322F7B5): with the mission named by `mission_id` (none here) these select before / during / after it; without, all three on = no mission condition (vanilla). Absent = the template rule's value."
+    },
+    {
+      "name": "during_mission",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.1C23F954",
+      "optional": true,
+      "group": "When",
+      "tooltip": "See before_mission. Absent = the template rule's value."
+    },
+    {
+      "name": "after_mission",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.C322F7B5",
+      "optional": true,
+      "group": "When",
+      "tooltip": "See before_mission. Absent = the template rule's value."
+    },
+    {
+      "name": "incl_outside_settlement",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.188F77F2",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: outside any settlement (vanilla 42 of 46; the only one that matters in ours: no settlements). Name taken from the PDB field (the property hash 188F77F2 has no dictionary name). Absent = the template rule's value."
+    },
+    {
+      "name": "incl_inside_civilian_settlement",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.E0A8E858",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: inside civilian settlements (42 of 46). Name taken from the PDB field (the property hash E0A8E858 has no dictionary name). Absent = the template rule's value."
+    },
+    {
+      "name": "incl_inside_authority_settlement",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.3B6A027D",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: inside military settlements (24 of 46). Name taken from the PDB field (the property hash 3B6A027D has no dictionary name). Absent = the template rule's value."
+    },
+    {
+      "name": "incl_authority",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.1922E06A",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: on authority-only roads (24 of 46; roads with traffic `authority`). Name taken from the PDB field (the property hash 1922E06A has no dictionary name). Absent = the template rule's value."
+    },
+    {
+      "name": "spawn_authority_only",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.2F0EDCF1",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: ONLY on authority-only roads (one vanilla rule). Name taken from the PDB field (the property hash 2F0EDCF1 has no dictionary name). Absent = the template rule's value."
+    },
+    {
+      "name": "incl_sea_points",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.32F0858F",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: at sea. Name taken from the PDB field (the property hash 32F0858F has no dictionary name). Absent = the template rule's value."
+    },
+    {
+      "name": "incl_lake_points",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.50B72C70",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: on lakes. Name taken from the PDB field (the property hash 50B72C70 has no dictionary name). Absent = the template rule's value."
+    },
+    {
+      "name": "incl_low_altitude",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.88534572",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: at low altitude (air rules). Name taken from the PDB field (the property hash 88534572 has no dictionary name). Absent = the template rule's value."
+    },
+    {
+      "name": "incl_high_altitude",
+      "type": "bool",
+      "advanced": true,
+      "vanilla": "CAmbientTrafficRule.EC2C6112",
+      "optional": true,
+      "group": "Placement",
+      "tooltip": "Where the spawner may place the rule's vehicles: at high altitude (air rules). Name taken from the PDB field (the property hash EC2C6112 has no dictionary name). Absent = the template rule's value."
+    }
+  ]
+}

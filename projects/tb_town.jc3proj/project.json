@@ -1,0 +1,7 @@
+{
+  "format": "jc3proj",
+  "schema": 1,
+  "name": "tb_town",
+  "layers": ["island", "base_edits"],
+  "build": {"out": "build/tb_town", "index": "dlc/w901_scorpiongun/w901_scorpiongun_world.bin"}
+}

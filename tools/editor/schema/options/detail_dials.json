@@ -1,0 +1,228 @@
+{
+ "about": "The detail dials a detail zone / layer / project may set one by one (tools/editor/detail.py DIALS; written by `python tools/editor/detail.py options`, do not edit): label, kind, limits, each preset's value.",
+ "options": [
+  {
+   "value": "terrain.grid_lod9",
+   "label": "Ground mesh near (LOD 9 grid)",
+   "group": "Terrain",
+   "kind": "int",
+   "presets": {
+    "draft": 16,
+    "standard": 24,
+    "high": 24,
+    "ultra": 24
+   },
+   "applies_to": "lod9 patch (512 m)",
+   "about": "quads per side of a LOD 9 patch (uniform grid). The maximum is the 1.33 m texel-spacing floor (derive(): 512 / (16 * 1.33)): a finer uniform grid renders black in-game; finer meshes use terrain.fine.",
+   "min": 8,
+   "max": 24
+  },
+  {
+   "value": "terrain.grid_lod10",
+   "label": "Ground mesh mid (LOD 10 grid)",
+   "group": "Terrain",
+   "kind": "int",
+   "presets": {
+    "draft": 12,
+    "standard": 16,
+    "high": 24,
+    "ultra": 32
+   },
+   "applies_to": "lod10 patch (1024 m)",
+   "about": "quads per side of a LOD 10 patch. The minimum is measured (limits file): terrain_gen_check fails below it.",
+   "min": 12,
+   "max": 32
+  },
+  {
+   "value": "terrain.grid_lod11",
+   "label": "Ground mesh far (LOD 11 grid)",
+   "group": "Terrain",
+   "kind": "int",
+   "presets": {
+    "draft": 12,
+    "standard": 16,
+    "high": 24,
+    "ultra": 32
+   },
+   "applies_to": "lod11 patch (2048 m)",
+   "about": "quads per side of a LOD 11 patch (same minimum as LOD 10)",
+   "min": 12,
+   "max": 32
+  },
+  {
+   "value": "terrain.grid_lod12",
+   "label": "Ground mesh farthest (LOD 12 grid)",
+   "group": "Terrain",
+   "kind": "int",
+   "presets": {
+    "draft": 12,
+    "standard": 16,
+    "high": 24,
+    "ultra": 32
+   },
+   "applies_to": "lod12 patch (4096 m)",
+   "about": "quads per side of a LOD 12 patch (same minimum as LOD 10)",
+   "min": 12,
+   "max": 32
+  },
+  {
+   "value": "terrain.fine",
+   "label": "Fine ground near roads",
+   "group": "Terrain",
+   "kind": "choice",
+   "presets": {
+    "draft": "off",
+    "standard": "off",
+    "high": "roads",
+    "ultra": "corridors"
+   },
+   "applies_to": "lod9 patch (512 m)",
+   "about": "LOD 9 cells within 8 m of a road's asphalt edge (roads) / of any corridor's bare-ground edge (corridors) split 2 x 2 into 9-texel tiles: smaller quads, same texel spacing",
+   "choices": [
+    "off",
+    "roads",
+    "corridors"
+   ]
+  },
+  {
+   "value": "terrain.mesh",
+   "label": "Ground mesh kind",
+   "group": "Terrain",
+   "kind": "choice",
+   "presets": {
+    "draft": "uniform",
+    "standard": "uniform",
+    "high": "adaptive",
+    "ultra": "adaptive"
+   },
+   "applies_to": "lod9 patch (512 m)",
+   "about": "LOD 9 mesh: uniform grid (terrain.grid_lod9) or the adaptive quadtree of T6a (32 / 16 / 8 / 4 m quads, small where the ground bends). One adaptive patch makes the whole layer adaptive (their borders must match); adaptive turns terrain.fine off.",
+   "choices": [
+    "uniform",
+    "adaptive"
+   ]
+  },
+  {
+   "value": "navmesh.step",
+   "label": "AI navmesh step",
+   "group": "Navmesh",
+   "kind": "choice",
+   "presets": {
+    "draft": 16,
+    "standard": 8,
+    "high": 8,
+    "ultra": 8
+   },
+   "applies_to": "navmesh tile (512 m)",
+   "about": "grid step in metres of the navmesh triangles. Allowed steps keep 2 * (512 / step)^2 faces per land tile under the 25,000 limit (derive()); 4 m would give 32,768.",
+   "choices": [
+    8,
+    16
+   ],
+   "unit": "m"
+  },
+  {
+   "value": "navmesh.max_slope",
+   "label": "AI walkable slope",
+   "group": "Navmesh",
+   "kind": "float",
+   "presets": {
+    "draft": 50.0,
+    "standard": 45.0,
+    "high": 45.0,
+    "ultra": 45.0
+   },
+   "applies_to": "navmesh tile (512 m)",
+   "about": "steepest walkable slope in degrees; steeper triangles are dropped. 30..60 is the range the audit suggests (R9_terrain section 3); vanilla has no such number, the navmesh is baked.",
+   "min": 30.0,
+   "max": 60.0,
+   "unit": "°"
+  },
+  {
+   "value": "vegetation.tree_density",
+   "label": "Tree density",
+   "group": "Vegetation",
+   "kind": "float",
+   "presets": {
+    "draft": 0.5,
+    "standard": 1.0,
+    "high": 1.0,
+    "ultra": 1.5
+   },
+   "applies_to": "lod10 patch (1024 m)",
+   "about": "factor on the baked trees seen from 160 m to 15 km (LOD 10 mid-range and LOD 12 ridge trees); 1 = about vanilla, 0 = none. A tile stops at 2,000 trees (the proven count), so above 1 only open land gets denser.",
+   "min": 0.0,
+   "max": 3.0
+  },
+  {
+   "value": "vegetation.small_plants",
+   "label": "Small plants density",
+   "group": "Vegetation",
+   "kind": "float",
+   "presets": {
+    "draft": 0.0,
+    "standard": 0.0,
+    "high": 1.0,
+    "ultra": 1.0
+   },
+   "applies_to": "lod9 patch (512 m)",
+   "about": "density of the small plants and bushes baked into a LOD 9 patch (billboards 40-450 m): 0 = none, 1 = vanilla (~0.33 per m2 x the ground's share of plant slots). 1,500 per 128 m tile at most (vanilla max 1,135); each instance adds 64 B to the file's dynamic memory.",
+   "min": 0.0,
+   "max": 3.0
+  },
+  {
+   "value": "light.distant",
+   "label": "Distant light dots",
+   "group": "Light",
+   "kind": "choice",
+   "presets": {
+    "draft": "auto",
+    "standard": "auto",
+    "high": "auto",
+    "ultra": "auto"
+   },
+   "applies_to": "light",
+   "about": "Distant dot of the placed lights that have no setting of their own: auto follows the layer's lights.distant (point lights get a dot, spot lights none), on / off force it. Needs lights.distant auto or all on the layer for the dots to be written at all.",
+   "choices": [
+    "auto",
+    "on",
+    "off"
+   ]
+  },
+  {
+   "value": "object.clip",
+   "label": "Objects vanish far away",
+   "group": "Object",
+   "kind": "choice",
+   "presets": {
+    "draft": "default",
+    "standard": "default",
+    "high": "default",
+    "ultra": "default"
+   },
+   "applies_to": "prop / static",
+   "about": "Draw far of the props and statics that have no setting of their own: on = vanishes at its clip distance (LOD factor x 10..500 m by LOD count), off = drawn at its last LOD while its location is loaded (costs draw calls at long range), default = what the model's template has.",
+   "choices": [
+    "default",
+    "on",
+    "off"
+   ]
+  },
+  {
+   "value": "object.lod_factor",
+   "label": "Object LOD distance factor",
+   "group": "Object",
+   "kind": "float",
+   "presets": {
+    "draft": 0.0,
+    "standard": 0.0,
+    "high": 0.0,
+    "ultra": 0.0
+   },
+   "applies_to": "prop / static",
+   "about": "LOD distance factor of the props and statics that have none of their own: 0 = the model's own (1-8 in vanilla), else every LOD switch and the clip distance scale with it (a copy of the model's .lod). Values between 0 and 0.05 are refused by the writer.",
+   "min": 0.0,
+   "max": 64.0
+  }
+ ]
+}

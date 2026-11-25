@@ -1,0 +1,18 @@
+{
+ "format": 1,
+ "class": "CProvince",
+ "about": "region_place.py; template Province_E",
+ "exposed": {
+  "north_of_the_wall": "region.north_of_the_wall (also province.north_of_the_wall)",
+  "fow_warning_text": "region.fow_warning_text (also province.fow_warning_text)",
+  "combat_music_track": "region.province_combat_music_track (also province.combat_music_track)",
+  "heat_music_track": "region.province_heat_music_track (also province.heat_music_track)",
+  "on_enter_event": "region.province_on_enter_event (also province.on_enter_event)",
+  "on_exit_event": "region.province_on_exit_event (also province.on_exit_event)"
+ },
+ "constants": {
+  "winding": "never read: the property hash is absent from the exe (R9_regions §2.2); the border winding is a record field",
+  "music_track": "0 (null track) on all 29 vanilla provinces with the property: the province's normal music is the region's (R9_regions §2.2)",
+  "8F2AC7E5": "unnamed int, 0 on 31 of 35 vanilla provinces, 1 on 4; not traced (R9_regions §2.2), kept at the template's 0"
+ }
+}

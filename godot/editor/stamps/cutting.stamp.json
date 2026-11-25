@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Cutting (V)",
+ "category": "Roads",
+ "source": {
+  "type": "param",
+  "shape": "rect"
+ },
+ "size_m": [
+  100,
+  30
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": -5.0,
+  "profile": "linear",
+  "feather_m": 12.0,
+  "edge": 1.0
+ }
+}

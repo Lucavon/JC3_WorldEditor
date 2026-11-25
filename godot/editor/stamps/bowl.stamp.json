@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Bowl",
+ "category": "Holes",
+ "source": {
+  "type": "param",
+  "shape": "ellipse"
+ },
+ "size_m": [
+  120,
+  120
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": -14.0,
+  "profile": "smooth",
+  "feather_m": 50.0,
+  "edge": 1.0
+ }
+}

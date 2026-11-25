@@ -1,0 +1,195 @@
+{
+ "about": "References and layer conditions: a landmark without / with a wrong / with a building; an audio zone in a layer without and with terrain audio auto; parked vehicles with empty and default tags.",
+ "layers": [
+  {
+   "layer": {
+    "id": "lay_a",
+    "kind": "island",
+    "name": "Fixture isle",
+    "origin": [
+     -4096,
+     0
+    ],
+    "terrain": {
+     "shape": {
+      "kind": "ellipse"
+     }
+    }
+   },
+   "entities": [
+    {
+     "id": "ent_b",
+     "kind": "building",
+     "name": "house",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "unit": "x"
+     }
+    },
+    {
+     "id": "ent_prop",
+     "kind": "prop",
+     "name": "rock",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "asset": "a.rbm"
+     }
+    },
+    {
+     "id": "ent_lm_none",
+     "kind": "landmark",
+     "name": "lm1",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {}
+    },
+    {
+     "id": "ent_lm_prop",
+     "kind": "landmark",
+     "name": "lm2",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "of": "ent_prop"
+     }
+    },
+    {
+     "id": "ent_lm_ok",
+     "kind": "landmark",
+     "name": "lm3",
+     "parent": "ent_b",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "of": "ent_b"
+     }
+    },
+    {
+     "id": "ent_az",
+     "kind": "audio_zone",
+     "name": "az",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {}
+    },
+    {
+     "id": "ent_pv_empty",
+     "kind": "parked_vehicle",
+     "name": "pv1",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "tags": "  "
+     }
+    },
+    {
+     "id": "ent_pv_default",
+     "kind": "parked_vehicle",
+     "name": "pv2",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {}
+    }
+   ]
+  },
+  {
+   "layer": {
+    "id": "lay_b",
+    "kind": "island",
+    "name": "Audio isle",
+    "origin": [
+     0,
+     0
+    ],
+    "terrain": {
+     "shape": {
+      "kind": "ellipse"
+     },
+     "audio": "auto"
+    }
+   },
+   "entities": [
+    {
+     "id": "ent_az_ok",
+     "kind": "audio_zone",
+     "name": "az2",
+     "parent": "lay_b",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {}
+    }
+   ]
+  }
+ ],
+ "expect": [
+  {
+   "rule": "landmark.needs_building",
+   "entity": "ent_lm_none",
+   "field": "of",
+   "severity": "error"
+  },
+  {
+   "rule": "landmark.needs_building",
+   "entity": "ent_lm_prop",
+   "field": "of",
+   "severity": "error"
+  },
+  {
+   "rule": "audio_zone.needs_terrain_audio",
+   "entity": "ent_az",
+   "field": "",
+   "severity": "error"
+  },
+  {
+   "rule": "parked_vehicle.tags.required",
+   "entity": "ent_pv_empty",
+   "field": "tags",
+   "severity": "error"
+  }
+ ]
+}

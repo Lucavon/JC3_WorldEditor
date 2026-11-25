@@ -1,0 +1,10 @@
+[package]
+name = "jc3-texel"
+description = "Texel kernel (RS-2): texel_classes with memberships, material weights, forest cover, Coast, Climate, Waters, Sites, Paint."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+jc3-core.workspace = true
+bytemuck.workspace = true

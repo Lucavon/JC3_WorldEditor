@@ -1,0 +1,93 @@
+{
+  "entities": [
+    {
+      "id": "ent_0000d6db5192",
+      "kind": "road",
+      "name": "road",
+      "parent": "lyr_970dfdea9ddb",
+      "pos": [0.0, 0.0, 0.0],
+      "yaw": 0,
+      "props": {
+        "segments": 8,
+        "closed": true,
+        "terrain": "graded",
+        "preset": "Asphalt 2 Lanes",
+        "shoulder": 8.0,
+        "points": [
+          [2502.727, 1024.0, 2048.0],
+          [2369.954, 1024.0, 2369.929],
+          [2048.025, 1024.0, 2502.701],
+          [1726.097, 1024.0, 2369.929],
+          [1593.324, 1024.0, 2048.0],
+          [1726.097, 1024.0, 1726.0710000000001],
+          [2048.025, 1024.0, 1593.299],
+          [2369.954, 1024.0, 1726.0710000000001]
+        ]
+      }
+    },
+    {
+      "id": "ent_000037a26492",
+      "kind": "road",
+      "name": "road_2",
+      "parent": "lyr_970dfdea9ddb",
+      "pos": [0.0, 0.0, 0.0],
+      "yaw": 0,
+      "props": {
+        "segments": 2,
+        "closed": false,
+        "terrain": "graded",
+        "preset": "Asphalt 2 Lanes",
+        "shoulder": 8.0,
+        "points": [[2048.025, 1024.0, 1967.973], [2048.025, 1024.0, 1786.092], [2048.025, 1024.0, 1593.299]]
+      }
+    },
+    {
+      "id": "ent_0000e8079e68",
+      "kind": "prop",
+      "name": "modernsedan_wreck_body",
+      "parent": "lyr_970dfdea9ddb",
+      "pos": [2029.29, 0.0, 1930.72],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "asset": "models/jc_props/vehicle_wrecks/v0502_car_solar_modernsedan_wreck/modernsedan_wreck_body.lod"
+      }
+    },
+    {
+      "id": "ent_0000085890e7",
+      "kind": "prop",
+      "name": "modernsedan_wreck_body_2",
+      "parent": "lyr_970dfdea9ddb",
+      "pos": [2029.29, 0.0, 1945.41],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "asset": "models/jc_props/vehicle_wrecks/v0502_car_solar_modernsedan_wreck/modernsedan_wreck_body.lod"
+      }
+    },
+    {
+      "id": "ent_0000b0fea068",
+      "kind": "prop",
+      "name": "modernsedan_wreck_body_3",
+      "parent": "lyr_970dfdea9ddb",
+      "pos": [2067.48, 0.0, 1930.72],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "asset": "models/jc_props/vehicle_wrecks/v0502_car_solar_modernsedan_wreck/modernsedan_wreck_body.lod"
+      }
+    },
+    {
+      "id": "ent_00001401d3d0",
+      "kind": "prop",
+      "name": "modernsedan_wreck_body_4",
+      "parent": "lyr_970dfdea9ddb",
+      "pos": [2067.48, 0.0, 1945.41],
+      "yaw": 0,
+      "props": {
+        "ground": true,
+        "asset": "models/jc_props/vehicle_wrecks/v0502_car_solar_modernsedan_wreck/modernsedan_wreck_body.lod"
+      }
+    }
+  ]
+}

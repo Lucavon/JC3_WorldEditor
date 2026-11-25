@@ -1,0 +1,2582 @@
+"""LT-1: the live terrain math worker (docs/research/LT_live_terrain.md §6.1, §6.1a, §7).
+
+Turns a sculpt delta (height change in world metres, one 256 x 256 raster per 512 m LOD 9 tile, 2 m texel) into one LTP1 payload per
+touched LOD 9 patch: the arrays the game must hold after the edit (terrain_gen_vanilla.edit_arrays, the build's own math) plus the
+CRC-32 of the arrays as the game holds them now. No game, no files written except the payloads.
+
+Usage (from workspace/):
+  python tools/re/lt_live.py dab X Z RADIUS HEIGHT --out DIR [--root DIR ...] [--stroke N] [--no-collision]
+      one gaussian raise (sigma = RADIUS m, cut at 4 sigma) -> DIR/ltp1_LL_PX_PZ_STROKE.bin per touched LOD 9 patch
+  python tools/re/lt_live.py serve [--root DIR ...] [--no-collision]
+      resident worker, one JSON object per line on stdin, one reply line on stdout:
+        {"op": "delta", "stroke": N, "out": DIR, "mode": "set"|"add", "tiles": [{"x": PX, "z": PZ, "npy": "f.npy"} | {..., "b64": "..."}]}
+            tile = float32 (256, 256) [row = z, column = x], metres; node (i, j) is the world point (ox + 2 i, oz + 2 j) of the tile's
+            south-west corner; "set" (default) replaces the tile's TOTAL delta against the file, "add" adds to it. Patches whose
+            3 x 3 neighbourhood changed are recomputed; the reply lists the payload files (or why one was not made).
+            LT-4: a tile may carry "base_b64" (the sculpt as it was when the game's file was built) next to "b64" (the sculpt now): the
+            delta is then b64 - base_b64, computed here (numpy) instead of in the editor. Every tile is stored as the TOTAL delta.
+        {"op": "paint", "stroke": N, "out": DIR, "build": BUILD_DIR, "layer_dir": D, "origin": [x0, z0], "cells": [nx, nz],
+         "layers": [[paint layer id, props], ...], "rects": [[x0, z0, x1, z1], ...], "patches": [[PX, PZ], ...]}
+            LT-5: the LOD 9 ground material of every patch the rects (world, the dabs since the last request) reach, plus the patches
+            named, with the paint tiles in D/paint/<id>/<i>_<j>.png (lt_ground.py: the build's math, BUILD_DIR's saved LOD 9 pass);
+            one material-only payload (`material_duplex`, no bbox) per changed patch; reply like `delta`.
+        {"op": "roads", "stroke": N, "out": DIR, "build": BUILD_DIR, "layer": ID, "preview": bool, "changed": [entity ids],
+         "entities": [the layer's road / rail entities as the editor holds them]}
+            RL-3 (docs/research/RL_roads_live.md §3.5a): the edited roads live. Preview: the changed road objects only (an RLP1 piece file for
+            `rl set`). Final: also the ground: the corridor bake of the windows the old and the new corridors reach, from pads.npy + the live
+            sculpt, composed into the TOTAL tiles (bake - heightmap.npy; the plain sculpt delta where no corridor reaches) -> LTP1 payloads,
+            and the road rules of every road the edit can change (road_rules.affected, the settle's rule: review #6) as road_check rows.
+            Reply {"ok", "stroke", "pieces": PATH | null, "payloads": [as delta's "patches"], "skipped", "issues", "checked": [the roads
+            whose rows the editor replaces: one the edit fixed sends none] (final ops), "later": null | what of a live edit only the settle makes (a new junction), "settle": null | why the edit waits for the settle
+            build, "ms"}. RL-9 (build/rl9/contract.md): the junction models at the nodes the edit reaches follow in the same piece file
+            ("junctions": junction_place.live_entries of the binding's curves vs the edit, addressed by the installed object's id; only
+            those the game does not hold already); the arms of a junction that would appear keep their installed fade; the reply's
+            "sent_junctions" [{oid, name, show}] and "junctions_settle" [{pos, why}] (those that cannot follow live). The first op binds the build
+            (BUILD_DIR/manifest.json names the project): the curve set and its corridor members (the spatial index) are read then; a new
+            install (heightmap.npy changed) or `reset` with "tiles" binds again. The editor sends `lt apply` for every payload, then `rl set`.
+            While a layer is bound, `delta` composes its tiles the same way (a sculpt stroke over a road keeps the bed the bake's); when
+            that binding cannot be made (the binding rules below), the delta reply says why in "settle" (review #9: the stroke's tiles
+            are the plain sculpt; the road beds there wait for the settle).
+            "warm": true (a road selected): binds and replies "warm": [[PX, PZ], ...], the LOD 9 patches along the `changed` roads, for
+            the `warm` op (one per request), and edits nothing; it also plans the binding's junctions at those roads' nodes now
+            ("warm_junctions": roads planned; RL-9: the first final op of the road does not wait for them). Every reply carries "material_pending": true when a final op moved a
+            corridor whose material no `roads_material` op has made yet (RL-4).
+        {"op": "roads_release"}
+            RL-3 / RL-8: close every map of the build's files (the bound layer's pads.npy / heightmap.npy, the LOD 9 run's height field and
+            the native patch worker holding it): Windows refuses to replace a mapped file, so the editor sends it before every build.
+            Reply {"ok", "released": [paths that were mapped]}. From then on the worker opens no file of the build or the dropzone (the
+            build replaces the first, the install the second) until `roads_rebind` or `reset`: `roads` / `roads_material` / `roads_graph`
+            answer "settle": RELEASED (and "released": true) and keep their pending work, `delta` / `paint` / `resend` / `warm` answer
+            {"ok": false, "error": RELEASED, "settle": RELEASED, "released": true} and store nothing (the editor sends them again).
+            The sculpt tiles, the live curve set, the live corridors and the decoded graph stay. It also pins the installed heightmap
+            (Worker.held_heightmap) while the folder still is that build: the material and veg runs read it after a cancelled build.
+        {"op": "roads_rebind"}
+            review #1: the build job chain ended (built, installed, failed or cancelled): ops may open the files again. Maps nothing itself;
+            the next op binds by the binding rules below. Reply {"ok"}.
+            Binding rules (review #5, rl5 §8.4): the worker binds only the build the game holds: the build's manifest hash
+            (mergeinstall.build_hash) is special-mods/<project>/mod.json's build_hash and the project is in the installed profile (the
+            merger's layout of the first --root), or the first --root is that build's own out/ folder. A build without manifest.json (a
+            build running or failed) or one the game does not hold answers "settle" with the reason. The TOTAL tiles are against the
+            files the game holds: when the bound project's installed build changed (an install), the worker forgets them (`reset` with
+            "tiles") instead of composing them again (the install holds that sculpt); the editor sends what differs from its new
+            baseline.
+        {"op": "roads_held", "build": BUILD_DIR, "status": <the `rl status` reply, no OIDs>}
+            R2a (RL doc §3.1, build/rl47/fix_plan2.md): after the settle's build, before its `build.py plan`: which roads location files
+            of the new build the game already shows exactly (the file it loaded with the pieces this binding sent, confirmed by the DLL's
+            registry), so the plan skips their `reload locations` (`--live PATH=SHA1`, "unless" as the road graph). Reply {"ok", "live":
+            {game path: sha1}, "reload": {game path: why}, "ms"}; any doubt reloads. Allowed while released: it reads the new build's and
+            the game's .nl files whole and maps nothing (the editor sends it between the build and the plan, when nothing writes them).
+        {"op": "roads_graph", "stroke": N, "out": DIR [, "warm": true]}
+            RL-7: the live road graph: the global/roadgraph.roadgraphc the game loaded (the first --root's: the dropzone, so the merged file
+            on a profile that merges road graphs, review #2; decoded on the first call, then kept) with the edges of the
+            roads moved since the last call rewritten in place (r6_build.graph_update: the bytes a full graph write of the live network
+            gives), written to DIR/roadgraph_<stroke>_<n>.roadgraphc. Reply {"ok", "stroke", "graph": PATH | null, "sha1", "edges",
+            "nodes_moved", "samples", "settle": null | why the graph waits for the settle, "ms"}. Every `roads` reply carries "graph":
+            "reload" (a graph node moved: a cut point, an insert / extend shifting the cuts, a junction: send `roads_graph`, then load
+            it in the game), "settle" (only lengths / samples / RoadInfos changed: the settle's graph) or null; a final reply also
+            "graph_node_moved" (this op's own edit). "warm": true decodes the installed graph now (2.7 s on Europe, once per bind) and
+            writes nothing: the editor sends it while idle after a road layer is bound, so the first release does not wait for it.
+        {"op": "roads_material", "stroke": N, "out": DIR}
+            RL-4: the ground material of the LOD 9 patches the moved corridors reach (old and new: asphalt, bare bed, clearing), with the
+            build's LOD 9 run on the build's sites.json with the live corridors in place of theirs (lt_ground.py) and the live paint; one
+            material-only payload per changed patch, reply like `paint` + "ms". The editor sends it after a final `roads` reply with
+            "material_pending", `lt apply` per payload, then `world vegx 4` (near vegetation re-samples the ground).
+        {"op": "roads_veg", "stroke": N, "out": DIR [, "stale": [[STREAM_LOD, TX, TZ, TILE_LOD], ...]]}
+            RL-10 (build/rl10/plan.md): the baked trees, ridge trees and small plants the live corridors clear, by the build's own rule
+            (lt_ground.veg_blocks), against the files the game loaded (decoded once per file, re-read when it changes): one VEG1 payload
+            DIR/veg_<stroke>.json for `veg set` with every block whose removal set changed since the last payload (an empty set = the
+            file's list back). The editor sends it after the material round (`roads_material`, `lt apply`), then `veg set PATH`, then
+            `world vegx 4`. "stale": blocks `veg set` refused with `stale base`: their files are read again and they are sent again.
+            Reply {"ok", "stroke", "payload": PATH | null (nothing changed), "blocks", "restored" (blocks given their file's list back),
+            "removed" (instances cleared in blocks the game applied), "pending" / "pending_removed" (blocks sent and not applied yet, their
+            instances), "kept" (blocks the DLL keeps for their stream-in), "rest_at_settle" (a corridor the build cleared moved: what it
+            cleared comes back with the settle's files), "skipped": [{tile, why}], "ms"}.
+        {"op": "veg_ack", "blocks": [{"stream_lod": L, "tile": [TX, TZ, TILE_LOD], "layer": HEX, "result": "applied"|"kept"|"refused",
+         "why": "..."}]}
+            RL-10: the game's answer to `veg set` per block (the editor maps the DLL's reply): applied (a restore's record goes), kept (the
+            DLL applies it at its stream-in: pending, not sent again), refused (owed: the next `roads_veg` sends what the game lacks again,
+            whatever was sent before; "stale base" re-reads the file). Reply {"ok", "acked": {"applied", "kept", "owed", "unknown"}}
+            + the counts.
+        {"op": "ack", "x": PX, "z": PZ, "ok": true|false}   the DLL's answer for a patch (false: the game holds the file's arrays again)
+        {"op": "ack", "oids": [OID, ...], "ok": false}      review #3: the game does not hold these road pieces (`rl set` timed out or
+                                                             refused them; OID = the "oid" of a roads reply's "sent"): the next `roads` op
+                                                             sends them again (their roads are included even when they did not move).
+                                                             Reply {"ok", "unsure": n}.
+        {"op": "resend", "stroke": N, "out": DIR, "patches": [{"x": PX, "z": PZ}, ...]}
+            LT-4: payloads again for these patches from the tiles already stored (after `ack false`: no tiles over the pipe); same reply
+            as `delta`.
+        {"op": "reset", "x": PX, "z": PZ}                    forget the installed state of a patch (or all), the next payload is vs the file;
+                                                             "tiles": true also forgets the stored deltas (the file was rebuilt with them)
+        {"op": "warm", "patches": [[PX, PZ], ...]}           decode the patches and build their ground model and texel enumeration now, so the
+                                                             first click on them is as fast as the next ones (the editor asks while idle)
+        {"op": "s3d", "stroke": N, "out": DIR, "build": BUILD_DIR, "log": STROKES_JSONL [, "since": n] [, "patches": [[PX, PZ], ...]]}
+            S3D live == baked (build/s3d/board/b-k-eng-one-mesher.md, terrain_sculpt3d.LiveSculpt): the LOD 9 patches the strokes with n > since
+            reach (all strokes without "since"; "patches" names them instead), built by the build's own call on BUILD_DIR's saved LOD 9 pass with
+            --sculpt3d = the log; each payload is the .streampatch file the next build writes, byte for byte. Reply {"ok", "stroke",
+            "payloads": [{"x", "z", "path", "sha1"}], "ms"}. LOD 10-12 wait for the settle build.
+        {"op": "s3d_ground", "ground": {"path", "cols", "rows", "x0", "z0", "step", "north_up"} | null [, "held": [[PX, PZ], ...]] [, "out": DIR, "stroke": N]}
+            s3d-live-terrain (docs/sculpt3d.md "Live terrain on sculpted patches"): the base ground of the game's sculpt kernel (the "ground"
+            block of the preview.json it loaded; null = it has none) and the LOD 9 patches its 3D sculpt shows. While a ground is set, every
+            reply that lists payloads (`delta`, `resend`, `roads`) also carries "s3d_regions": [{"path", "cols", "rows", "x0", "z0", "step",
+            "key"}, ...] (empty without a ground): the base ground + the TOTAL tiles over the candidate patches, on the base ground's
+            samples (raw f32, row 0 = minimum z), for `s3d ground_region` (sent before the payloads, in order); a held patch gets no array
+            payload (skipped "held by the 3D sculpt"): the game meshes it from the kernel. Reply {"ok", "ground": bool, "held": n,
+            "s3d_regions"}: with "out", the regions of the TOTAL tiles already stored (the kernel's ground was just set to the build's).
+            "key" of a region is a decimal string (a u64).
+        {"op": "s3d_held", "held": [[PX, PZ], ...]}            the patches the 3D sculpt shows now (each `s3d ground_region` reply names them)
+        {"op": "info"} / {"op": "quit"}
+  python tools/re/lt_live.py info FILE.bin     print the JSON header of a payload
+
+The base is the file the game loaded: a copy under --root (default ../dropzone), else the vanilla archive copy (build/assets.db).
+Decoded patches, their delta-independent tables and the old-ground model are cached per patch (re-read when the file changes).
+The deltas are TOTALS against that file; `base` of a payload is what the game holds now (the file's arrays at first, then the last
+payload's arrays: the worker assumes an applied payload until it hears `ack false`).
+"""
+import argparse
+import base64
+import contextlib
+import io
+import json
+import os
+import struct
+import sys
+import time
+import warnings
+import zlib
+
+# One OpenBLAS thread, set before numpy loads: OpenBLAS commits about 32 MB per thread at import, so a resident worker on a 32-thread PC
+# would hold about 1 GB of commit for nothing (build/reports/friend-oom.md). Nothing here uses BLAS (element-wise numpy only). The editor
+# (boot.gd) sets it too; a value the user set stays.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+import numpy as np  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import terrain_gen_vanilla as tgv  # noqa: E402
+import lt_ground  # noqa: E402
+import terrain_sites  # noqa: E402
+
+WS = os.path.normpath(os.path.join(HERE, "..", ".."))
+DROPZONE = os.path.normpath(os.path.join(WS, "..", "dropzone"))
+LOD = 9
+TILE = 256                  # nodes per tile side (2 m texel, 512 m)
+STEP = 2.0
+PAD = 8                     # nodes of neighbour data round a patch (16 m: slope probes, Newton slides, border texels)
+ARRAYS = ("positions", "displacement", "quad_infos", "primitives", "cull_buckets")
+MATERIAL = "material_duplex"  # LT-5: the LOD 9 ground material (u32 duplex map, lt_ground.py); sent alone by the `paint` op
+TREE = "collision_tree"     # LT-3: tree domain + root AABB + nodes of the refitted collision tree (terrain_physics.tree_bytes; not with --no-collision)
+MAGIC = b"LTP1"
+RELEASED = "a build is replacing the ground files: send it again after the build"   # review #1 (`roads_release` .. `roads_rebind`)
+
+
+def crc(b):
+    return "%08x" % (zlib.crc32(b) & 0xFFFFFFFF)
+
+
+# ---------------------------------------------------------------- the edit as terrain_gen_vanilla sees it
+
+class Ground:
+    """Bilinear old ground (world Y) from a patch's own displaced texels binned to a 2 m grid, `PAD` nodes beyond its box (filled from
+    the edge by diffusion). G in edit_arrays' Newton step: only differences of G matter (the slide of a texel along its direction)."""
+
+    def __init__(self, dec):
+        ox, oz, size = tgv.patch_box(dec.lod, dec.px, dec.pz)
+        m = dec.mesh
+        s = m.surface(m.texels())
+        n = int(size / STEP) + 1 + 2 * 32
+        self.x0, self.z0, self.n = ox - 32 * STEP, oz - 32 * STEP, n
+        c = np.rint((s[:, 0] + ox - self.x0) / STEP).astype(np.int64)
+        r = np.rint((s[:, 2] + oz - self.z0) / STEP).astype(np.int64)
+        ok = (c >= 0) & (c < n) & (r >= 0) & (r < n)
+        acc = np.zeros(n * n)
+        cnt = np.zeros(n * n)
+        np.add.at(acc, r[ok] * n + c[ok], s[ok, 1])
+        np.add.at(cnt, r[ok] * n + c[ok], 1)
+        g = np.where(cnt > 0, acc / np.maximum(cnt, 1), np.nan).reshape(n, n)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            for _ in range(64):
+                hole = np.isnan(g)
+                if not hole.any():
+                    break
+                p = np.pad(g, 1, constant_values=np.nan)
+                nb = np.stack([p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]])
+                g = np.where(hole, np.nanmean(nb, 0), g)
+        self.g = np.nan_to_num(g, nan=float(np.nanmean(g)))
+
+    def seabed(self, x, z):
+        u = np.clip((np.asarray(x, float) - self.x0) / STEP, 0, self.n - 1.001)
+        v = np.clip((np.asarray(z, float) - self.z0) / STEP, 0, self.n - 1.001)
+        i, j = u.astype(np.int64), v.astype(np.int64)
+        fu, fv = u - i, v - j
+        g = self.g
+        return (g[j, i] * (1 - fu) * (1 - fv) + g[j, i + 1] * fu * (1 - fv) + g[j + 1, i] * (1 - fu) * fv + g[j + 1, i + 1] * fu * fv)
+
+
+class RasterEdit:
+    """What edit_arrays asks of an edit (the Edit interface of terrain_gen_vanilla) for a delta raster of nodes (D[j, i] at
+    world (x0 + STEP i, z0 + STEP j), zero outside) over an old ground."""
+
+    paint = []
+    sites = None
+
+    def __init__(self, ground, D, x0, z0):
+        self.H = ground
+        self.Dp = np.pad(np.asarray(D, np.float64), 1)
+        self.x0, self.z0 = x0, z0
+
+    def delta(self, x, z):
+        x, z = np.asarray(x, float), np.asarray(z, float)
+        ny, nx = self.Dp.shape
+        u = np.clip((x - self.x0) / STEP + 1, 0, nx - 1.001)
+        v = np.clip((z - self.z0) / STEP + 1, 0, ny - 1.001)
+        i, j = u.astype(np.int64), v.astype(np.int64)
+        fu, fv = u - i, v - j
+        D = self.Dp
+        d = D[j, i] * (1 - fu) * (1 - fv) + D[j, i + 1] * fu * (1 - fv) + D[j + 1, i] * (1 - fu) * fv + D[j + 1, i + 1] * fu * fv
+        return np.where(np.abs(d) >= tgv.EPS, d, 0.0)
+
+    def slope(self, x, z, e=1.0):
+        g = lambda x_, z_: self.H.seabed(x_, z_) + self.delta(x_, z_)       # noqa: E731
+        return (g(x + e, z) - g(x - e, z)) / (2 * e), (g(x, z + e) - g(x, z - e)) / (2 * e)
+
+    def absolute(self, x, z):
+        return None
+
+    def cleared(self, x, z):
+        return np.zeros(np.asarray(x).shape, bool)
+
+    def painted(self, x, z):
+        x = np.asarray(x)
+        return np.full(x.shape, -1, np.int64), np.zeros(x.shape, np.int64)
+
+
+# ---------------------------------------------------------------- the payload
+
+def blob_offsets(blobs):
+    """Where each blob starts after the JSON of a packed file: every one on a 16-byte boundary."""
+    out, off = [], 0
+    for b in blobs:
+        out.append(off)
+        off += (len(b) + 15) & ~15
+    return out
+
+
+def pack(magic, meta, blobs):
+    """The layout of LTP1 (§6.1a) and RLP1 (RL doc §3.5a): magic, u32 json_len, JSON (padded with spaces so the data starts 16-aligned),
+    the blobs, each padded to 16 bytes. The offsets in `meta` (blob_offsets) count from the first byte after the JSON."""
+    js = json.dumps(meta, separators=(",", ":")).encode()
+    js += b" " * (-(8 + len(js)) % 16)
+    out = bytearray(magic + struct.pack("<I", len(js)) + js)
+    for b in blobs:
+        out += b
+        out += b"\0" * (-len(b) % 16)
+    return bytes(out)
+
+
+def unpack(data, magic):
+    """(meta dict, the data after the JSON) of a packed file's bytes."""
+    if data[:4] != magic:
+        raise ValueError("not a %s file" % magic.decode())
+    n = struct.unpack_from("<I", data, 4)[0]
+    return json.loads(data[8:8 + n]), data[8 + n:]
+
+
+def pack_payload(lod, px, pz, stroke, base, arrays, stats, extra=None):
+    """LTP1 (§6.1a): "LTP1", u32 json_len, JSON, array bytes (each array starts on a 16-byte boundary, offsets count from the first
+    byte after the JSON, which itself starts 16-aligned: the JSON is padded with spaces)."""
+    names = [n for n in ARRAYS + (TREE, MATERIAL) if n in arrays]
+    meta = {"lod": lod, "x": px, "z": pz, "stroke": stroke, "base": {n: base[n] for n in names if n in base},
+            "arrays": [], "stats": stats}
+    if "bbox" in arrays:                       # a material-only payload carries none (the DLL keeps the live box)
+        meta["bbox"] = arrays["bbox"]
+    meta.update(extra or {})
+    blobs = [arrays[n] for n in names]
+    for n, b, off in zip(names, blobs, blob_offsets(blobs)):
+        meta["arrays"].append({"name": n, "offset": off, "size": len(b)})
+    return pack(MAGIC, meta, blobs)
+
+
+def read_payload(data):
+    """(meta dict, {name: bytes}) of an LTP1 file's bytes."""
+    meta, body = unpack(data, MAGIC)
+    return meta, {a["name"]: body[a["offset"]:a["offset"] + a["size"]] for a in meta["arrays"]}
+
+
+# ---------------------------------------------------------------- faster decode and texels (same values, live latency)
+
+# The sha1 of terrain_gen_vanilla.Mesh.texels' source that FastMesh was written against (line endings normalised). Another source: FastMesh is
+# not used (Mesh as it is), so an edit of texels can never make the live path differ from the build.
+TEXELS_SHA = "9f3ff406cda5ce6615bcb79cbd3ce1fd082bc460"
+_ENUM = ("t", "i", "j", "wa", "wb", "wc")
+_fast_ok = None
+
+
+def fast_mesh_ok():
+    """True when Mesh.texels is the source FastMesh mirrors (checked once per process)."""
+    global _fast_ok
+    if _fast_ok is None:
+        import hashlib
+        import inspect
+        src = inspect.getsource(tgv.Mesh.texels).replace("\r\n", "\n")
+        _fast_ok = hashlib.sha1(src.encode()).hexdigest() == TEXELS_SHA
+        if not _fast_ok:
+            print("lt_live: terrain_gen_vanilla.Mesh.texels changed: the texel cache is off (update FastMesh and TEXELS_SHA)", file=sys.stderr, flush=True)
+    return _fast_ok
+
+
+class FastMesh(tgv.Mesh):
+    """Mesh whose texel enumeration (which texels each triangle covers, their barycentric weights and order: t, i, j, wa, wb, wc) is computed once.
+    It depends only on the triangles and the texture coordinates, which a height edit never changes (an edited copy, copy.copy in _edit_core, shares
+    them and this cache); the points, directions and lifts (p, n, vl) are computed per call exactly as Mesh.texels does. A click costs one
+    enumeration less per texels() call (about 60 % of the edit math). The cached arrays are read-only, so a caller that wrote into them would fail
+    loudly instead of corrupting the cache."""
+
+    def texels(self, lift=None):
+        en = self.__dict__.get("_texel_enum")
+        if en is None:
+            e = tgv.Mesh.texels(self)
+            tri = self.idx.reshape(len(self.idx) // 3, 3)
+            vi = tri[e["t"]]
+            en = {k: e[k] for k in _ENUM}
+            en["vi"] = vi
+            en["w3"] = np.stack([e["wa"], e["wb"], e["wc"]], -1)[..., None]
+            en["pi"] = self.vpi[vi]
+            for v in en.values():
+                v.flags.writeable = False
+            self._texel_enum = en
+        e = {k: en[k] for k in _ENUM}
+        vi, w3, pi = en["vi"], en["w3"], en["pi"]
+        e["p"] = self._gather(en, "p", self.p2, pi)
+        e["n"] = self._gather(en, "n", self.n2, pi)
+        if lift is None:
+            e["vl"] = np.zeros(len(e["t"]))
+        else:
+            # rows whose three vertices have no lift are (w * +0).sum = +0.0 (the weights sum to 1, so one product is +0 and +0 wins the sum)
+            lifted = np.nonzero(lift != 0)[0]
+            vl = np.zeros(len(e["t"]))
+            if len(lifted):
+                rows = self._rows(en, "rows_vi", vi, lifted)
+                vl[rows] = (w3[rows][..., 0] * lift[vi[rows]]).sum(1)
+            e["vl"] = vl
+        return e
+
+    @staticmethod
+    def _rows(en, key, idx, which):
+        """Entry rows whose (N, 3) index array `idx` holds any of the vertices `which` (a CSR index built once per array)."""
+        csr = en.get(key)
+        if csr is None:
+            flat = idx.ravel()
+            order = np.argsort(flat, kind="stable")
+            starts = np.searchsorted(flat[order], np.arange(int(flat.max()) + 2))
+            csr = en[key] = (order // 3, starts)
+        rows_of, starts = csr
+        which = which[which < len(starts) - 1]
+        if not len(which):
+            return np.zeros(0, np.int64)
+        return np.unique(np.concatenate([rows_of[starts[v]:starts[v + 1]] for v in which]))
+
+    def _gather(self, en, name, src, pi):
+        """(w3 * src[pi]).sum(1), recomputing only the rows of vertices whose `src` row changed since the last call (same per-row arithmetic)."""
+        w3 = en["w3"]
+        last = en.get("last_" + name)
+        if last is not None and last[0].shape == src.shape:
+            moved = np.nonzero((last[0] != src).any(1))[0]
+            out = last[1].copy()
+            if len(moved):
+                rows = self._rows(en, "rows_pi", pi, moved)
+                out[rows] = (w3[rows] * src[pi[rows]]).sum(1)
+        else:
+            out = (w3 * src[pi]).sum(1)
+        en["last_" + name] = (src.copy(), out.copy())
+        return out
+
+
+def decode(px, pz, data):
+    """tgv.Decoded.from_bytes without avadf's fit_layout: that re-encodes every instance to learn where empty arrays had their own storage, which only
+    matters when the values are written back to a file (edit_patch loads its own copy). It was about 80 % of a cold patch's decode."""
+    if os.environ.get("JC3_LT_FAST", "") == "off":                  # the path before WL, for A/B timing
+        return tgv.Decoded.from_bytes(LOD, px, pz, data)
+    adf = tgv.AdfFile.from_bytes(data)
+    lib = adf.type_library()
+    dec = tgv.Decoded(LOD, px, pz, adf, lib, [tgv.decode_instance(adf, inst, lib, fit=False) for inst in adf.instances], data)
+    if dec.has_mesh and fast_mesh_ok():
+        dec._c["m"] = FastMesh(dec.tp, dec.lod)
+    return dec
+
+
+# ---------------------------------------------------------------- the worker
+
+class PatchState:
+    def __init__(self, dec, tag, stamp):
+        self.dec, self.tag, self.stamp = dec, tag, stamp
+        self._ground = None
+        m = dec.mesh
+        c = dec.cull
+        mesh = dec.tp["TerrainMesh"][0]
+        self.file = {"positions": zlib.decompress(mesh["Vertices2"].data), "displacement": zlib.decompress(dec.tp["TerrainDisplacementTexture"]["Displacement"].data),
+                     "quad_infos": zlib.decompress(mesh["QuadInfos"].data), "primitives": dec.prim_bits.astype("<u4").tobytes(),
+                     "cull_buckets": tgv.pack_cull(c, c["lo"], c["hi"])}
+        self.base = {k: crc(v) for k, v in self.file.items()}      # what the game holds after loading this file
+        self.installed = dict(self.base)                           # what the game holds now (assumed)
+        self.tree_base = None                                      # the same for the collision tree (LT-3; None: no physics block)
+        if dec.phys is not None:
+            import terrain_physics
+            self.tree_base = crc(terrain_physics.tree_bytes(terrain_physics.Packfile(dec.phys_raw)))
+        self.tree_installed = self.tree_base
+        self.edited = False
+        t = dec.tp["TerrainMaterialDuplexTexture"]           # LT-5: the ground material as the file has it
+        self.mat_shape = (int(t["Height"]), int(t["Width"]))
+        self.mat_base = crc(zlib.decompress(t["Data"].data)) if t["Width"] else None
+        self.mat_installed = self.mat_base
+        self.mat_raw = None                                  # the raw (pre-limit) map of the paint last computed (lt_ground)
+        self._normal_crc = None
+
+    @property
+    def normal_crc(self):
+        """CRC-32 of the file's atlas normal map (decoded on the first material op): lt_ground.LiveGround.material compares its run's with it."""
+        if self._normal_crc is None:
+            self._normal_crc = zlib.crc32(zlib.decompress(self.dec.tp["TerrainNormalTexture"]["NormalTexture"].data)) & 0xFFFFFFFF
+        return self._normal_crc
+
+    @property
+    def ground(self):
+        if self._ground is None:
+            self._ground = Ground(self.dec)
+        return self._ground
+
+
+class Worker:
+    def __init__(self, roots=None, collision=True, grid=64):
+        self.roots = [DROPZONE] if roots is None else list(roots)
+        self.grid = int(grid)        # LOD 9 patches per world side: 64 (vanilla's 32 km), 128 in a 65 km world (the editor passes --grid)
+        self.collision = collision
+        self.tiles = {}              # (px, pz) -> float32 (256, 256) total delta vs the file (what the payloads are made from)
+        self.sculpt = {}             # (px, pz) -> float32 (256, 256) the live sculpt delta (`delta` op); = the totals until a road layer is bound
+        self.sculpt_v = 0            # bumped on every sculpt change (the live ground of LiveRoads)
+        self.roads = None            # RL-3: LiveRoads of the bound build / layer (the `roads` op binds it)
+        self.states = {}             # (px, pz) -> PatchState
+        self.ground = None           # LT-5: lt_ground.LiveGround of the build the game loaded
+        self.paint_defs = None       # the paint layers' definitions (not their tiles) the raw maps were made with
+        self.live_paint = lt_ground.KEEP   # the paint spec of the last `paint` op (None: nothing painted); the build's until then
+        self.released = False        # review #1: between `roads_release` and `roads_rebind` / `reset` (a build replaces the files)
+        self.road_key = None         # (build, layer) of the road binding the editor made (a `roads` op); `delta` binds it again
+        self.base = None             # (build, manifest hash) the TOTAL tiles were composed against (rl5 §8.4: an install of another hash
+                                     # holds them, so they are forgotten, not composed again)
+        self.veg_files = {}          # RL-10: (stream LOD, hx, hz) -> (source, stamp, lt_ground.instance_blocks) of the file the game loaded
+        self.veg_sent = {}           # block key (lt_ground.veg_blocks) -> ((source, stamp), base CRC, remove, state) of the last payload
+                                     # naming it; state "sent" | "kept" | "applied" | "owed" (veg_ack)
+        self.veg_grounds = {}        # pass LOD -> lt_ground.LiveGround the veg rule runs on (the build's paint, the live sites)
+        self.veg_build = None        # the build those runs are of
+        self.pins = {}               # build folder -> (hash, project, path of its pinned heightmap or None) of the build the game holds (held_heightmap)
+        self.s3d = None              # s3d-live-terrain: the game's sculpt kernel's base ground ({path, cols, rows, x0, z0, step, north_up}: the
+                                     # preview.json "ground" block the editor sent): emit() writes it + the TOTAL tiles as a ground region
+        self.s3d_held = set()        # (px, pz) the game's 3D sculpt shows (the last `s3d ground_region` reply): no array payload for them
+        self._s3d_base = None        # ((path, mtime_ns, size), float32 rows x cols, row 0 = minimum z) of self.s3d
+
+    def held_heightmap(self, bd):
+        """The `--heightmap` of the LOD 9 / veg runs of build `bd`: the pin (lt_ground.pin_heightmap) of the build the game holds, made while the
+        folder is that build. A build that runs or was cancelled (no manifest) has replaced heightmap.npy, and the game still shows the old
+        ground: the pin answers while the game holds its hash. lt_ground.KEEP (the folder's file) when no pin is known; the material op's
+        check (lt_ground.OtherGround) then refuses a patch whose ground differs."""
+        bd = os.path.abspath(bd)
+        root = self.roots[0] if self.roots else None
+        why, h = build_state(bd, root)
+        if why is None:
+            try:
+                path = lt_ground.pin_heightmap(bd, h[:16])
+            except OSError:                                   # (no pin must not stop a build: the check below still guards the ground)
+                path = None
+            self.pins[bd] = (h, _json_at(os.path.join(bd, "manifest.json"))["project"], path)
+        pin = self.pins.get(bd)
+        if pin is None or pin[2] is None:
+            return lt_ground.KEEP
+        held, whynot = held_build(bd, pin[1], root)
+        return pin[2] if whynot is None and held in (None, pin[0]) else lt_ground.KEEP
+
+    def refuse(self):
+        """The answer of an op that would open a file while a build or its install replaces them (review #1)."""
+        return {"ok": False, "error": RELEASED, "settle": RELEASED, "released": True}
+
+    def where(self, px, pz, lod=LOD):
+        """(path, stamp) of the first root's copy of patch (lod, px, pz), or ("vanilla", None) when no root has one."""
+        rel = tgv.patch_path(lod, px, pz)
+        for r in self.roots:
+            p = os.path.join(r, *rel.split("/"))
+            if os.path.isfile(p):
+                s = os.stat(p)
+                return p, (s.st_mtime_ns, s.st_size)
+        return "vanilla", None
+
+    def source(self, px, pz, lod=LOD):
+        """(bytes, tag, stamp) of the file the game loads for patch (lod, px, pz): the first root's copy, else vanilla."""
+        p, stamp = self.where(px, pz, lod)
+        if stamp is not None:
+            with open(p, "rb") as fh:
+                return fh.read(), p, stamp
+        data = tgv.vanilla_read(tgv.patch_path(lod, px, pz))
+        if data is None:
+            return None, "none", None
+        return data, "vanilla", None
+
+    def state(self, px, pz):
+        st = self.states.get((px, pz))
+        if st is not None and st.stamp is not None:        # a dropzone copy: re-read when the file changed under us
+            try:
+                s = os.stat(st.tag)
+                if (s.st_mtime_ns, s.st_size) != st.stamp:
+                    st = None
+            except OSError:
+                st = None
+        if st is None:
+            data, tag, stamp = self.source(px, pz)
+            if data is None:
+                return None
+            dec = decode(px, pz, data)
+            if not dec.has_mesh:
+                return None
+            st = self.states[(px, pz)] = PatchState(dec, tag, stamp)
+        return st
+
+    def padded(self, px, pz):
+        """Nodes of the 3 x 3 tiles round (px, pz) cropped to the patch + PAD nodes: (raster, x0, z0)."""
+        big = np.zeros((3 * TILE, 3 * TILE), np.float32)
+        for dz in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                t = self.tiles.get((px + dx, pz + dz))
+                if t is not None:
+                    big[(dz + 1) * TILE:(dz + 2) * TILE, (dx + 1) * TILE:(dx + 2) * TILE] = t
+        a = TILE - PAD
+        ox, oz, _ = tgv.patch_box(LOD, px, pz)
+        return big[a:2 * TILE + PAD + 1, a:2 * TILE + PAD + 1], ox - STEP * PAD, oz - STEP * PAD
+
+    def edit(self, px, pz, stroke=0):
+        """Payload bytes + info for one patch with the tiles as they are now, or (None, info) when there is nothing to send."""
+        t0 = time.perf_counter()
+        D, x0, z0 = self.padded(px, pz)
+        known = self.states.get((px, pz))
+        if not (np.abs(D) >= tgv.EPS).any() and not (known and known.edited):
+            return None, {"x": px, "z": pz, "skipped": "no delta"}          # (no decode for a neighbour the delta does not reach)
+        if (px, pz) in self.s3d_held:                                       # the game shows the 3D sculpt's mesh there: its heights go as the ground
+            return None, {"x": px, "z": pz, "skipped": "held by the 3D sculpt (the ground region)"}   # region (emit), not as the file's arrays
+        st = self.state(px, pz)
+        if st is None:
+            return None, {"x": px, "z": pz, "skipped": "no LOD 9 terrain patch"}
+        t1 = time.perf_counter()
+        E = RasterEdit(st.ground, D, x0, z0)
+        t2 = time.perf_counter()
+        arrays, stats = tgv.edit_arrays(st.dec, E, collision=self.collision)
+        t3 = time.perf_counter()
+        new = {k: crc(arrays[k]) for k in ARRAYS}
+        # the tree only grows (the DLL never shrinks it on a lower stroke): sent when it changed, kept as installed otherwise
+        tree = crc(arrays[TREE]) if TREE in arrays and arrays[TREE] else None
+        if tree is None or tree == st.tree_installed:
+            arrays.pop(TREE, None)
+            tree = None
+        if new == st.installed and tree is None:
+            return None, {"x": px, "z": pz, "skipped": "unchanged"}
+        base = dict(st.installed)
+        if tree is not None:
+            base[TREE] = st.tree_installed
+        data = pack_payload(LOD, px, pz, stroke, base, arrays, stats,
+                            {"src": "dropzone" if st.tag != "vanilla" else "vanilla", "file_crc": st.base, "new": new})
+        st.installed = new                         # optimistic: `ack false` / `reset` puts the file's arrays back
+        if tree is not None:
+            st.tree_installed = tree
+        st.edited = new != st.base
+        info = {"x": px, "z": pz, "bytes": len(data), "stats": stats,
+                "ms": round(1000 * (time.perf_counter() - t0), 1), "ms_ground": round(1000 * (t2 - t1), 1), "ms_math": round(1000 * (t3 - t2), 1)}
+        return data, info
+
+    def delta(self, tiles, stroke=0, mode="set", out=None):
+        """Store the tiles ({(px, pz): raster}) and recompute every patch they reach. Returns the reply dict."""
+        if self.released:
+            return self.refuse()
+        t0 = time.perf_counter()
+        r, extra, why = None, set(), None
+        if self.road_key is not None and tiles:
+            try:                                              # (bound first: an install it finds forgets the stored totals, rl5 §8.4)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    r, extra = self.bind(*self.road_key)
+            except Settle as e:                               # review #9: said in the reply; the stroke's tiles are the plain sculpt
+                r, extra, why = None, set(), str(e)
+        changed = set()
+        for (px, pz), arr in tiles.items():
+            if not (0 <= px < self.grid and 0 <= pz < self.grid):
+                continue
+            arr = np.asarray(arr, np.float32).reshape(TILE, TILE)
+            self.sculpt[(px, pz)] = (self.sculpt.get((px, pz), 0) + arr).astype(np.float32) if mode == "add" else arr.copy()
+            self.tiles[(px, pz)] = self.sculpt[(px, pz)].copy()
+            changed.add((px, pz))
+        self.sculpt_v += 1
+        if r is not None and changed:                         # RL-3: over a corridor the bed stays the bake's (the TOTAL tiles composed)
+            changed |= r.sculpt_changed(changed) | extra
+        cand = sorted({(x + dx, z + dz) for x, z in changed for dx in (-1, 0, 1) for dz in (-1, 0, 1) if 0 <= x + dx < self.grid and 0 <= z + dz < self.grid})
+        rep = self.emit(cand, stroke, out, t0)
+        rep["settle"] = why
+        return rep
+
+    def bind(self, bd, layer=None):
+        """(LiveRoads of build `bd` / `layer`, tiles whose TOTAL was recomposed) by the binding rules (module docstring). Raises Settle while
+        released, for a build the game does not hold (its binding is dropped: its files are another build's) or one LiveRoads refuses. When
+        the project's installed build changed since the TOTAL tiles were made (an install), they are forgotten (`reset` "tiles": the install
+        holds them). A binding of another build or layer, or one whose pads.npy / heightmap.npy changed (stamps), is made again from the
+        build, and the tiles still held (the sculpt sent before the bind) are composed over its corridors (the caller emits their payloads);
+        a released one maps the same files again and keeps its live state."""
+        if self.released:
+            raise Settle(RELEASED)
+        r = self.roads
+        if r is not None and r.build == bd and (not layer or r.layer["id"] == layer) and not r.stale():
+            # decision #4: the binding is of the build the game still holds; a build of the folder running or cancelled (no manifest, new
+            # files under the same names) does not end it: its maps show the installed bytes (sharedfile), its other inputs were read at bind
+            if r.released:
+                r.open_files()
+            self.road_key = (bd, r.layer["id"])
+            return r, set()
+        why, h = build_state(bd, self.roots[0] if self.roots else None)
+        if why is not None:
+            if self.roads is not None and self.roads.build == bd:
+                self.roads.release()
+                self.roads = None
+            raise Settle(why)
+        if self.base is not None and self.base[0] == bd and self.base[1] != h:
+            self.forget()
+        self.base = (bd, h)
+        r, extra = self.roads, set()
+        if r is not None and (r.build != bd or (layer and r.layer["id"] != layer) or r.stale()):
+            r = None
+        if r is None:
+            if self.roads is not None:
+                self.roads.release()
+            self.roads = None
+            for st in self.states.values():                 # (raw material maps made with another binding's live corridors)
+                st.mat_raw = None
+            r = LiveRoads(self, bd, layer, h)
+            self.roads = r
+            held = set(self.sculpt) | set(self.tiles)        # every TOTAL tile against the files the game holds: the sculpt sent before the
+            if held:                                          # bind, and tiles an earlier binding of the same installed build composed
+                extra = r.sculpt_changed(held)
+        elif r.released:
+            r.open_files()
+        self.road_key = (bd, r.layer["id"])
+        return r, extra
+
+    def forget(self):
+        """The game's files were rebuilt and installed with the live edits (a sync's `reset` "tiles", or an install the binding found): forget
+        the TOTAL tiles, the binding (its live roads are the build's now) and what the game holds of each patch beyond its file."""
+        self.tiles.clear()
+        self.sculpt.clear()
+        self.sculpt_v += 1
+        if self.roads is not None:
+            self.roads.release()
+        self.roads = None
+        for st in self.states.values():
+            st.installed, st.edited, st.tree_installed = dict(st.base), False, st.tree_base
+            st.mat_installed = st.mat_base
+            st.mat_raw = None                                 # (made with live corridors / paint the build has now)
+
+    def current_roads(self):
+        """The bound LiveRoads for an op that needs its live state but not its ground (`roads_material`, `roads_graph`: their files stay closed
+        after a release); None when nothing is bound, while released, or when its files or the build the game holds changed (that install
+        brought its edits: the next `roads` / `delta` op binds again)."""
+        r = self.roads
+        if r is None or self.released or r.stale():
+            return None
+        return r if self.base is None or self.base == (r.build, r.hash) else None   # (decision #4: no manifest needed, a build may be running)
+
+    def roads_release(self):
+        """`roads_release` op: close the maps a build could not replace (the LOD 9 run's height field and the native patch worker holding it, the
+        veg rule's runs) and open no file until `roads_rebind` / `reset` (review #1); the sculpt tiles, the live curve set, the live corridors and
+        the decoded graph stay. The road binding keeps its pads.npy / heightmap.npy maps (decision #4): they are shared (sharedfile), so the build
+        replaces the files under them, and when the build is cancelled the binding still holds the installed ground the game shows."""
+        import gc
+        for bd in {g.build_dir for g in (self.ground, *self.veg_grounds.values()) if g is not None} | ({self.roads.build} if self.roads else set()):
+            self.held_heightmap(bd)                           # (the last moment the folder is the build the game holds)
+        released = []                                         # (decision #4: the road binding keeps its maps: sharedfile lets the build
+        if self.ground is not None:                           #  replace the files, and a cancelled build leaves it what the game holds)
+            released += self.ground.release()
+        released += self.veg_release()
+        self.released = True
+        gc.collect()                                          # (a map closes when its last view is gone)
+        return {"ok": True, "released": sorted(set(released))}
+
+    def roads_rebind(self):
+        """`roads_rebind` op (review #1): the build job chain ended; the next op binds by the binding rules."""
+        self.released = False
+        return {"ok": True}
+
+    def roads_held(self, req):
+        """R2a op `roads_held` (build/rl47/fix_plan2.md; RL doc §3.1): which roads location files of the new build `req["build"]` (built,
+        not installed yet) the game already shows exactly, so the settle's plan sends no `reload locations` for them (`build.py plan --live
+        PATH=SHA1`). `req["status"]`: the `rl status` reply (no OIDs: every kept entry, with the loaded object's live CRC). Reply {"ok",
+        "live": {game path: sha1 of the new file}, "reload": {game path: why it reloads}, "ms"}; only files that differ from what the game
+        loaded are named. Any doubt is a reload: no road binding of this build, no registry answer, another install than the binding's, a
+        file whose loaded bytes the binding never read, or anything LiveRoads.holds finds. Reads the .nl files whole (nothing mapped: also
+        while released, between the build and the plan, when nothing writes them)."""
+        import hashlib
+        import re
+        t0 = time.perf_counter()
+        bd = os.path.abspath(req["build"])
+        root = self.roots[0] if self.roots else None
+        man = _json_at(os.path.join(bd, "manifest.json"))
+        spec = _json_at(os.path.join(bd, "work", "tracks", "spec.json")) or {}
+        live, reload = {}, {}
+        loc_cfg = spec.get("road_location") if man is not None else None
+        if not loc_cfg:                                       # (no build, or one without roads: nothing to decide)
+            return {"ok": True, "live": live, "reload": reload, "ms": round(1000 * (time.perf_counter() - t0), 1)}
+        rx = re.compile(r"^%s(_c\d+_\d+)?\.nl$" % re.escape(loc_cfg["location"]), re.I)
+        r, status, dz = self.roads, req.get("status"), not own_out(bd, root)
+        why = None
+        if r is None or r.build != bd:
+            why = "no live road binding of this build (nothing was sent live since the install)"
+        elif not (isinstance(status, dict) and status.get("ok")):
+            why = "the game's road registry was not read (rl status: %s)" % (status.get("error") if isinstance(status, dict) else status)
+        elif dz and (self.base is None or self.base != (bd, installed_build(man["project"], root)[0])):
+            why = "the game holds another install than the one the live pieces were made against"
+        st = {str(k).lower(): v for k, v in status.items() if isinstance(v, dict)} if isinstance(status, dict) else {}
+        for rel in sorted(k for k in man.get("files", {}) if rx.match(k)):
+            with open(os.path.join(bd, "out", *rel.split("/")), "rb") as fh:
+                data = fh.read()
+            sha = hashlib.sha1(data).hexdigest()
+            loc = rel[:-len(".nl")]
+            snap = r.raw.get(loc) if r is not None else None
+            game = None
+            if dz:
+                p = os.path.join(root, *rel.split("/"))
+                if os.path.exists(p):
+                    with open(p, "rb") as fh:
+                        game = fh.read()
+            if (game if dz else snap) is not None and hashlib.sha1(game if dz else snap).hexdigest() == sha:
+                continue                                      # the game's file already (not in the plan)
+            if sha != man["files"][rel].get("sha1"):
+                reload[rel] = "the build's file is not the one its manifest names"
+            elif why is not None:
+                reload[rel] = why
+            elif snap is None:
+                reload[rel] = "no piece of it was sent live: the game shows the installed file"
+            elif dz and game != snap:
+                reload[rel] = "the game's file is not the one the live pieces were made against"
+            else:
+                w = r.holds(loc, data, st)
+                if w is None:
+                    live[rel] = sha
+                else:
+                    reload[rel] = w
+        return {"ok": True, "live": live, "reload": reload, "ms": round(1000 * (time.perf_counter() - t0), 1)}
+
+    def roads_ack(self, oids):
+        """`ack` with "oids" (review #3): the game does not hold these pieces; the next `roads` op sends them again."""
+        r = self.roads
+        return {"ok": True, "unsure": r.forget_pieces(oids) if r is not None else 0}
+
+    def roads_op(self, req):
+        """RL-3 op `roads` (contract RL doc §3.5a): binds the build / layer (again after an install), then LiveRoads.edit. Returns the reply."""
+        t0 = time.perf_counter()
+        stroke, out = int(req.get("stroke", 0)), req["out"]
+        extra = set()
+        settle = {"stroke": stroke, "pieces": None, "payloads": [], "skipped": [], "issues": [], "settle": None, "ms": {}}
+        if self.released:                                     # review #1: nothing opened, nothing changed
+            rep = dict(settle, settle=RELEASED, released=True)
+        else:
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):    # the builder's tools print; stdout is this worker's reply channel
+                    r, extra = self.bind(os.path.abspath(req["build"]), req.get("layer"))
+                    if req.get("warm"):                      # a road selected: bind now, name the patches to warm (no edit)
+                        rep = dict(settle, warm=r.patches_along(set(req.get("changed") or []), req.get("entities") or []))
+                        with contextlib.redirect_stdout(io.StringIO()):          # (r6_build prints; stdout is the reply channel)
+                            rep["warm_junctions"] = r.junctions_warm(set(req.get("changed") or []), req.get("entities") or [])
+                    else:
+                        rep = r.edit(req, stroke, out)
+            except Settle as e:
+                rep = dict(settle, settle=str(e))
+            except SystemExit as e:                          # (a builder tool's refusal must not end the resident worker)
+                rep = dict(settle, settle="the build's tools refuse the roads as they are: %s" % e)
+        rep["material_pending"] = bool(self.roads is not None and self.roads.material_rects)   # RL-4: send `roads_material` next
+        rep["graph"] = self.roads.graph_state() if self.roads is not None else None            # RL-7: "reload" -> `roads_graph`
+        if extra:
+            em = self.emit(sorted({(x + dx, z + dz) for x, z in extra for dx in (-1, 0, 1) for dz in (-1, 0, 1)
+                                   if 0 <= x + dx < self.grid and 0 <= z + dz < self.grid}), stroke, out, time.perf_counter())
+            rep["payloads"] = em["patches"] + [p for p in rep["payloads"] if (p["x"], p["z"]) not in {(q["x"], q["z"]) for q in em["patches"]}]
+            rep["s3d_regions"] = rep.get("s3d_regions", []) + em["s3d_regions"]
+        rep["ok"] = True
+        rep.setdefault("ms", {})["op"] = round(1000 * (time.perf_counter() - t0), 1)
+        return rep
+
+    def warm(self, patches):
+        """Everything a patch's first click would otherwise wait for: the decode, the old-ground model and the texel enumeration (the editor asks
+        for the patches round the player and the brush before a click). Returns the reply dict."""
+        if self.released:
+            return self.refuse()
+        t0 = time.perf_counter()
+        done = []
+        for px, pz in patches:
+            px, pz = int(px), int(pz)
+            if not (0 <= px < self.grid and 0 <= pz < self.grid):
+                continue
+            st = self.state(px, pz)
+            if st is None:
+                continue
+            st.ground                                       # (builds the texel enumeration too)
+            done.append([px, pz])
+        return {"ok": True, "warm": done, "ms": round(1000 * (time.perf_counter() - t0), 1)}
+
+    def resend(self, patches, stroke=0, out=None):
+        """Payloads for `patches` ([(px, pz)]) from the stored tiles (what `ack false` asks for)."""
+        if self.released:
+            return self.refuse()
+        cand = sorted({(int(x), int(z)) for x, z in patches if 0 <= int(x) < self.grid and 0 <= int(z) < self.grid})
+        return self.emit(cand, stroke, out, time.perf_counter())
+
+    def emit(self, cand, stroke, out, t0):
+        files, skipped = [], []
+        for px, pz in cand:
+            data, info = self.edit(px, pz, stroke)
+            if data is None:
+                if info.get("skipped") != "no delta":
+                    skipped.append(info)
+                continue
+            if out:
+                os.makedirs(out, exist_ok=True)
+                path = os.path.join(out, f"ltp1_{LOD:02d}_{px:02d}_{pz:02d}_{stroke}.bin")
+                with open(path, "wb") as fh:
+                    fh.write(data)
+                info["path"] = path
+            else:
+                info["data"] = data
+            files.append(info)
+        region = self.s3d_region(cand, stroke, out) if out else None
+        return {"ok": True, "stroke": stroke, "patches": files, "skipped": skipped, "s3d_regions": [region] if region else [],
+                "ms": round(1000 * (time.perf_counter() - t0), 1)}
+
+    def set_s3d(self, ground, held=None, out=None, stroke=0):
+        """The `s3d_ground` op: the base ground of the game's sculpt kernel (None: it has none, no region is written) and the patches its
+        3D sculpt shows (None keeps them). With `out`, the reply's "s3d_regions" hold the TOTAL tiles already stored over the new ground (the
+        kernel's ground is the build's again after `s3d preview`: what was edited live since that build goes to it once more)."""
+        self.s3d = dict(ground) if ground else None
+        if held is not None:
+            self.s3d_held = {(int(p[0]), int(p[1])) for p in held}
+        regions = []
+        if self.s3d and out and self.tiles:
+            r = self.s3d_region(sorted(self.tiles), stroke, out)
+            regions = [r] if r else []
+        return {"ok": True, "ground": self.s3d is not None, "held": len(self.s3d_held), "s3d_regions": regions}
+
+    def s3d_base(self):
+        """The kernel's base ground as float32 rows x cols, row 0 at the minimum z (read whole, never mapped: the editor rewrites the file
+        for the next build's preview), or None."""
+        g = self.s3d
+        if not g:
+            return None
+        s = os.stat(g["path"])
+        stamp = (g["path"], s.st_mtime_ns, s.st_size, int(g["cols"]), int(g["rows"]), bool(g.get("north_up")))
+        if self._s3d_base is None or self._s3d_base[0] != stamp:
+            a = np.fromfile(g["path"], "<f4")
+            if a.size != int(g["cols"]) * int(g["rows"]):
+                raise ValueError("%s holds %d values, not %s x %s" % (g["path"], a.size, g["cols"], g["rows"]))
+            a = a.reshape(int(g["rows"]), int(g["cols"]))
+            self._s3d_base = (stamp, np.ascontiguousarray(a[::-1]) if g.get("north_up") else a)
+        return self._s3d_base[1]
+
+    def s3d_region(self, cand, stroke, out):
+        """s3d-live-terrain: the heights the game shows over the patches `cand` (the kernel's base ground + the TOTAL tiles, on the base
+        ground's own samples) as a raw f32 file for `s3d ground_region PATH COLS ROWS X0 Z0 STEP KEY` (row 0 = minimum z), so a patch the 3D
+        sculpt shows follows road grading and the ground brush, and a stroke starts from the live ground. None: no base ground, or the
+        patches lie outside it."""
+        H = self.s3d_base()
+        if H is None or not cand:
+            return None
+        g = self.s3d
+        gx0, gz0, step = float(g["x0"]), float(g["z0"]), float(g["step"])
+        rows, cols = H.shape
+        o0x, o0z, size = tgv.patch_box(LOD, 0, 0)                 # (the patches the ground reaches: a far tile must not widen the box)
+        gpx0, gpx1 = int(np.floor((gx0 - o0x) / size)), int(np.floor((gx0 + (cols - 1) * step - o0x) / size))
+        gpz0, gpz1 = int(np.floor((gz0 - o0z) / size)), int(np.floor((gz0 + (rows - 1) * step - o0z) / size))
+        cand = [p for p in cand if gpx0 <= p[0] <= gpx1 and gpz0 <= p[1] <= gpz1]
+        if not cand:
+            return None
+        px0, px1 = min(p[0] for p in cand), max(p[0] for p in cand)
+        pz0, pz1 = min(p[1] for p in cand), max(p[1] for p in cand)
+        ox, oz, _ = tgv.patch_box(LOD, px0, pz0)
+        nx, nz = (px1 - px0 + 1) * TILE, (pz1 - pz0 + 1) * TILE
+        D = np.zeros((nz + 1, nx + 1), np.float32)             # the TOTAL delta at every node of the box (+ the far edge: the next tiles' first nodes)
+        for pz in range(pz0, pz1 + 2):
+            for px in range(px0, px1 + 2):
+                t = self.tiles.get((px, pz))
+                if t is not None:
+                    r0, c0 = (pz - pz0) * TILE, (px - px0) * TILE
+                    rr, cc = min(TILE, nz + 1 - r0), min(TILE, nx + 1 - c0)
+                    D[r0:r0 + rr, c0:c0 + cc] = np.asarray(t, np.float32).reshape(TILE, TILE)[:rr, :cc]
+        c_lo = max(0, int(np.ceil((ox - gx0) / step - 1e-9)))
+        c_hi = min(cols - 1, int(np.floor((ox + nx * STEP - gx0) / step - 1e-9)))
+        r_lo = max(0, int(np.ceil((oz - gz0) / step - 1e-9)))
+        r_hi = min(rows - 1, int(np.floor((oz + nz * STEP - gz0) / step - 1e-9)))
+        if c_lo > c_hi or r_lo > r_hi:
+            return None
+        u = (gx0 + np.arange(c_lo, c_hi + 1) * step - ox) / STEP   # node coordinates of the ground's samples (whole numbers on a 2 m ground)
+        v = (gz0 + np.arange(r_lo, r_hi + 1) * step - oz) / STEP
+        i, j = np.clip(np.floor(u).astype(np.int64), 0, nx - 1), np.clip(np.floor(v).astype(np.int64), 0, nz - 1)
+        fu, fv = (u - i)[None, :], (v - j)[:, None]
+        d = (D[j][:, i] * (1 - fu) * (1 - fv) + D[j][:, i + 1] * fu * (1 - fv) + D[j + 1][:, i] * (1 - fu) * fv + D[j + 1][:, i + 1] * fu * fv)
+        h = (H[r_lo:r_hi + 1, c_lo:c_hi + 1].astype(np.float64) + d).astype("<f4")
+        data = np.ascontiguousarray(h).tobytes()
+        os.makedirs(out, exist_ok=True)
+        path = os.path.join(out, f"s3dg_{stroke}.f32")
+        with open(path, "wb") as fh:
+            fh.write(data)
+        import hashlib
+        key = int(hashlib.sha1(data).hexdigest()[:16], 16) or 1      # (a string: the editor's JSON would round a u64)
+        return {"path": path, "cols": c_hi - c_lo + 1, "rows": r_hi - r_lo + 1, "x0": gx0 + c_lo * step, "z0": gz0 + r_lo * step, "step": step,
+                "key": str(key)}
+
+    def ack(self, px, pz, ok):
+        st = self.states.get((px, pz))
+        if st is not None and not ok:
+            st.installed, st.edited, st.tree_installed = dict(st.base), False, st.tree_base
+            st.mat_installed = st.mat_base
+        return {"ok": True}
+
+    def reset(self, px=None, pz=None, tiles=False):
+        if tiles:                                             # a sync: the files were rebuilt with them, the live roads are the build's again;
+            self.forget()                                     # the build job chain is over (review #1); the editor binds again with a road op
+            self.released, self.road_key, self.base = False, None, None
+        for k, st in self.states.items():
+            if px is None or k == (px, pz):
+                st.installed, st.edited, st.tree_installed = dict(st.base), False, st.tree_base
+                st.mat_installed = st.mat_base
+        return {"ok": True}
+
+    def material_ground(self, bd):
+        """The build's LOD 9 run (lt_ground.LiveGround) with the live paint (the last `paint` op's spec; the build's until then) and the live road
+        corridors (the bound layer's live sites, written when they changed; the build's sites.json while no road was moved)."""
+        if self.ground is None or self.ground.build_dir != bd:
+            self.ground = lt_ground.LiveGround(bd)
+            for st in self.states.values():
+                st.mat_raw = None
+        r = self.current_roads()
+        sites = lt_ground.KEEP
+        argv = lt_ground.pass_argv(bd)
+        if r is not None and r.build == bd and argv is not None and not lt_ground.follows_corridors(argv):
+            sites = r.write_sites()
+        return self.ground.ready(self.live_paint, sites, self.held_heightmap(bd))
+
+    def material(self, rects, patches, stroke, out, kind):
+        """Material-only LTP1 payloads (`material_duplex`, no bbox) of every LOD 9 patch the world rects (x0, z0, x1, z1) reach, plus `patches`
+        [(px, pz)]: per patch the run's material inside the union of the rects on it, merged into the patch's raw map of the last call (the
+        whole patch on a first touch, or for a patch named without a rect). self.ground must be ready. Returns (payload infos, skipped)."""
+        import worldlayout
+        cand = set()
+        for x0, z0, x1, z1 in rects:
+            p0, p1 = worldlayout.patch_of(x0, z0, 512), worldlayout.patch_of(x1, z1, 512)
+            cand |= {(px, pz) for pz in range(p0[1], p1[1] + 1) for px in range(p0[0], p1[0] + 1)
+                     if 0 <= px < self.grid and 0 <= pz < self.grid}
+        cand |= {(int(q[0]), int(q[1])) for q in patches}
+        files, skipped = [], []
+        for px, pz in sorted(cand):
+            st = self.state(px, pz)
+            if st is None or st.mat_base is None:
+                skipped.append({"x": px, "z": pz, "skipped": "no LOD 9 terrain patch with a material map"})
+                continue
+            ox, oz = worldlayout.patch_origin(px, pz, 512)
+            box = None
+            for x0, z0, x1, z1 in rects:
+                b = (max(x0, ox), max(z0, oz), min(x1, ox + 512), min(z1, oz + 512))
+                if b[0] <= b[2] and b[1] <= b[3]:
+                    box = b if box is None else (min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3]))
+            partial = box is not None and st.mat_raw is not None
+            try:
+                raw, final, _atlas, ms = self.ground.material(px, pz, box if partial else None, st.mat_raw if partial else None, st.normal_crc)
+            except Exception as e:                           # noqa: BLE001
+                st.mat_raw = None                             # (the next call on it recomputes the whole patch)
+                skipped.append({"x": px, "z": pz, "skipped": "%s: %s" % (type(e).__name__, e)})
+                continue
+            if final.shape != st.mat_shape:
+                st.mat_raw = None
+                skipped.append({"x": px, "z": pz, "skipped": "material map %s, the game's %s (the ground was re-meshed since the "
+                                "build: the settle build brings the material)" % (list(final.shape), list(st.mat_shape))})
+                continue
+            st.mat_raw = raw
+            b = final.astype("<u4").tobytes()
+            new = crc(b)
+            if new == st.mat_installed:
+                skipped.append({"x": px, "z": pz, "skipped": "unchanged", "ms": ms})
+                continue
+            data = pack_payload(LOD, px, pz, stroke, {MATERIAL: st.mat_installed}, {MATERIAL: b}, {"ms_material": ms},
+                                {"src": "dropzone" if st.tag != "vanilla" else "vanilla", "kind": kind, "file_crc": {MATERIAL: st.mat_base}})
+            st.mat_installed = new
+            info = {"x": px, "z": pz, "bytes": len(data), "ms": ms, "partial": partial}
+            if out:
+                os.makedirs(out, exist_ok=True)
+                path = os.path.join(out, f"ltp1_{LOD:02d}_{px:02d}_{pz:02d}_{stroke}_{'m' if kind == 'paint' else 'rm'}.bin")
+                with open(path, "wb") as fh:
+                    fh.write(data)
+                info["path"] = path
+            files.append(info)
+        return files, skipped
+
+    def paint(self, req):
+        """LT-5 `paint` op: the ground material of every LOD 9 patch the rects reach, with the paint as the editor has it now (and the live road
+        corridors, RL-4), as material-only LTP1 payloads (reply like `delta`)."""
+        if self.released:
+            return self.refuse()
+        t0 = time.perf_counter()
+        bd = os.path.abspath(req["build"])
+        out = req["out"]
+        layers = [(e[0], e[1]) for e in req.get("layers", [])]
+        spec_path, spec = lt_ground.write_spec(out, req["layer_dir"], req["origin"], req.get("cells", [1, 1]), layers)
+        defs = None
+        if spec:
+            defs = json.dumps([{k: v for k, v in L.items() if k not in ("tiles", "sha")} for L in spec["layers"]], sort_keys=True)
+        full = defs != self.paint_defs                      # a layer's look / limits changed (or one came / went): no partial maps
+        if full:
+            for st in self.states.values():
+                st.mat_raw = None
+            self.paint_defs = defs
+        self.live_paint = spec_path
+        self.material_ground(bd)
+        pad = 8.0
+        rects = [(float(r[0]) - pad, float(r[1]) - pad, float(r[2]) + pad, float(r[3]) + pad) for r in req.get("rects", [])]
+        stroke = int(req.get("stroke", 0))
+        files, skipped = self.material(rects, req.get("patches", []), stroke, out, "paint")
+        return {"ok": True, "stroke": stroke, "patches": files, "skipped": skipped, "full": full,
+                "ms": round(1000 * (time.perf_counter() - t0), 1)}
+
+    def roads_graph(self, req):
+        """RL-7 `roads_graph` op: the live road graph file (LiveRoads.graph_write); reply {"ok", "stroke", "graph": PATH | null, "sha1", "edges",
+        "nodes_moved", "samples", "settle": null | why not, "ms"}."""
+        t0 = time.perf_counter()
+        stroke = int(req.get("stroke", 0))
+        r = self.current_roads()
+        if self.released:                                    # review #1: the edges stay pending for after the build
+            rep = {"stroke": stroke, "graph": None, "settle": RELEASED, "released": True, "ms": {}}
+        elif r is None or (r.graph_state() is None and not req.get("warm")):
+            rep = {"stroke": stroke, "graph": None, "settle": None, "ms": {}}
+        else:
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):      # (the builder's tools print; stdout is the reply channel)
+                    if req.get("warm"):                          # decode the installed graph now (the editor is idle), write nothing
+                        r.graph_load()
+                        rep = {"stroke": stroke, "graph": None, "settle": None, "ms": {}}
+                    else:
+                        rep = r.graph_write(stroke, req["out"])
+            except (Settle, SystemExit) as e:                     # (a builder tool's refusal must not end the resident worker)
+                r.graph_off, r.graph = str(e), None                # (the settle's graph brings every edit from now on)
+                rep = {"stroke": stroke, "graph": None, "settle": str(e), "ms": {}}
+        rep["ok"] = True
+        rep["ms"]["op"] = round(1000 * (time.perf_counter() - t0), 1)
+        return rep
+
+    def roads_material(self, req):
+        """RL-4 `roads_material` op: the ground material (asphalt, bare bed, clearing: the corridors' sites) of the LOD 9 patches the road
+        corridors moved by the `roads` ops since the last call reach, the old and the new corridor (material-only LTP1 payloads, reply like
+        `paint`). The editor sends it when a final `roads` reply says "material_pending", then `lt apply` per payload, then `world vegx 4`."""
+        t0 = time.perf_counter()
+        stroke, out = int(req.get("stroke", 0)), req["out"]
+        r = self.current_roads()
+        rep = {"ok": True, "stroke": stroke, "patches": [], "skipped": [], "ms": {}}
+        if self.released:                                    # review #1: the rects stay pending for after the build
+            rep.update(skipped=[{"skipped": RELEASED}], settle=RELEASED, released=True)
+            r = None
+        if r is None or not r.material_rects:
+            rep["ms"]["op"] = round(1000 * (time.perf_counter() - t0), 1)
+            return rep
+        argv = lt_ground.pass_argv(r.build)
+        if argv is None or lt_ground.follows_corridors(argv):
+            why = ("the build has no saved terrain pass: the settle brings the road material" if argv is None else
+                   "the LOD 9 mesh of this build follows the corridors (finer quads under roads): the settle brings the road material")
+            rep["skipped"] = [{"skipped": why}]
+            r.material_rects = []
+            rep["ms"]["op"] = round(1000 * (time.perf_counter() - t0), 1)
+            return rep
+        with contextlib.redirect_stdout(io.StringIO()):          # (terrain_gen prints; stdout is the reply channel)
+            t1 = time.perf_counter()
+            self.material_ground(r.build)
+            rep["ms"]["ready"] = round(1000 * (time.perf_counter() - t1), 1)
+            t2 = time.perf_counter()
+            rep["patches"], rep["skipped"] = self.material(r.material_rects, [], stroke, out, "roads")
+            rep["ms"]["material"] = round(1000 * (time.perf_counter() - t2), 1)
+        r.material_rects = []
+        rep["ms"]["op"] = round(1000 * (time.perf_counter() - t0), 1)
+        return rep
+
+    # -- RL-10: the baked vegetation the live corridors clear (build/rl10/plan.md)
+    def veg_file(self, lod, hx, hz):
+        """(lt_ground.instance_blocks of the file the game loaded for patch (lod, hx, hz) or None, its source: path, "vanilla" or "none"),
+        decoded once per file and again when another file is loaded there now (the copy changed, appeared or went)."""
+        k = (lod, hx, hz)
+        here = self.where(hx, hz, lod)
+        hit = self.veg_files.get(k)
+        if hit is None or hit[0] != here:
+            data, tag, _stamp = self.source(hx, hz, lod)
+            hit = self.veg_files[k] = (here, tag, lt_ground.instance_blocks(data) if data is not None else None)
+        return hit[2], hit[1]
+
+    def veg_release(self):
+        """Close the veg rule's runs (their height fields map the build's heightmap on a big world); the files they had mapped."""
+        held = []
+        for g in self.veg_grounds.values():
+            held += g.release()
+        self.veg_grounds = {}
+        return held
+
+    def veg_counts(self):
+        """The reply counts of the live veg sets: "removed" (instances cleared in blocks the game applied), "pending" (blocks sent and not
+        applied yet: no answer, kept for their stream-in, or refused and owed), "pending_removed" (their instances), "kept" (blocks the DLL
+        keeps for their stream-in)."""
+        st = list(self.veg_sent.values())
+        pend = [v for v in st if v[3] != "applied"]
+        return {"removed": sum(len(v[2]) for v in st if v[3] == "applied"), "pending": len(pend),
+                "pending_removed": sum(len(v[2]) for v in pend), "kept": sum(v[3] == "kept" for v in st)}
+
+    def veg_ack(self, req):
+        """`veg_ack` op (RL-10, rl47-lag.md §14): the game's answer to `veg set` per block, mapped by the editor from the DLL's reply:
+        {"blocks": [{"stream_lod", "tile": [tx, tz, tl], "layer": hex, "result": "applied" | "kept" | "refused", "why"?}]}. "applied": the
+        game holds the set (a restore's record goes); "kept": the DLL keeps it and applies it at its stream-in (pending, not sent again);
+        "refused": owed, the next `roads_veg` sends what the game lacks again (a "stale base" refusal re-reads the file first). Opens no
+        file (also while released). Reply {"ok", "acked": {"applied", "kept", "owed", "unknown"}} + the counts of `roads_veg`."""
+        n = {"applied": 0, "kept": 0, "owed": 0, "unknown": 0}
+        for b in req.get("blocks") or []:
+            tx, tz, tl = (int(v) for v in b["tile"])
+            L = int(b["stream_lod"])
+            key = (L, tx, tz, tl, int(str(b["layer"]), 16))
+            v = self.veg_sent.get(key)
+            res = b.get("result")
+            if v is None or res not in ("applied", "kept", "refused"):
+                n["unknown"] += 1
+                continue
+            if res == "applied":
+                if v[2]:
+                    self.veg_sent[key] = v[:3] + ("applied",)
+                else:
+                    del self.veg_sent[key]                    # the file's list is back: nothing live here any more
+                n["applied"] += 1
+            elif res == "kept":
+                self.veg_sent[key] = v[:3] + ("kept",)
+                n["kept"] += 1
+            else:
+                self.veg_sent[key] = v[:3] + ("owed",)
+                if str(b.get("why", "")).startswith("stale base"):
+                    self.veg_files.pop((L, tx >> (L - tl), tz >> (L - tl)), None)
+                n["owed"] += 1
+        return dict({"ok": True, "acked": n}, **self.veg_counts())
+
+    def roads_veg(self, req):
+        """RL-10 `roads_veg` op (build/rl10/plan.md §1-§4): the VEG1 payload of the baked instance blocks whose removal set changed. The sets
+        are lt_ground.veg_blocks (the build's own rule on the build's runs with the live sites), against the files the game loaded, from
+        scratch per call for every block the corridor changes since the last call reach (LiveRoads.veg_rects: old and new line) and every
+        block that holds a live set now (an undo gives it a smaller one), plus req["stale"] (blocks `veg set` refused: their files are read
+        again and they are sent whatever was sent before, an empty set too). A block is sent when its set differs from the last one sent
+        (an empty set after a non-empty one = the file's list back), when `veg_ack` said the game refused it ("owed"), or when it is
+        "stale"; a block of another file than the one the last set was made against (a settle's install: the DLL drops its state, "the
+        file wins") counts as never sent. A sent block is pending until `veg_ack` says the game applied it ("kept": the DLL keeps it for its
+        stream-in, so it is not sent again; "removed" counts applied blocks only); a restore's record goes once it is applied."""
+        t0 = time.perf_counter()
+        stroke, out = int(req.get("stroke", 0)), req["out"]
+        rep = {"ok": True, "stroke": stroke, "payload": None, "blocks": 0, "removed": 0, "restored": 0, "rest_at_settle": False,
+               "skipped": [], "ms": {}}
+        stale = {tuple(int(v) for v in b) for b in req.get("stale", [])}        # (stream LOD, tx, tz, tile LOD)
+        for L, tx, tz, tl in stale:
+            self.veg_files.pop((L, tx >> (L - tl), tz >> (L - tl)), None)
+        r = None if self.released else self.current_roads()
+        if self.released:                                    # review #1: the rects stay for after the build
+            rep.update(skipped=[{"tile": None, "why": RELEASED}], settle=RELEASED, released=True)
+        if r is None:
+            rep.update(self.veg_counts())
+            rep["ms"]["op"] = round(1000 * (time.perf_counter() - t0), 1)
+            return rep
+        tiles = {(k[0], k[3], k[1], k[2]) for k in self.veg_sent} | {(L, tl, tx, tz) for L, tx, tz, tl in stale}
+        if r.veg_rects or tiles:
+            if self.veg_build != r.build:
+                self.veg_release()
+                self.veg_build = r.build
+            t1 = time.perf_counter()
+            got, rep["skipped"] = lt_ground.veg_blocks(r.build, r.write_sites(), r.veg_rects, self.veg_file, self.veg_grounds, tiles,
+                                                       self.held_heightmap(r.build))
+            rep["ms"]["rule"] = round(1000 * (time.perf_counter() - t1), 1)
+            seen = {g[0] for g in got}
+            for k in [k for k in self.veg_sent if (k[0], k[3], k[1], k[2]) in tiles and k not in seen]:
+                del self.veg_sent[k]                          # its block is gone from the file the game loads now (another file)
+            blocks, sent = [], {}
+            for key, count, crc, rem in got:
+                L, tx, tz, tl, name = key
+                here = self.veg_files[(L, tx >> (L - tl), tz >> (L - tl))][0]
+                last = self.veg_sent.get(key)
+                if last is not None and (last[0] != here or last[1] != crc):
+                    last = None                               # another file than the set was made against: the game holds its list
+                    self.veg_sent.pop(key)
+                owed = key[:4] in stale or (last is not None and last[3] == "owed")     # refused: what the game lacks, whatever it is
+                if not owed and tuple(rem) == (last[2] if last is not None else ()):
+                    continue                                  # (sent, kept for its stream-in or applied: not again)
+                blocks.append({"stream_lod": L, "tile": [tx, tz, tl], "layer": "%08x" % name, "count": count, "base": crc, "remove": rem})
+                sent[key] = (here, crc, tuple(rem), "sent")
+                rep["restored"] += not rem
+            if blocks:
+                os.makedirs(out, exist_ok=True)
+                path, n = os.path.join(out, "veg_%d.json" % stroke), 1
+                while os.path.exists(path):                  # (the editor may still retry an earlier payload of this stroke)
+                    n += 1
+                    path = os.path.join(out, "veg_%d_%d.json" % (stroke, n))
+                with open(path + ".tmp", "w", encoding="utf-8") as fh:
+                    json.dump({"format": "VEG1", "stroke": stroke, "blocks": blocks}, fh)
+                os.replace(path + ".tmp", path)
+                self.veg_sent.update(sent)                    # (a restore too: pending until the game applied it)
+                rep["payload"], rep["blocks"] = path, len(blocks)
+            rep["rects"] = [[float(v) for v in x] for x in r.veg_rects]     # the corridors this call looked at: the editor's `world vegx 4` covers them only
+            r.veg_rects = []
+        rep.update(self.veg_counts())
+        own = r.build_sites()[1]
+        rep["rest_at_settle"] = any(name in own for name in r.live_corridors)
+        rep["ms"]["op"] = round(1000 * (time.perf_counter() - t0), 1)
+        return rep
+
+
+# ---------------------------------------------------------------- live roads (RL-3, docs/research/RL_roads_live.md §2, §3, §3.5a)
+
+RLP1 = b"RLP1"
+ROAD_BLOCK = 128            # nodes per side of a live bake block (256 m); the bake's bytes do not depend on it (RD-1)
+TILE_REACH = 48.0           # m round a curve's samples whose ground decides its corridor (the bank grows with the cut: a sculpt there re-plans it)
+
+
+class Settle(Exception):
+    """An edit the live path does not apply (RL doc §3.6): the auto-settle builds it. The message is the reason the editor shows."""
+
+
+_STATE_JSON = {}            # path -> ((mtime, size), parsed JSON or None): the files build_state reads, re-read when they change
+_STATE_HASH = {}            # manifest path -> ((mtime, size), mergeinstall.build_hash)
+
+
+def _stat(p):
+    try:
+        s = os.stat(p)
+    except OSError:
+        return None
+    return (s.st_mtime_ns, s.st_size)
+
+
+def _json_at(p):
+    st = _stat(p)
+    hit = _STATE_JSON.get(p)
+    if hit is None or hit[0] != st:
+        v = None
+        if st is not None:
+            try:
+                with open(p, encoding="utf-8") as fh:
+                    v = json.load(fh)
+            except (OSError, ValueError):
+                v = None
+        hit = _STATE_JSON[p] = (st, v)
+    return hit[1]
+
+
+def build_state(bd, root):
+    """(None, manifest hash) when the game holds build `bd` (review #5): the first --root `root` is the build's own out/ folder, or, through
+    the merger's layout of `root` (the dropzone), special-mods/<project>/mod.json has this build's hash (mergeinstall.build_hash: the publish
+    commits only when the install went through) and the project is in the installed profile. Else (why, hash or None): no manifest.json (a
+    build of it is running or failed: build.py removes it before the first step and writes it last) or another build installed. Files are
+    re-read only when they change (a stat per file and op)."""
+    bd = os.path.abspath(bd)
+    mp = os.path.join(bd, "manifest.json")
+    man = _json_at(mp)
+    if man is None:
+        return ("no build of this project in %s (no manifest.json: never built, or a build of it is running or failed): the next Play "
+                "or settle builds it" % bd, None)
+    _editor_path()
+    import mergeinstall
+    st = _stat(mp)
+    hit = _STATE_HASH.get(mp)
+    if hit is None or hit[0] != st:
+        hit = _STATE_HASH[mp] = (st, mergeinstall.build_hash(man))
+    h = hit[1]
+    if own_out(bd, root):
+        return None, h
+    ih, why = installed_build(man["project"], root)
+    if ih != h:
+        return ("the game holds another build of %s than %s (a Build without Play, or an install that failed): the next Play or settle "
+                "installs it" % (man["project"], bd), h)
+    return why, h
+
+
+def own_out(bd, root):
+    """The first --root is the build's own out/ folder (the game reads the build directly: no install, no merger layout)."""
+    return root is None or os.path.normcase(os.path.abspath(root)) == os.path.normcase(os.path.join(os.path.abspath(bd), "out"))
+
+
+def held_build(bd, project, root):
+    """(hash of the build of `project` the game holds now, why it does not count or None): the installed mod's (special-mods mod.json, the
+    merger's layout of `root`), or the build folder's own when the game reads its out/ (own_out); hash None while that is not known (own_out
+    with a build of the folder running: no manifest)."""
+    if own_out(bd, root):
+        return build_state(bd, root)[1], None
+    return installed_build(project, root)
+
+
+def installed_build(project, root):
+    """(build_hash of the install of `project` the game holds: special-mods/<project>/mod.json in the merger's layout of the dropzone
+    `root`, or None; None or why the project is not in the installed profile)."""
+    _editor_path()
+    import mergeinstall
+    lay = mergeinstall.layout(dz=root)
+    name = mergeinstall.mod_name(project)
+    meta = _json_at(os.path.join(lay.mods, name, "mod.json")) or {}
+    rec = _json_at(lay.record) or {}
+    prof = None
+    if rec.get("profile"):
+        _, core, _, _ = mergeinstall._mm()
+        prof = _json_at(core.profile_path(lay, rec["profile"]))
+    if not prof or name not in prof.get("mods", []):
+        return meta.get("build_hash"), "%s is not in the profile installed in %s (%s): Play installs it" % (project, lay.dropzone, rec.get("profile"))
+    return meta.get("build_hash"), None
+
+
+def without_new_joins(new, old):
+    """The curves `new` without the junction rows the curves `old` (the installed build) do not have. A new join needs a new road object (the other road is
+    split at the node), a junction model and a graph node: the settle's. Until then the roads go live as plain roads, which is exact for the road that was moved
+    (its end lies on the node already, and an end at a T keeps the straight handle of a dead end)."""
+    had = {cv["name"]: [json.dumps(j, sort_keys=True) for j in cv.get("junctions") or []] for cv in old}
+    out = []
+    for cv in new:
+        rows = cv.get("junctions") or []
+        keep = [j for j in rows if json.dumps(j, sort_keys=True) in had.get(cv["name"], [])]
+        if len(keep) != len(rows):
+            cv = dict(cv, junctions=keep)
+            if not keep:
+                del cv["junctions"]
+        out.append(cv)
+    return out
+
+
+def pack_pieces(stroke, layer, pieces, junctions=()):
+    """An RLP1 piece file (RL doc §3.5a): "RLP1", u32 json_len, JSON {stroke, layer, pieces: [{oid, name, loc, world, spline {offset, n},
+    arrays {ten names: {offset, n}}, fade, file_crc}]}, then per piece its spline (f32 x, y, z, w per control point, both handles) and its
+    ten arrays (f32, opacity / texture_index u8; n 0 = empty), each blob 16-byte aligned, offsets from the first byte after the JSON."""
+    import r6_build
+    blobs, metas = [], []
+    off = 0
+
+    def blob(b):
+        nonlocal off
+        o = off
+        blobs.append(b)
+        off += (len(b) + 15) & ~15
+        return o
+    for p in pieces:
+        sp = np.ascontiguousarray(p["spline"], "<f4")
+        m = {"oid": p["oid"], "name": p["name"], "loc": p["loc"], "world": [float(v) for v in p["world"]],
+             "spline": {"offset": blob(sp.tobytes()), "n": int(sp.shape[0])}, "arrays": {}, "fade": [float(v) for v in p["fade"]],
+             "file_crc": p.get("file_crc")}
+        for key, _, byte in r6_build.ROAD_ARRAYS:
+            v = p["arrays"][key]
+            m["arrays"][key] = {"offset": blob(bytes(v) if byte else np.asarray(v, "<f4").tobytes()), "n": len(v)}
+        metas.append(m)
+    meta = {"stroke": stroke, "layer": layer, "pieces": metas}
+    if junctions:                                             # RL-9 (build/rl9/contract.md §1): after the pieces' data
+        import junction_place
+        jm, jb = junction_place.rlp1_entries(junctions, offset=off)
+        meta["junctions"] = jm
+        blobs += jb
+    return pack(RLP1, meta, blobs)
+
+
+def read_pieces(data):
+    """The pieces of an RLP1 file's bytes, decoded: [{oid, name, loc, world, spline (N, 4) float32, arrays {name: list}, fade, file_crc}]."""
+    import r6_build
+    meta, body = unpack(data, RLP1)
+    out = []
+    for m in meta["pieces"]:
+        sp = m["spline"]
+        p = dict(m, spline=np.frombuffer(body, "<f4", count=4 * sp["n"], offset=sp["offset"]).reshape(-1, 4), arrays={})
+        for key, _, byte in r6_build.ROAD_ARRAYS:
+            a = m["arrays"][key]
+            raw = body[a["offset"]:a["offset"] + a["n"] * (1 if byte else 4)]
+            p["arrays"][key] = list(raw) if byte else list(np.frombuffer(raw, "<f4").astype(float))
+        out.append(p)
+    return meta, out
+
+
+def piece_key(v):
+    """What the game holds of a road piece, as one comparable value: the RTPC bytes RL-1 writes (world, spline, arrays, fade)."""
+    return (tuple(v["world"]), np.ascontiguousarray(v["spline"], "<f4").tobytes(),
+            tuple((k, tuple(v["arrays"][k])) for k in sorted(v["arrays"])), tuple(v["fade"]))
+
+
+def bundle_parts(data):
+    """[(entry name, bytes or None (a reference), size)] of a .nl's bytes (raw SARC or AAF), in file order."""
+    from asset_bundles import sarc_entries
+    from asset_names import aaf_decompress
+    d = aaf_decompress(data)
+    ents = sarc_entries(d)
+    if ents is None:
+        raise ValueError("not a SARC bundle")
+    return [(n, d[o:o + s] if o else None, s) for n, o, s in ents]
+
+
+def is_road_node(n):
+    """A CRoadObject of a roads location (what the live path sends): a spline and an object id."""
+    import r6_build
+    return n.get(r6_build.SPLINE) is not None and n.get(r6_build.OID) is not None
+
+
+def same_tree(a, b):
+    """Two lists of RTPC nodes are equal (names, props, children)."""
+    return len(a) == len(b) and all(x.name == y.name and x.props == y.props and same_tree(x.children, y.children) for x, y in zip(a, b))
+
+
+def is_junction_node(n):
+    """A CJunctionObject of a roads location (RL-9: what the piece file's "junctions" re-pose)."""
+    import junction_place
+    return n.get(junction_place.CLASS) == b"CJunctionObject"
+
+
+def _f32(a):
+    return None if a is None else np.ascontiguousarray(a, "<f4").tobytes()
+
+
+def same_junction(held, e):
+    """The game shows junction entry `e` (junction_place.live_entries) when it holds `held` ({"show", "world", "palette"}): the same
+    show, and with show the same world and palette float32 bytes."""
+    if bool(held["show"]) != bool(e["show"]):
+        return False
+    return not e["show"] or (_f32(held["world"]) == _f32(e["world"]) and _f32(held["palette"]) == _f32(e["palette"]))
+
+
+def junction_crc(e):
+    import junction_place
+    return junction_place.crc(e["world"], e["palette"])
+
+
+_SCHEMA = []
+
+
+def saved_types(entities):
+    """The road / rail entities as the editor sends them, with the number types the builder reads from the saved project: Godot's
+    JSON.parse_string (live_roads.gd entities_of) makes every number a float, while the project file keeps ints where the editor's value is
+    an int (JsonOut): the props the schema types "int" (segments, trains, seeds, sort bias) and the junctions' point indices (`at`,
+    `to.point`: r6_track.point_index takes an int). Those integral floats become ints again, so no builder function sees a float there
+    (rl-roleplay Europe: "junction at 86.0 is not a point of its 175 points"); everything else is left as it came."""
+    def as_int(v):
+        return int(v) if isinstance(v, float) and v.is_integer() else v
+    if not _SCHEMA:
+        _editor_path()
+        import jc3proj
+        _SCHEMA.append({k: {q["name"] for q in d.get("props", []) if q.get("type") == "int"} for k, d in jc3proj.load_schema()["kinds"].items()})
+    ints = _SCHEMA[0]
+    out = []
+    for e in entities:
+        props = dict(e.get("props") or {})
+        for k in ints.get(e.get("kind"), ()):
+            if k in props:
+                props[k] = as_int(props[k])
+        if isinstance(props.get("junctions"), list):
+            js = []
+            for j in props["junctions"]:
+                j = dict(j) if isinstance(j, dict) else j
+                if isinstance(j, dict):
+                    if "at" in j:
+                        j["at"] = as_int(j["at"])
+                    if isinstance(j.get("to"), dict) and "point" in j["to"]:
+                        j["to"] = dict(j["to"], point=as_int(j["to"]["point"]))
+                js.append(j)
+            props["junctions"] = js
+        out.append(dict(e, props=props))
+    return out
+
+
+def _editor_path():
+    ed = os.path.normpath(os.path.join(HERE, "..", "editor"))
+    if ed not in sys.path:
+        sys.path.insert(0, ed)
+
+
+class LiveRoads:
+    """RL-3: the roads of one built layer as the game holds them live, and the ground under them.
+
+    Bound to a build (BUILD_DIR/manifest.json names the project) and one island layer: its `pads.npy` (the ground before any road) and
+    `heightmap.npy` (the installed bake) memory-mapped when big, the build's curve files as the live curve set (build order), the tracks step's
+    road specs, and per curve its corridor member (dense line, bank widths, the nodes each sample reaches): the spatial index that picks the
+    curves a window needs in a millisecond. The worker's sculpt tiles (the live sculpt delta) stay apart; the TOTAL tiles the LT payloads are
+    made from are composed here (RL doc §2):
+
+        total = bake(pads + sculpt, live curves) - heightmap.npy
+
+    per node, which is the plain sculpt delta wherever no corridor reaches (bit for bit: there the node's sculpt value is taken as it is)."""
+
+    def __init__(self, worker, build_dir, layer_id=None, build_hash=None):
+        _editor_path()
+        import jc3proj as jp
+        import r6_track
+        import worldlayout
+        self.w = worker
+        self.build = os.path.abspath(build_dir)
+        self.hash = build_hash    # the build this binding was made from (decision #4: valid while the game holds it, stale())
+        mp = os.path.join(self.build, "manifest.json")
+        if not os.path.exists(mp):
+            raise Settle("no build of this project yet: the first Play builds it")
+        man = json.load(open(mp, encoding="utf-8"))
+        self.project = man.get("project")
+        pp = man["project_path"]
+        self.proj = jp.Project(pp if os.path.isabs(pp) else os.path.join(WS, pp))
+        lays = [l for l in self.proj.layers if l.get("kind") == "island" and l.get("enabled", True) and (not layer_id or l["id"] == layer_id)]
+        if len(lays) != 1:
+            raise Settle("layer %s is not one island layer of %s" % (layer_id, self.proj.name))
+        self.layer = lays[0]
+        w = self.proj.world
+        worldlayout.configure(w["size"], w["origin"], tuple(w["maps"]), w["pda_size"])
+        ox, oz = jp.layer_origin(self.layer)
+        self.cell = (int((ox - worldlayout.OX) // worldlayout.CELL12), int((oz - worldlayout.OZ) // worldlayout.CELL12))
+        work = os.path.join(self.build, "layers", os.path.basename(self.layer["_dir"]), "work")    # a build of several island layers
+        self.work = work if os.path.isdir(work) else os.path.join(self.build, "work")
+        hdir = os.path.join(self.work, "heightmap")
+        self.pads_path, self.h_path = os.path.join(hdir, "pads.npy"), os.path.join(hdir, "heightmap.npy")
+        if not (os.path.exists(self.pads_path) and os.path.exists(self.h_path)):
+            raise Settle("the build has no baked ground (pads.npy / heightmap.npy): the next Play builds it")
+        self.open_files()
+        lst = os.path.join(hdir, "curves.txt")                # the build's order (the bake applies the curves in it)
+        if os.path.exists(lst):
+            names = [os.path.basename(l.strip())[:-len(".curve.json")] for l in open(lst, encoding="utf-8") if l.strip()]
+        else:                                                 # a build before curves.txt: the project's order (heightmap.curves)
+            ents = [e for e in self.layer["_entities"] if e["kind"] in ("road", "rail")]
+            names = [cv["name"] for _, cv, _ in self.specs(ents)[1]] if ents else []
+        self.cvs = [json.load(open(os.path.join(hdir, n + ".curve.json"))) for n in names]
+        self.nets, self.classes = r6_track.resolve(self.cvs)
+        spec = os.path.join(self.work, "tracks", "spec.json")
+        spec = json.load(open(spec, encoding="utf-8")) if os.path.exists(spec) else {}
+        self.cfgs = {c.get("entity", c.get("name")): c for c in spec.get("roads", [])}
+        self.loc_cfg = spec.get("road_location")
+        self.members = {}         # curve name -> (key, CorridorMember, reach box (r0, r1, c0, c1) or None, tiles its ground lies on)
+        self.files = {}           # location -> {oid: road_values} of the installed .nl (the build's out)
+        self.raw = {}             # location -> that .nl's bytes as read (what the game loaded: R2a `roads_held` compares a new build with it)
+        self.held = {}            # oid -> road_values the game holds now (the installed file's until a piece is sent)
+        self.pending = set()      # roads whose pieces a preview sent since the last final op (the final op sends them as committed)
+        self.unsure = set()       # review #3: oids the game may not hold (`ack` "oids"): the next op sends them whatever `held` says
+        self.resend = set()       # their roads (the next op includes them even when they did not move)
+        self.road_of = {}         # oid -> road (curve name) of every piece sent
+        self.jfiles = {}          # RL-9: location -> {junction oid: junction_place.installed() values + "loc"} of the installed .nl
+        self.jheld = {}           # junction oid -> {"show", "world", "palette", "crc"} the game holds since this binding sent it
+        self.jroads = {}          # junction oid -> the roads at its node (`ack` false on it: their next op sends it again)
+        self.old_junc = None      # (road order, {node key: the binding's plan object}, roads covered, nets, classes): live_entries' old side
+        self.sites_file = os.path.join(hdir, "sites.json")   # the build's sites (pads + corridors) its terrain step read
+        self.sites_spec = None    # that file, read on the first corridor a final op moves
+        self.live_corridors = {}  # RL-4: corridor name -> its terrain_sites entry as the live curves make it (only the moved ones)
+        self.sites_v = 0          # bumped when live_corridors changes
+        self.sites_out = None     # the folder of the last final op (the live sites file goes there)
+        self.sites_written = None  # (sites_v, path) of the live sites file last written
+        self.material_rects = []  # world rects round the corridor changes no `roads_material` op has made yet (RL-4)
+        self.veg_rects = []       # the same rects no `roads_veg` op has looked at yet (RL-10)
+        self.graph = None         # RL-7: (adf, lib, decoded values, index of the network's first edge) of the live road graph
+        self.graph_roads = set()  # roads whose graph edges changed since the last `roads_graph` write
+        self.graph_reload = False  # a graph node moved since then (the game needs the graph before the settle)
+        self.graph_off = None     # why the graph cannot follow live any more (until the next bind): the settle writes it
+        self.seq = 0
+        self.ground_v = None
+        t0 = time.perf_counter()
+        self.index(self.cvs, self.nets, commit=True)
+        import road_rules
+        self.lines = road_rules.Lines(self.cvs, self.nets)     # the crossing hint's dense lines, kept between edits: made now (Europe
+        for k in range(len(self.lines)):                       # 0.3 s), not when the first failing rule asks for all of them; and their
+            self.lines[k]                                      # boxes, which road_rules.affected tests every road by (review #6)
+            self.lines.box(k)
+        if any(cl["ends"] in (3, 4) for cl in self.classes.values()):
+            import r6_build
+            r6_build.store()                                   # the archive the junction models come from (0.6 s to open): now, not on the first drag
+        # decision #4: everything the binding reads of the build folder is read now: a later build replaces these files (the binding must keep
+        # answering for the install the game holds, also when that build is cancelled half way)
+        self.build_sites()
+        netp = os.path.join(self.work, "tracks", "network.json")
+        self.net_gids = None
+        if os.path.exists(netp):
+            with open(netp, encoding="utf-8") as fh:
+                self.net_gids = [gid for r in json.load(fh)["roads"] for gid in r["edges"]]
+        self.ms_bind = round(1000 * (time.perf_counter() - t0), 1)
+
+    # -- the build's files (mapped while bound and shared: a build replaces them under the maps, decision #4)
+    def open_files(self):
+        """Map (or read: r6_track.HM's size rule) the build's pads.npy and map heightmap.npy, shared (sharedfile, decision #4): a build replaces
+        the files under the maps, which keep the bytes they were opened with."""
+        import r6_track
+        import sharedfile
+        self.hm = r6_track.HM(self.pads_path, r6_track.cell_origin({"--cell": "%d,%d" % self.cell}))
+        self.h = sharedfile.load(self.h_path)
+        self._ground, self.ground_v = None, None
+        if abs(self.hm.px - STEP) > 1e-9 or self.h.shape != (self.hm.rows, self.hm.cols):
+            raise Settle("the layer's heightmap is not on the live terrain's 2 m grid (terrain.bake_res 2049)")
+
+    def held_hash(self):
+        """held_build of this binding's build and project: (hash of the build the game holds, why it is not this binding's or None)."""
+        return held_build(self.build, self.project, self.w.roots[0] if self.w.roots else None)
+
+    def stale(self):
+        """The game holds another build than this binding's (an install, review #5): it must be made again. A build of the folder that runs or was
+        cancelled is not one (decision #4: the binding keeps answering for the install)."""
+        h, why = self.held_hash()
+        return why is not None or (h is not None and h != self.hash)
+
+    @property
+    def released(self):
+        return self.h is None
+
+    def release(self):
+        """Close the maps of the build's files (Windows refuses to replace a mapped file); the live state (curve set, corridors, pieces held,
+        pending material / graph, the decoded graph: bytes, no file) stays. Worker.bind maps them again. Returns the paths that were mapped."""
+        held = []
+        if self.hm is not None and self.hm.mapped:
+            held.append(self.pads_path)
+        if self.h is not None:
+            held.append(self.h_path)
+        self.hm = self.h = self._ground = None
+        self.ground_v = None
+        return held
+
+    # -- what the build's code says about entities
+    def specs(self, entities):
+        """(sub-build, curves [(entity, curve spec, path)], road_check.Issues) of road / rail entities as the editor holds them: the build's own
+        flattening (steps/heightmap.curves) on a project whose layer holds only them."""
+        _editor_path()
+        import copy as _copy
+        import road_check
+        from steps.context import Build
+        lay = dict(self.layer)
+        lay["_entities"] = entities                           # (read only: flatten copies the props it hands out)
+        proj = _copy.copy(self.proj)
+        proj.layers = [lay]
+        b = Build(proj, os.path.join(WS, "build", "rl_live", "sub"), None, None, True, 1, layer=lay, extra_layers=False)   # (writes nothing)
+        b.pool.shutdown(wait=False)
+        cs, issues = road_check.line_curves(b)
+        return b, cs, issues
+
+    # -- the ground and the corridor members
+    def tile_box(self, px, pz):
+        """(r0, c0) of the node at tile (px, pz) node (j = 255, i = 0) in the layer's heightmap (row 0 = Z max: tile row j is node row
+        R0 - j with R0 = the row of the tile's first row), and R0."""
+        import worldlayout
+        ox, oz = worldlayout.patch_origin(px, pz, 512)
+        c0 = int(round((ox - self.hm.x0) / STEP))
+        R0 = int(round((self.hm.z0 + self.hm.depth - oz) / STEP))
+        return R0 - (TILE - 1), c0, R0
+
+    def tiles_over(self, r0, r1, c0, c1):
+        """The tiles (px, pz) holding the nodes rows r0:r1, columns c0:c1."""
+        import worldlayout
+        xs = (self.hm.x0 + STEP * c0, self.hm.x0 + STEP * (c1 - 1))
+        zs = (self.hm.z0 + self.hm.depth - STEP * (r1 - 1), self.hm.z0 + self.hm.depth - STEP * r0)
+        p0, p1 = worldlayout.patch_of(xs[0], zs[0], 512), worldlayout.patch_of(xs[1], zs[1], 512)
+        return [(px, pz) for pz in range(p0[1], p1[1] + 1) for px in range(p0[0], p1[0] + 1)
+                if 0 <= px < self.w.grid and 0 <= pz < self.w.grid]
+
+    def overlay(self, base, tiles):
+        """r6_track.Overlay of `base` with the tiles {(px, pz): (256, 256) float32, row = z} added where they lie on the layer."""
+        import r6_track
+        ov = r6_track.Overlay(base)
+        for (px, pz), t in tiles.items():
+            r0, c0, _ = self.tile_box(px, pz)
+            a = np.asarray(t, np.float64)[::-1]
+            q0, q1 = max(0, -r0), min(TILE, self.hm.rows - r0)
+            s0, s1 = max(0, -c0), min(TILE, self.hm.cols - c0)
+            if q0 < q1 and s0 < s1:
+                ov.add(r0 + q0, c0 + s0, a[q0:q1, s0:s1])
+        return ov
+
+    def ground(self):
+        """The ground the bake starts from: pads.npy plus the live sculpt (an HM; the plain pads while nothing is sculpted)."""
+        if self.w.sculpt_v != self.ground_v:
+            self.ground_v = self.w.sculpt_v
+            self._ground = self.hm.with_nodes(self.overlay(self.hm.a, self.w.sculpt)) if self.w.sculpt else self.hm
+        return self._ground
+
+    def live_nodes(self):
+        """The heightmap the game shows now, as nodes: heightmap.npy plus the TOTAL tiles."""
+        return self.overlay(self.h, self.w.tiles) if self.w.tiles else self.h
+
+    def member(self, k, cvs, nets, alone, cache=None):
+        """((cv, net, alone), CorridorMember, reach box, tiles) of curve k of a network; from the cache when the curve is the same there
+        (r6_track.same_curve) and baked the same way (a step of its own or not): r6_track.bake_members' rule, the identity curve_diff reads."""
+        import r6_track
+        cv, net, al = cvs[k], nets[k], bool(alone[k])
+        hit = (cache if cache is not None else self.members).get(cv.get("name"))
+        if hit is not None and hit[0][2] == al and r6_track.same_curve(hit[0][:2], (cv, net)):
+            return hit
+        m = r6_track.CorridorMember(self.ground(), cv, r6_track.bake_dense(cv, net, al))
+        return self.with_box((cv, net, al), m)
+
+    def with_box(self, key, m):
+        import worldlayout
+        ok = (m.r0 < m.r1) & (m.c0 < m.c1) & ~m.deck
+        box = (int(m.r0[ok].min()), int(m.r1[ok].max()), int(m.c0[ok].min()), int(m.c1[ok].max())) if ok.any() else None
+        tiles = set()
+        if len(m.D):
+            P = m.D[::4]
+            for dx in (-TILE_REACH, 0.0, TILE_REACH):
+                for dz in (-TILE_REACH, 0.0, TILE_REACH):           # worldlayout.patch_of on every point at once (the same floor)
+                    t = np.stack([(P[:, 0] + dx - worldlayout.OX) // 512, (P[:, 2] + dz - worldlayout.OZ) // 512], 1).astype(np.int64)
+                    tiles |= set(map(tuple, np.unique(t, axis=0).tolist()))
+        return (key, m, box, tiles)
+
+    @staticmethod
+    def alone(nets):
+        """{curve index: True when the bake applies it as a step of its own} (r6_track.bake_steps: joined curves are one step)."""
+        import r6_track
+        return {i: len(st) == 1 for st in r6_track.bake_steps(nets) for i in st}
+
+    def index(self, cvs, nets, commit=False):
+        """The members of every curve of a network (cached ones reused): {curve index: entry}. commit: they become the cache."""
+        alone = self.alone(nets)
+        out = {k: self.member(k, cvs, nets, alone) for k in range(len(cvs))}
+        if commit:
+            self.members = {cvs[k].get("name"): e for k, e in out.items()}
+        return out
+
+    def block_box(self, k):
+        B = ROAD_BLOCK
+        return k[0] * B, min((k[0] + 1) * B, self.hm.rows), k[1] * B, min((k[1] + 1) * B, self.hm.cols)
+
+    def reaching(self, entries, boxes):
+        """The curve indices whose member reaches any of the node boxes."""
+        out = {}
+        for k, e in entries.items():
+            rb = e[2]
+            if rb is not None and any(rb[0] < r1 and r0 < rb[1] and rb[2] < c1 and c0 < rb[3] for r0, r1, c0, c1 in boxes):
+                out[k] = e[1]
+        return out
+
+    # -- composing the TOTAL tiles
+    def compose(self, boxes, baked):
+        """The TOTAL tiles on the node boxes recomputed from the ground, the bake of the blocks `baked` ({key: (box, float64 nodes)}) and the
+        installed heightmap: {(px, pz): new tile} (the worker's tiles are not changed: the caller applies them)."""
+        touched = {}
+        bk = list(baked.values())
+        for r0, r1, c0, c1 in boxes:
+            for px, pz in self.tiles_over(r0, r1, c0, c1):
+                tr0, tc0, R0 = self.tile_box(px, pz)
+                a0, a1 = max(r0, tr0, 0), min(r1, tr0 + TILE, self.hm.rows)
+                b0, b1 = max(c0, tc0, 0), min(c1, tc0 + TILE, self.hm.cols)
+                if a0 >= a1 or b0 >= b1:
+                    continue
+                p = np.asarray(self.hm.a[a0:a1, b0:b1], np.float64)
+                h = np.asarray(self.h[a0:a1, b0:b1], np.float64)
+                j0, j1, i0, i1 = R0 - (a1 - 1), R0 - a0 + 1, b0 - tc0, b1 - tc0          # tile rows j1-1 .. j0 = node rows a0 .. a1-1
+                s = self.w.sculpt.get((px, pz))
+                d = np.zeros(p.shape) if s is None else np.asarray(s, np.float64)[j0:j1, i0:i1][::-1]
+                g = p + d
+                b = g.copy()
+                for (q0, q1, e0, e1), a in bk:
+                    u0, u1, v0, v1 = max(a0, q0), min(a1, q1), max(b0, e0), min(b1, e1)
+                    if u0 < u1 and v0 < v1:
+                        b[u0 - a0:u1 - a0, v0 - b0:v1 - b0] = a[u0 - q0:u1 - q0, v0 - e0:v1 - e0]
+                tot = np.where((b == g) & (h == p), d, b.astype(np.float32).astype(np.float64) - h).astype(np.float32)
+                t = touched.get((px, pz))
+                if t is None:
+                    t = self.w.tiles.get((px, pz))
+                    t = np.zeros((TILE, TILE), np.float32) if t is None else t.copy()
+                t[j0:j1, i0:i1] = tot[::-1]
+                touched[(px, pz)] = t
+        return touched
+
+    def sculpt_changed(self, tiles):
+        """The live sculpt changed on `tiles`: their TOTAL tiles again, and the nodes the banks of the curves on them reach (a bank's width
+        follows the ground under its sample). Returns the tiles written."""
+        import r6_track
+        import road_window
+        with contextlib.redirect_stdout(io.StringIO()):
+            boxes = []
+            for px, pz in tiles:
+                r0, c0, _ = self.tile_box(px, pz)
+                boxes.append((max(r0, 0), min(r0 + TILE, self.hm.rows), max(c0, 0), min(c0 + TILE, self.hm.cols)))
+            B = ROAD_BLOCK                                    # (the tiles' own nodes: every block they lie on)
+            keys = {(br, bc) for r0, r1, c0, c1 in boxes if r0 < r1 and c0 < c1
+                    for br in range(r0 // B, (r1 - 1) // B + 1) for bc in range(c0 // B, (c1 - 1) // B + 1)}
+            new, old_m, new_m = {}, {}, {}
+            alone = self.alone(self.nets)
+            for k, cv in enumerate(self.cvs):
+                e = self.members.get(cv.get("name"))
+                if e is not None and e[3] & set(tiles):
+                    m = self.member(k, self.cvs, self.nets, alone, cache={})          # the same curve on the new ground
+                    new[cv.get("name")] = m
+                    old_m[k], new_m[k] = e[1], m[1]
+            if new_m:                                         # the samples whose bank follows the new ground (review #6: curve_diff)
+                net = (self.cvs, self.nets, self.classes)
+                d = r6_track.curve_diff(net, net, members=(old_m, new_m))
+                boxes += d.windows()
+                keys |= d.blocks(B)
+            self.members.update(new)
+            ents = {k: self.members[cv.get("name")] for k, cv in enumerate(self.cvs)}
+            mem = self.reaching(ents, [self.block_box(k) for k in keys])
+            baked = {}
+            if mem:
+                w = road_window.window(self.ground(), self.cvs, self.nets, self.classes, keys=keys, block=ROAD_BLOCK, members=mem, check=set())
+                baked = w["baked"]
+            got = self.compose(boxes, baked)
+            self.w.tiles.update(got)
+            return set(got)
+
+    # -- the road graph (RL-7)
+    def graph_change(self, moved, new, nets, classes):
+        """A final op changes the graph edges of the moved roads (lengths, samples, RoadInfos: kept for the next `roads_graph` op). True when a
+        graph node moved with them (a piece end: a cut point or its neighbour moved, an insert or extend shifting the cuts, a junction): the
+        game then needs the graph at once (`roads_graph` + reload), else it waits for the settle (RL doc §3.5). Returns (the roads whose
+        edges changed, that bool); edit() keeps them once the op went through."""
+        import r6_track
+
+        def ends(cv, net, cls):
+            out = []
+            for _, _, ca, cb in r6_track.net_segments(cv, net):
+                for c in (ca, cb):
+                    cl = cls[net["keys"][c]]
+                    x = cl["ext"]                             # (a vanilla node keeps its own position: graph_network)
+                    out.append(None if x is not None and x["src"] == "vanilla" else np.asarray(cl["pos"], np.float32).tobytes())
+            return out
+        node, roads = False, set()
+        for k in moved:
+            if new[k]["kind"] != "road":
+                continue
+            roads.add(new[k]["name"])
+            node = node or ends(self.cvs[k], self.nets[k], self.classes) != ends(new[k], nets[k], classes)
+        return roads, node
+
+    def graph_state(self):
+        """What the game's road graph waits for: "reload" (a node moved: `roads_graph`, then the game loads it), "settle" (edges changed, no
+        node: the settle's graph), or None."""
+        if not self.graph_roads:
+            return None
+        return "reload" if self.graph_reload and self.graph_off is None else "settle"
+
+    def graph_load(self):
+        """The live road graph, decoded on the first call from the global/roadgraph.roadgraphc the game loaded (the first --root holding one:
+        the dropzone, so on a profile that merges road graphs the merged file with the other projects' roads, review #2; 2.7 s on Europe;
+        `roads_graph` with "warm" asks for it while the editor is idle), then kept: (adf, lib, values, index of the network's first edge,
+        number of its edges). The network's edges are one run in it (r6_build.network_first: the end of the project's own file, the middle
+        of a merged one), and graph_update on that run gives the merger's bytes for the updated project file (tools/modmerge/ad_graph.py:
+        vanilla's kept edges, then the added ones in mod order; test_rl47.MergedGraph)."""
+        import r6_build
+        if self.graph_off is not None:
+            raise Settle(self.graph_off)
+        if self.graph is None:
+            rel = r6_build.ROAD_GRAPH.split("/")
+            p = next((q for q in (os.path.join(r, *rel) for r in self.w.roots) if os.path.isfile(q)), None)
+            if p is None or self.net_gids is None:             # (net_gids: the binding's work/tracks/network.json, read at bind)
+                raise Settle("the game has no road graph of this build's roads: the settle writes it")
+            adf, lib, vals = r6_build.load_adf(p)
+            gids = self.net_gids
+            first = r6_build.network_first(vals, gids)
+            if first is None:
+                raise Settle("the road graph the game loaded does not hold this build's network (work/tracks/network.json): the settle writes it")
+            self.graph = (adf, lib, vals, first, len(gids))
+        return self.graph
+
+    def graph_write(self, stroke, out):
+        """The `roads_graph` op: the live road graph (graph_load) with the edges of the roads moved since the last write rewritten in place
+        (r6_build.graph_update: the bytes a full graph write of the live network gives), written to OUT/roadgraph_<stroke>_<n>.roadgraphc.
+        Returns the reply dict (without "ok"); raises Settle when the graph cannot follow live."""
+        import hashlib
+        import r6_build
+        from avadf import encode_instances
+        ms = {}
+        t0 = time.perf_counter()
+        if self.graph is None:
+            self.graph_load()
+            ms["decode"] = round(1000 * (time.perf_counter() - t0), 1)
+        adf, lib, vals, first, count = self.graph
+        t1 = time.perf_counter()
+        road_idx = [k for k, cv in enumerate(self.cvs) if cv["kind"] == "road"]
+        only = [j for j, k in enumerate(road_idx) if self.cvs[k]["name"] in self.graph_roads]
+        plan = r6_build.road_pieces([self.cfgs[self.cvs[k]["name"]] for k in road_idx], self.loc_cfg, curves=[self.cvs[k] for k in road_idx],
+                                    only=only)
+        edges, nodes = r6_build.network_edges(plan["roads"], plan["classes"])
+        ms["pieces"] = round(1000 * (time.perf_counter() - t1), 1)
+        t2 = time.perf_counter()
+        try:
+            res = r6_build.graph_update(vals, edges, nodes, first, r6_build.ROAD_GRAPH, count=count)
+        except (ValueError, SystemExit) as e:
+            self.graph = None                                 # (half edited: decoded again next time)
+            raise Settle("road graph: %s" % e)
+        ms["update"] = round(1000 * (time.perf_counter() - t2), 1)
+        t3 = time.perf_counter()
+        encode_instances(adf, vals, lib)
+        ms["encode"] = round(1000 * (time.perf_counter() - t3), 1)
+        self.seq += 1
+        os.makedirs(out, exist_ok=True)
+        path = os.path.join(out, "roadgraph_%d_%d.roadgraphc" % (stroke, self.seq))
+        adf.save(path)
+        with open(path, "rb") as fh:
+            sha = hashlib.sha1(fh.read()).hexdigest()
+        self.graph_roads, self.graph_reload = set(), False
+        ms["total"] = round(1000 * (time.perf_counter() - t0), 1)
+        return {"stroke": stroke, "graph": path, "sha1": sha, "edges": len(res["edges"]), "nodes_moved": len(res["nodes_moved"]),
+                "samples": res["samples"], "settle": None, "ms": ms}
+
+    # -- the live corridors (RL-4: the road material)
+    def build_sites(self):
+        """The build's sites.json (read once), and {corridor name: entry} of it."""
+        if self.sites_spec is None:
+            self.sites_spec = json.load(open(self.sites_file, encoding="utf-8")) if os.path.exists(self.sites_file) else {"sites": [], "corridors": []}
+            self._build_cor = {c["name"]: c for c in self.sites_spec.get("corridors", [])}
+        return self.sites_spec, self._build_cor
+
+    def corridor(self, name):
+        """The terrain_sites entry of corridor `name` as the game shows it now: the live one, else the build's sites.json's (None: absent)."""
+        if name in self.live_corridors:
+            return self.live_corridors[name]
+        return self.build_sites()[1].get(name)
+
+    def corridor_changes(self, d, entries):
+        """(the corridor entries a final op made ({name: entry}, road_window.window's) that differ from what the game shows, the world rects
+        round the changed stretches of the changed curves' corridor lines: CurveDiff.rects, each widened by its version's corridor reach
+        (terrain_sites.corridor_reach) + 8 m: what the road material reaches). Pure: corridors_commit keeps them."""
+        rects = [r for rs in d.rects(lambda v: max([terrain_sites.corridor_reach(e) for e in v.entries.values()] or [0.0]) + 8.0).values()
+                 for r in rs]
+        shown = [(name, e) for name, e in entries.items() if json.loads(json.dumps(e)) != json.loads(json.dumps(self.corridor(name)))]
+        return shown, rects
+
+    def corridors_commit(self, changes):
+        """Keep corridor_changes() as the live corridors and their rects for the next `roads_material` op. An entry equal to the build's own
+        leaves the live set (an undo back to the build's line: the build's sites.json is the live one again, rl-roleplay N2). Returns the
+        number of corridors changed."""
+        own = self.build_sites()[1]
+        shown, rects = changes
+        self.material_rects += [tuple(r) for r in rects]
+        self.veg_rects += [tuple(r) for r in rects]
+        for name, e in shown:
+            if name in own and json.loads(json.dumps(e)) == own[name]:
+                self.live_corridors.pop(name, None)
+            else:
+                self.live_corridors[name] = e
+        if shown:
+            self.sites_v += 1
+        return len(shown)
+
+    def write_sites(self):
+        """The path of the live sites file (the build's sites.json with the live corridors in place of theirs, lt_ground.live_sites), written
+        when they changed; lt_ground.KEEP while no corridor was moved (the build's own file is the live one then)."""
+        if not self.live_corridors:
+            return lt_ground.KEEP
+        if self.sites_written is None or self.sites_written[0] != self.sites_v:
+            os.makedirs(self.sites_out, exist_ok=True)
+            p = os.path.join(self.sites_out, "live_sites_%d_%d.json" % (os.getpid(), self.sites_v))   # a new name per version (the run's key)
+            body = json.dumps(lt_ground.live_sites(self.build_sites()[0], self.live_corridors))      # (one write: json.dump to a file
+            with open(p + ".tmp", "w", encoding="utf-8") as fh:                                       #  writes in small pieces, 4x slower)
+                fh.write(body)
+            os.replace(p + ".tmp", p)
+            if self.sites_written is not None and self.sites_written[1] != p:
+                with contextlib.suppress(OSError):
+                    os.remove(self.sites_written[1])
+            self.sites_written = (self.sites_v, p)
+        return self.sites_written[1]
+
+    # -- pieces
+    def installed(self, loc):
+        """{oid: road_values} of the installed roads location `loc`, read once from the file the game loaded (the first --root holding it, as
+        graph_load: the dropzone, or the build's own out/; decision #4: never the out/ a running build is assembling); its junction objects go to
+        jfiles[loc] (junction_place.installed: world, palette, CRC, model, name)."""
+        if loc not in self.files:
+            import junction_place
+            import r6_build
+            import rtpc
+            rel = (loc + ".nl").split("/")
+            p = next((q for q in (os.path.join(r, *rel) for r in self.w.roots) if os.path.isfile(q)),
+                     os.path.join(self.build, "out", *rel))
+            got, junc = {}, {}
+            if os.path.exists(p):
+                with open(p, "rb") as fh:
+                    self.raw[loc] = fh.read()
+                blo = next((d for n, d, _ in bundle_parts(self.raw[loc]) if n == loc + ".blo"), None)
+                if blo:
+                    for n in rtpc.parse(blo).children:
+                        if is_road_node(n):
+                            v = r6_build.road_values(n)
+                            got[v["oid"]] = dict(v, loc=loc)
+                    junc = {k: dict(v, loc=loc) for k, v in junction_place.installed(blo).items()}
+            self.files[loc] = got
+            self.jfiles[loc] = junc
+        return self.files[loc]
+
+    def resend_roads(self):
+        """The roads the next op includes because the game may not hold what was sent (`ack` false): a piece's road, a junction's roads."""
+        return {self.road_of[o] for o in self.unsure if o in self.road_of} | {r for o in self.unsure for r in self.jroads.get(o, ())}
+
+    def holds(self, loc, data, status):
+        """R2a (fix_plan2.md rules 2-4): None when the game shows exactly `data`, the new build's bytes of the roads location `loc`: the file
+        it loaded (the bytes `installed` read) with the pieces this binding sent, which the DLL confirms (`status`: the `rl status` reply,
+        every kept entry with the loaded object's live CRC); else why not. Every bundle entry but the .blo, the .blo's root and every object
+        must be the loaded file's, except on a road piece the values RLP1 sets (`world`, `spline`, the ten arrays, the fade), which must be
+        the ones the game holds: the sent piece's (kept by the DLL with live = kept = its CRC), or the loaded file's (no kept entry)."""
+        _editor_path()
+        import objects_map
+        import r6_build
+        import rtpc
+        blo = loc + ".blo"
+        old, new = bundle_parts(self.raw[loc]), bundle_parts(data)
+        rest = lambda parts: [(n, None, None) if n == blo else (n, d, s) for n, d, s in parts]     # noqa: E731
+        if rest(old) != rest(new):
+            return "its bundle entries other than the .blo changed (junction models)"
+        a_blo, b_blo = (next((d for n, d, _ in parts if n == blo), None) for parts in (old, new))
+        if a_blo is None or b_blo is None:
+            return "no %s in the loaded or the new file" % blo
+        a, b = rtpc.parse(a_blo), rtpc.parse(b_blo)
+        if a.name != b.name or a.props != b.props:
+            return "the .blo's root changed"
+        if len(a.children) != len(b.children):
+            return "objects were added or removed (%d -> %d)" % (len(a.children), len(b.children))
+        rlp1 = {r6_build.WORLD, r6_build.SPLINE, r6_build.FADE_MIN, r6_build.FADE_MAX} | {h for _, h, _ in r6_build.ROAD_ARRAYS}
+        for x, y in zip(a.children, b.children):
+            oid = objects_map.oid_hex(x)
+            if oid != objects_map.oid_hex(y) or x.name != y.name or not same_tree(x.children, y.children):
+                return "the objects are not the same ones in the same order (at %s)" % oid
+            if not is_road_node(x):
+                if is_junction_node(x) and is_junction_node(y):   # RL-9: a junction re-posed live is equal when it holds that pose
+                    why = self.junction_holds(oid, x, y, status.get(oid))
+                    if why:
+                        return why
+                    continue
+                if x.props != y.props:
+                    return "object %s (no road piece) changed" % oid
+                continue
+            if not is_road_node(y) or [p for p in x.props if p[0] not in rlp1] != [p for p in y.props if p[0] not in rlp1]:
+                return "road piece %s changed beyond what RLP1 sets (class, flags, name, ...)" % oid
+            got = r6_build.road_values(y)
+            s = status.get(oid)
+            if oid in self.road_of:                           # sent by this binding: the game holds what was sent, if the DLL says so
+                if oid in self.unsure:
+                    return "road piece %s may not be in the game (`ack` false)" % oid
+                held = self.held[oid]
+                if piece_key(held) != piece_key(got):
+                    return "road piece %s: the new file has other values than the game shows (an edit newer or older than the build)" % oid
+                if not isinstance(s, dict) or str(s.get("live")).lower() != held["crc"] or str(s.get("kept")).lower() != held["crc"]:
+                    return "road piece %s: the game does not confirm the piece sent (rl status %s)" % (oid, s)
+            else:                                             # not sent: the loaded file's, and no edit the worker did not make
+                if s is not None:
+                    return "road piece %s holds a live edit this worker did not send (rl status %s)" % (oid, s)
+                if piece_key(r6_build.road_values(x)) != piece_key(got):
+                    return "road piece %s changed in the file but was not sent live" % oid
+        return None
+
+    def junction_holds(self, oid, x, y, s):
+        """holds() for one CJunctionObject (contract.md §4): None when the new file's node `y` is what the game shows: the loaded node `x`
+        with, if this binding sent it, the pose sent (shown, world and palette float32 bytes; the DLL confirms: `rl status` live = kept =
+        its junction CRC), else unchanged with no kept entry. Every other prop, and the bone count, as loaded."""
+        import junction_place as jp
+        pose = {jp.WORLD, jp.SKINNING}
+        if [q for q in x.props if q[0] not in pose] != [q for q in y.props if q[0] not in pose]:
+            return "junction %s changed beyond its pose (model, name, ...)" % oid
+        xs, ys = x.get(jp.SKINNING), y.get(jp.SKINNING)
+        if xs is None or ys is None or len(xs) != len(ys) or xs[:4] != ys[:4]:
+            return "junction %s: another bone count" % oid
+        if oid in self.jheld:                                 # sent by this binding: the game holds what was sent, if the DLL says so
+            h = self.jheld[oid]
+            if oid in self.unsure:
+                return "junction %s may not be in the game (`ack` false)" % oid
+            if not h["show"]:
+                return "junction %s is hidden live, the new file keeps it" % oid
+            if y.get(jp.WORLD) != _f32(h["world"]) or ys[4:] != _f32(h["palette"]):
+                return "junction %s: the new file has another pose than the game shows" % oid
+            if (not isinstance(s, dict) or str(s.get("live")).lower() != h["crc"] or str(s.get("kept")).lower() != h["crc"]
+                    or s.get("hidden")):
+                return "junction %s: the game does not confirm the pose sent (rl status %s)" % (oid, s)
+        else:                                                 # not sent: the loaded node, and no edit the worker did not make
+            if s is not None:
+                return "junction %s holds a live edit this worker did not send (rl status %s)" % (oid, s)
+            if x.get(jp.WORLD) != y.get(jp.WORLD) or xs != ys:
+                return "junction %s changed in the file but was not sent live" % oid
+        return None
+
+    def installed_value(self, oid, loc):
+        """road_values of piece `oid` in the installed build (its location `loc`, else any installed roads location read so far), or None."""
+        v = self.installed(loc).get(oid)
+        for got in self.files.values():
+            v = v if v is not None else got.get(oid)
+        return v
+
+    def old_objects(self, cfgs, order, only):
+        """(the binding's road curves in `order`, {node key: their junction plan object}, nets, classes): r6_build.road_pieces on the
+        binding's curves, run once per road for the nodes it meets (the roads `only`, indices into `order`, not planned yet), then kept."""
+        import r6_build
+        if self.old_junc is None or self.old_junc[0] != order:
+            self.old_junc = (order, {}, set(), None, None)
+        _, objs, covered, onets, ocls = self.old_junc
+        mine = {cv["name"]: cv for cv in self.cvs}
+        ocurves = [mine[n] for n in order]
+        need = [j for j in only if order[j] not in covered]
+        if need or onets is None:
+            op = r6_build.road_pieces(cfgs, self.loc_cfg, curves=ocurves, only=need or list(only))
+            for o in op["junc"]["objects"]:
+                objs.setdefault(o["key"], o)
+            covered |= {order[j] for j in (need or only)}
+            onets, ocls = op["nets"], op["classes"]
+            self.old_junc = (order, objs, covered, onets, ocls)
+        return ocurves, objs, onets, ocls
+
+    def junctions_warm(self, ids, entities):
+        """RL-9: plan the binding's junctions at the nodes of the roads `ids` (entity ids) and their neighbours now (the `roads` op with
+        "warm": a road selected, the editor idle), so that road's first final op does not (0.5 s on Europe). Returns the roads planned."""
+        names = {e["name"] for e in entities if e.get("id") in ids}
+        rcurves = [cv for cv in self.cvs if cv["kind"] == "road"]
+        if not names or any(cv["name"] not in self.cfgs for cv in rcurves):
+            return 0
+        touched = set(names)
+        for cl in self.classes.values():
+            nm = {self.cvs[i]["name"] for i, _ in cl["members"]}
+            if nm & names and len(cl["members"]) > 1:
+                touched |= nm
+        order = tuple(cv["name"] for cv in rcurves)
+        only = [j for j, n in enumerate(order) if n in touched]
+        if only:
+            self.old_objects([self.cfgs[n] for n in order], order, only)
+        return len(only)
+
+    def junctions_live(self, cfgs, rcurves, plan, only):
+        """RL-9 (build/rl9/contract.md): junction_place.live_entries for this op: old = the binding's road curves (their plan objects
+        kept per node, computed once per road for the nodes it meets), new = the edit (`plan`, r6_build.road_pieces(only=...)). Returns
+        (live_entries' result, {oid: installed junction values} of the locations the old objects lie in, {oid: old plan object})."""
+        import junction_place
+        import r6_build
+        order = tuple(cv["name"] for cv in rcurves)
+        ocurves, objs, onets, ocls = self.old_objects(cfgs, order, only)
+        split = self.loc_cfg.get("split") == "cell"
+
+        def loc_of(pos):
+            return r6_build.cell_location(self.loc_cfg["location"], r6_build.world_cell(pos[0], pos[2], "junction"))
+        files, by_oid = {}, {}
+        for o in objs.values():
+            loc = loc_of(o["pos"]) if split else self.loc_cfg["location"]
+            self.installed(loc)
+            files.update(self.jfiles.get(loc, {}))
+            by_oid[junction_place.oid_of(junction_place.ident(o, cfgs)[1])] = o
+        old = (ocurves, onets, ocls, {"objects": list(objs.values())})
+        new = (rcurves, plan["nets"], plan["classes"], plan["junc"])
+        return junction_place.live_entries(old, new, cfgs, files, only=only, loc_of=loc_of if split else None), files, by_oid
+
+    def held_value(self, oid, loc):
+        if oid not in self.held:
+            v = self.installed(loc).get(oid)
+            if v is None:                                     # the piece may sit in another cell's location of the installed build
+                for got in self.files.values():
+                    v = got.get(oid, v)
+            if v is not None:
+                self.held[oid] = v
+        return self.held.get(oid)
+
+    def patches_along(self, ids, entities):
+        """The LOD 9 patches the corridors of the roads `ids` (entity ids) lie on, in the order along each road: what the editor warms
+        (`warm` op, one patch per request) when a road is selected, so the release's LT math finds them decoded."""
+        names = {e["name"] for e in entities if e.get("id") in ids}
+        out = []
+        import worldlayout
+        for cv in self.cvs:
+            e = self.members.get(cv.get("name"))
+            if cv.get("name") in names and e is not None:
+                for x, z in e[1].D[::8][:, [0, 2]]:
+                    p = list(worldlayout.patch_of(x, z, 512))
+                    if p not in out and 0 <= p[0] < self.w.grid and 0 <= p[1] < self.w.grid:
+                        out.append(p)
+        return out
+
+    # -- the op
+    def edit(self, req, stroke, out):
+        """The `roads` op (contract §3.5a). Returns the reply dict (without "ok"); raises Settle when the edit is not live."""
+        import r6_build
+        import r6_track
+        import road_rules
+        import road_window
+        ms = {}
+        t0 = time.perf_counter()
+        preview = bool(req.get("preview"))
+        changed_ids = set(req.get("changed") or [])
+        ents = saved_types([e for e in req.get("entities") or [] if e.get("kind") in ("road", "rail")])
+        lid = self.layer["id"]
+        for e in ents:
+            if e["id"] in changed_ids and ((e.get("parent") or lid) != lid or any(float(v) for v in (e.get("pos") or [0, 0, 0]))
+                                           or float(e.get("yaw") or 0)):
+                raise Settle("%s %s is under a group or turned: its live frame is not known here" % (e["kind"], e["name"]))
+        b, cs, issues = self.specs(ents)
+        if any(i["severity"] == "error" for i in issues):
+            raise Settle("the build refuses the roads as they are: " + "; ".join(i["msg"] for i in issues if i["severity"] == "error"))
+        new = [json.loads(json.dumps(cv)) for _, cv, _ in cs]
+        names = [cv["name"] for cv in new]
+        if names != [cv["name"] for cv in self.cvs]:
+            raise Settle("roads or rails were added, removed or reordered")
+        for k, (f, _, _) in enumerate(cs):
+            if self.cvs[k].get("structures"):                 # laid on a bridge deck by the build (the bridges are not in the request)
+                if f["id"] in changed_ids:
+                    raise Settle("%s %s lies on a bridge deck" % (f["kind"], f["name"]))
+                new[k] = json.loads(json.dumps(self.cvs[k]))
+            elif self.cvs[k].get("bores") and f["id"] not in changed_ids:
+                new[k]["bores"] = self.cvs[k]["bores"]        # RD-11: bored by the build (r6_track bores); an edited road is cut live, the settle bores it again
+        ground = self.ground()
+        if any(r6_track.curve_follows(cv) for cv in new):
+            r6_track.follow_curves(ground, new)
+        try:
+            nets, classes = r6_track.resolve(new)
+        except SystemExit as e:
+            issues.network(e)
+            raise Settle("the road network is refused: %s" % issues[-1]["msg"])
+
+        def topo(cvs, cls):
+            return sorted(sorted([cvs[i]["name"] for i, _ in cl["members"]]) + ([repr(cl["ext"]["key"])] if cl["ext"] else [])
+                          for cl in cls.values() if len(cl["members"]) + (cl["ext"] is not None) > 1)
+        joined = False
+        if topo(new, classes) != topo(self.cvs, self.classes):
+            new = without_new_joins(new, self.cvs)            # a new junction: the roads go live as plain roads, the settle makes the junction
+            nets, classes = r6_track.resolve(new)
+            if topo(new, classes) != topo(self.cvs, self.classes):
+                raise Settle("a junction was added or removed")   # (a junction removed or renumbered)
+            joined = True
+        ms["curves"] = round(1000 * (time.perf_counter() - t0), 1)
+
+        td = time.perf_counter()
+        changed = set(r6_track.curve_diff((self.cvs, self.nets, self.classes), (new, nets, classes)).changed)    # review #6
+        ms["diff"] = round(1000 * (time.perf_counter() - td), 1)
+        mine = {cv["name"]: cv for cv in self.cvs}
+        new = [cv if cv["name"] in changed else mine[cv["name"]] for cv in new]   # (an unchanged curve keeps the binding's object: the
+        moved = [k for k in range(len(new)) if new[k]["name"] in changed]         #  member cache and curve_diff then compare nothing)
+        if joined and not moved:
+            raise Settle("a junction was added or removed")   # (the join alone: nothing moved, nothing to show until the settle)
+        if not moved and not self.pending and not self.resend:   # (a drag that ended where it began still sends its roads back: pending;
+                                                                     #  pieces the game may not hold: resend)
+            return {"stroke": stroke, "pieces": None, "payloads": [], "skipped": [], "issues": [], "settle": None, "ms": ms, "sent": [],
+                    "sent_junctions": []}
+        for k in moved:
+            o, n_ = self.cvs[k], new[k]
+            what = "%s %s" % (n_["kind"], n_["name"])
+            if n_["kind"] != "road":
+                raise Settle("%s: rails follow at the next start (a train route keeps its graph copy)" % what)
+            if o.get("structures") or n_.get("structures"):
+                raise Settle("%s lies on a bridge deck" % what)
+            for key in ("segments", "closed", "kind", "terrain"):
+                if o.get(key) != n_.get(key):
+                    raise Settle("%s: %s changed" % (what, key))
+            for key in ("preset", "half_width", "width_scale", "width_scales", "shoulder", "corridor", "bed", "banking", "bankings"):
+                if o.get(key) != n_.get(key):
+                    raise Settle("%s: %s changed (the corridor and the object's size: at the next settle)" % (what, key))
+
+        # the road objects: every piece of the roads that changed and of the roads that share a junction with them (its fades)
+        t1 = time.perf_counter()
+        road_idx = [k for k, cv in enumerate(new) if cv["kind"] == "road"]
+        mv = {new[k]["name"] for k in moved} | self.pending | self.resend
+        touched = set(mv)
+        for cl in classes.values():
+            nm = {new[i]["name"] for i, _ in cl["members"]}
+            if nm & mv and len(cl["members"]) > 1:
+                touched |= nm
+        missing = [new[k]["name"] for k in road_idx if new[k]["name"] not in self.cfgs]
+        if missing:
+            raise Settle("road %s is not in the installed build" % ", ".join(missing))
+        cfgs = [self.cfgs[new[k]["name"]] for k in road_idx]
+        rcurves = [new[k] for k in road_idx]
+        only = [j for j, k in enumerate(road_idx) if new[k]["name"] in touched]
+        for k in road_idx:
+            if new[k]["name"] in touched and (len(r6_track.net_segments(new[k], nets[k])) !=
+                                              len(r6_track.net_segments(self.cvs[k], self.nets[k]))):
+                raise Settle("road %s gets another number of objects (its segments over its points)" % new[k]["name"])
+        plan = r6_build.road_pieces(cfgs, self.loc_cfg, curves=rcurves, only=only)
+        tj = time.perf_counter()
+        jl, jfiles, jobjs = self.junctions_live(cfgs, rcurves, plan, only)       # RL-9: the junction models at the reached nodes
+        by_piece = {(p["road"], p["piece"]): p for p in plan["pieces"]}
+        for ri, si, side in jl["uncut"]:                     # F1: a junction that appears only at the settle: its arms keep the
+            p = by_piece.get((ri, si))                       # installed fade of that end (no 24 m alpha-0 hole until then)
+            if p is None:
+                continue
+            f = self.installed_value(p["oid"], p["loc"])
+            if f is None:
+                raise Settle("road %s: piece %d is not in the installed build (its junction's arm)" % (cfgs[ri].get("entity"), si))
+            k = 0 if side == "min" else 1
+            p["fade"] = [f["fade"][k] if j == k else v for j, v in enumerate(p["fade"])]
+        jsend = []
+        for e in jl["entries"]:
+            held = self.jheld.get(e["oid"])
+            if held is None:                                 # the game holds the installed node until this binding sends it
+                f = jfiles[e["oid"]]
+                held = {"show": True, "world": f["world"], "palette": f["palette"], "crc": "%08x" % f["crc"]}
+            if e["oid"] in self.unsure or not same_junction(held, e):
+                jsend.append(dict(e, crc=("%08x" % junction_crc(e)) if e["show"] else e.get("file_crc")))
+        ms["junctions"] = round(1000 * (time.perf_counter() - tj), 1)
+        send = []
+        for p in plan["pieces"]:
+            held = self.held_value(p["oid"], p["loc"])
+            if held is not None and held.get("loc", p["loc"]) != p["loc"]:
+                raise Settle("road %s: piece %d moves to another LOD 12 cell's location" % (cfgs[p["road"]].get("entity"), p["piece"]))
+            if held is None or p["oid"] in self.unsure or piece_key(held) != piece_key(p):
+                f = self.installed(p["loc"]).get(p["oid"])
+                send.append(dict(p, file_crc=f["crc"] if f else None))
+        ms["pieces"] = round(1000 * (time.perf_counter() - t1), 1)
+        path = None
+        if send or jsend:
+            self.seq += 1
+            os.makedirs(out, exist_ok=True)
+            path = os.path.join(out, "rlp1_%d_%d.bin" % (stroke, self.seq))
+            with open(path, "wb") as fh:
+                fh.write(pack_pieces(stroke, self.layer["id"], send, jsend))
+        rep = {"stroke": stroke, "pieces": path, "payloads": [], "skipped": [], "issues": [], "settle": None, "later": "a junction was added" if joined else None, "ms": ms,
+               "sent": [{"oid": p["oid"], "name": p["name"], "n": int(len(p["spline"]))} for p in send],
+               "sent_junctions": [{"oid": e["oid"], "name": e.get("name"), "show": bool(e["show"])} for e in jsend],
+               # RL-9 (build/rl9/contract.md §4): the junction models that cannot follow live (they come with the settle's files)
+               "junctions_settle": [dict(x) for x in jl["settle"]]}
+        def commit_pieces():                                  # (once the op cannot fail any more: review #3)
+            for e in jsend:
+                self.jroads[e["oid"]] = set(jobjs[e["oid"]]["roads"]) if e["oid"] in jobjs else set()
+            for q in send:
+                self.held[q["oid"]] = {k: q[k] for k in ("oid", "name", "world", "spline", "arrays", "fade", "loc", "crc")}
+                self.road_of[q["oid"]] = cfgs[q["road"]]["entity"]
+            for e in jsend:
+                self.jheld[e["oid"]] = {k: e.get(k) for k in ("show", "world", "palette", "crc")}
+            self.unsure -= {q["oid"] for q in send} | {e["oid"] for e in jsend}
+            self.resend = self.resend_roads()
+        if preview:                                           # the game shows these roads' preview until a final op (or the settle)
+            commit_pieces()
+            self.pending |= {cfgs[q["road"]]["entity"] for q in send}
+            ms["total"] = round(1000 * (time.perf_counter() - t0), 1)
+            return rep
+        g_roads, g_node = self.graph_change(moved, new, nets, classes)     # RL-7 (before self.cvs / nets / classes change)
+        rep["graph_node_moved"] = g_node
+        # the ground: the windows the changed corridors reach, baked from pads + sculpt with the new curves, composed into the TOTAL tiles
+        t2 = time.perf_counter()
+        ents_new = self.index(new, nets)
+        old_m = {k: self.members[cv["name"]][1] for k, cv in enumerate(self.cvs) if cv["name"] in self.members}
+        d = r6_track.curve_diff((self.cvs, self.nets, self.classes), (new, nets, classes),
+                                members=(old_m, {k: e[1] for k, e in ents_new.items()}))       # (an unchanged curve's member: the same object)
+        keys = d.blocks(ROAD_BLOCK)
+        boxes = [self.block_box(k) for k in sorted(keys)]
+        mem = self.reaching(ents_new, boxes)
+        ms["plan"] = round(1000 * (time.perf_counter() - t2), 1)
+        # What must be in place for the computation (the crossing hints' lines, the TOTAL tiles emit reads, the patch states emit moves)
+        # is put back when any later step raises (review #3): the op then changed nothing.
+        undo = []
+        try:
+            t3 = time.perf_counter()
+            spans = []
+            ln = self.lines
+            was = (ln.cvs, ln.nets, {k: ln.done[k] for k in moved if k in ln.done}, {k: ln.boxes[k] for k in moved if k in ln.boxes})
+
+            def lines_back():
+                ln.cvs, ln.nets = was[0], was[1]
+                for k in moved:
+                    ln.forget(k)
+                ln.done.update(was[2])
+                ln.boxes.update(was[3])
+            undo.append(lines_back)
+            ln.cvs, ln.nets = new, nets                       # the crossing hint's dense lines: the moved curves' made again
+            for k in moved:
+                ln.forget(k)
+            # review #6: every road whose rule answers the edit can change (the settle's own rule), not only the moved ones
+            check = road_rules.affected(new, nets, d.record(nodes=d.node_boxes(ground)), ground.px, lines=ln)
+            w = road_window.window(ground, new, nets, classes, keys=keys, block=ROAD_BLOCK, members=mem, rest=self.live_nodes(),
+                                   check=check, spans=spans, lines=ln)
+            ms["bake_rules"] = round(1000 * (time.perf_counter() - t3), 1)
+            t4 = time.perf_counter()
+            tiles = self.compose(boxes, w["baked"])
+            ms["compose"] = round(1000 * (time.perf_counter() - t4), 1)
+            issues.rules(w["errors"], w["warnings"], spans)
+            rep["issues"] = road_window.seed_issues(issues, check)
+            rep["checked"] = sorted(check)                    # (the roads whose rows the editor replaces: a fixed one sends none)
+            tc = time.perf_counter()
+            changes = self.corridor_changes(d, w["corridors"])
+            ms["corridors"] = round(1000 * (time.perf_counter() - tc), 1)
+            t5 = time.perf_counter()
+            cand = sorted({(x + dx, z + dz) for x, z in tiles for dx in (-1, 0, 1) for dz in (-1, 0, 1)
+                           if 0 <= x + dx < self.w.grid and 0 <= z + dz < self.w.grid})
+            had = {k: self.w.tiles.get(k) for k in tiles}
+
+            def tiles_back():
+                for k, v in had.items():
+                    if v is None:
+                        self.w.tiles.pop(k, None)
+                    else:
+                        self.w.tiles[k] = v
+            undo.append(tiles_back)
+            self.w.tiles.update(tiles)
+            sts = {k: (st, st.installed, st.edited, st.tree_installed) for k, st in self.w.states.items() if k in set(cand)}
+
+            def states_back():
+                for k in cand:
+                    if k in sts:
+                        st, a, b, c = sts[k]
+                        st.installed, st.edited, st.tree_installed = a, b, c
+                        self.w.states[k] = st
+                    else:
+                        self.w.states.pop(k, None)
+            undo.append(states_back)
+            em = self.w.emit(cand, stroke, out, t5)
+        except BaseException:
+            for u in reversed(undo):
+                u()
+            raise
+        # the op went through: what the game will hold from here on
+        commit_pieces()
+        self.pending = set()
+        self.graph_roads |= g_roads
+        self.graph_reload = self.graph_reload or g_node
+        self.cvs, self.nets, self.classes = new, nets, classes
+        self.members = {new[k]["name"]: e for k, e in ents_new.items()}
+        self.corridors = w["corridors"]
+        self.sites_out = out
+        rep["corridors_moved"] = self.corridors_commit(changes)
+        rep["payloads"], rep["skipped"], rep["s3d_regions"] = em["patches"], em["skipped"], em["s3d_regions"]
+        rep["tiles"] = sorted([list(t) for t in tiles])
+        rep["blocks"] = len(keys)
+        ms["emit"] = round(1000 * (time.perf_counter() - t5), 1)
+        ms["total"] = round(1000 * (time.perf_counter() - t0), 1)
+        return rep
+
+    def forget_pieces(self, oids):
+        """`ack` "oids" (review #3): the game does not hold these pieces (`rl set` timed out or refused them): the next op sends them again,
+        whatever `held` says, and includes their roads. Returns how many of them this binding sent."""
+        n = 0
+        for o in oids:
+            if o in self.road_of or o in self.jroads:         # (RL-9: a junction oid as a piece's)
+                self.unsure.add(o)
+                n += 1
+        self.resend = self.resend_roads()
+        return n
+
+
+# ---------------------------------------------------------------- dab
+
+def dab_tiles(x, z, sigma, height, reach=4.0):
+    """{(px, pz): raster} of a gaussian dab (centre x, z; sigma m; peak `height` m), cut at `reach` sigma."""
+    r = sigma * reach
+    tiles = {}
+    for pz in range(int(np.floor((z - r + 16384) / 512)), int(np.floor((z + r + 16384) / 512)) + 1):
+        for px in range(int(np.floor((x - r + 16384) / 512)), int(np.floor((x + r + 16384) / 512)) + 1):
+            ox, oz = -16384 + px * 512, -16384 + pz * 512
+            X = ox + STEP * np.arange(TILE)[None, :]
+            Z = oz + STEP * np.arange(TILE)[:, None]
+            d2 = (X - x) ** 2 + (Z - z) ** 2
+            a = np.where(d2 <= r * r, height * np.exp(-d2 / (2 * sigma * sigma)), 0.0).astype(np.float32)
+            if (np.abs(a) >= tgv.EPS).any():
+                tiles[(px, pz)] = a
+    return tiles
+
+
+# ---------------------------------------------------------------- CLI
+
+_S3D = {}
+
+
+def _s3d(req):
+    """The `s3d` op (module docstring): terrain_sculpt3d.LiveSculpt, one per build folder, kept warm between strokes."""
+    import terrain_sculpt3d
+    t0 = time.perf_counter()
+    os.makedirs(req["out"], exist_ok=True)
+    with contextlib.redirect_stdout(io.StringIO()):            # (terrain_gen prints; stdout is the reply channel)
+        L = _S3D.setdefault(os.path.abspath(req["build"]), terrain_sculpt3d.LiveSculpt()).ready(req["build"], req["log"], req["out"])
+        pts = [tuple(p) for p in req["patches"]] if req.get("patches") else L.touched(req.get("since"))
+        res = L.build(pts)
+    return {"ok": True, "stroke": int(req.get("stroke", 0)), "payloads": [{"x": px, "z": pz, "path": path, "sha1": sha} for px, pz, path, sha in res],
+            "ms": round(1000 * (time.perf_counter() - t0), 1)}
+
+
+def serve(w):
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            op = req.get("op")
+            if op == "delta":
+                tiles = {}
+                for t in req["tiles"]:
+                    a = np.load(t["npy"]) if "npy" in t else np.frombuffer(base64.b64decode(t["b64"]), "<f4")
+                    if t.get("base_b64"):
+                        a = a.astype(np.float32).reshape(TILE, TILE) - np.frombuffer(base64.b64decode(t["base_b64"]), "<f4").reshape(TILE, TILE)
+                    tiles[(int(t["x"]), int(t["z"]))] = a
+                if not req.get("out"):
+                    raise ValueError("delta needs an out folder (payloads are files)")
+                rep = w.delta(tiles, int(req.get("stroke", 0)), req.get("mode", "set"), req["out"])
+            elif op == "resend":
+                if not req.get("out"):
+                    raise ValueError("resend needs an out folder")
+                rep = w.resend([(p["x"], p["z"]) for p in req["patches"]], int(req.get("stroke", 0)), req["out"])
+            elif op == "paint":
+                if not req.get("out"):
+                    raise ValueError("paint needs an out folder (payloads are files)")
+                rep = w.paint(req)
+            elif op == "roads":
+                if not req.get("out") or not req.get("build"):
+                    raise ValueError("roads needs an out folder and the build folder")
+                rep = w.roads_op(req)
+            elif op == "roads_release":
+                rep = w.roads_release()
+            elif op == "roads_rebind":
+                rep = w.roads_rebind()
+            elif op == "roads_held":
+                if not req.get("build"):
+                    raise ValueError("roads_held needs the build folder")
+                with contextlib.redirect_stdout(io.StringIO()):      # (the builder's tools print; stdout is the reply channel)
+                    rep = w.roads_held(req)
+            elif op == "roads_graph":
+                if not req.get("out") and not req.get("warm"):
+                    raise ValueError("roads_graph needs an out folder (the graph is a file)")
+                rep = w.roads_graph(req)
+            elif op == "roads_material":
+                if not req.get("out"):
+                    raise ValueError("roads_material needs an out folder (payloads are files)")
+                rep = w.roads_material(req)
+            elif op == "roads_veg":
+                if not req.get("out"):
+                    raise ValueError("roads_veg needs an out folder (the payload is a file)")
+                with contextlib.redirect_stdout(io.StringIO()):      # (terrain_gen prints; stdout is the reply channel)
+                    rep = w.roads_veg(req)
+            elif op == "veg_ack":
+                rep = w.veg_ack(req)
+            elif op == "s3d":
+                if not req.get("out") or not req.get("build") or not req.get("log"):
+                    raise ValueError("s3d needs an out folder, the build folder and the log")
+                rep = _s3d(req)
+            elif op == "s3d_ground":
+                rep = w.set_s3d(req.get("ground"), req.get("held"), req.get("out"), int(req.get("stroke", 0)))
+            elif op == "s3d_held":
+                w.s3d_held = {(int(p[0]), int(p[1])) for p in req.get("held", [])}
+                rep = {"ok": True, "held": len(w.s3d_held)}
+            elif op == "warm":
+                rep = w.warm([(p[0], p[1]) for p in req.get("patches", [])])
+            elif op == "ack" and "oids" in req:
+                rep = w.roads_ack(list(req["oids"]) if not req.get("ok", False) else [])
+            elif op == "ack":
+                rep = w.ack(int(req["x"]), int(req["z"]), bool(req.get("ok", True)))
+            elif op == "reset":
+                rep = w.reset(req.get("x"), req.get("z"), bool(req.get("tiles", False)))
+            elif op == "info":
+                rep = {"ok": True, "patches": [{"x": k[0], "z": k[1], "src": s.tag, "edited": s.edited} for k, s in sorted(w.states.items())],
+                       "tiles": len(w.tiles), "sculpt": len(w.sculpt), "roots": w.roots, "pid": os.getpid(), "released": w.released,
+                       "roads": None if w.roads is None else {"build": w.roads.build, "layer": w.roads.layer["id"], "curves": len(w.roads.cvs),
+                                                               "held": len(w.roads.held), "ms_bind": w.roads.ms_bind,
+                                                               "live_corridors": len(w.roads.live_corridors),
+                                                               "material_pending": bool(w.roads.material_rects)},
+                       "veg": dict(w.veg_counts(), blocks=len(w.veg_sent), files=len(w.veg_files))}
+            elif op == "quit":
+                print(json.dumps({"ok": True}), flush=True)
+                return
+            else:
+                rep = {"ok": False, "error": f"unknown op {op!r}"}
+        except (Exception, SystemExit) as e:                    # noqa: BLE001 (a bad request, or a builder tool's sys.exit, must not end
+                                                                 # the resident worker)
+            rep = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        print(json.dumps(rep), flush=True)
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=("dab", "serve", "info"))
+    ap.add_argument("args", nargs="*")
+    ap.add_argument("--out")
+    ap.add_argument("--root", action="append")
+    ap.add_argument("--stroke", type=int, default=1)
+    ap.add_argument("--collision", action="store_true", help="(default) carry the refitted collision tree (`collision_tree`, LT-3)")
+    ap.add_argument("--grid", type=int, default=64, help="LOD 9 patches per world side (the editor passes its world's: 128 at 65 km)")
+    ap.add_argument("--no-collision", action="store_true", help="no collision tree (render arrays only; ~70 ms less math per patch)")
+    a = ap.parse_args(argv)
+    if a.cmd == "info":
+        meta, arrs = read_payload(open(a.args[0], "rb").read())
+        print(json.dumps(meta, indent=1))
+        return 0
+    w = Worker(a.root, not a.no_collision, a.grid)
+    if a.cmd == "serve":
+        serve(w)
+        return 0
+    if len(a.args) != 4 or not a.out:
+        ap.error("dab X Z RADIUS HEIGHT --out DIR")
+    x, z, radius, height = (float(v) for v in a.args)
+    tiles = dab_tiles(x, z, radius, height)
+    rep = w.delta(tiles, a.stroke, "set", a.out)
+    print(json.dumps(rep, indent=1))
+    return 0 if rep["patches"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

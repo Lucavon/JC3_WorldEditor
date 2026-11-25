@@ -1,0 +1,2715 @@
+{
+"about": "CZ2e: the terrain materials the zone table offers. Written by tools/re/earth_climate.py material-options from tools/re/terrain_gen_materials.json.",
+"options": [
+{
+"value": 1,
+"label": "Snow Transition (1)",
+"group": "Stone",
+"detail": "new snow trees low",
+"keywords": [
+"master_snow",
+"snow"
+]
+},
+{
+"value": 2,
+"label": "m cluster underwater coral (2)",
+"group": "Stone",
+"detail": "new underwater sand",
+"keywords": [
+"paintable_corals",
+"sea"
+]
+},
+{
+"value": 3,
+"label": "Coral (3)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_corals",
+"sea"
+]
+},
+{
+"value": 4,
+"label": "Rock Corals (4)",
+"group": "Stone",
+"detail": "new underwater rock",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 6,
+"label": "Underwater Sand (6)",
+"group": "Stone",
+"detail": "new underwater sand",
+"keywords": [
+"",
+"sea"
+]
+},
+{
+"value": 7,
+"label": "Rock (7)",
+"group": "Stone",
+"detail": "new underwater rock",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 8,
+"label": "Underwater Grass (8)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 9,
+"label": "Underwater Sand (9)",
+"group": "Stone",
+"detail": "new underwater sand",
+"keywords": [
+"master_beach",
+"beach_sand"
+]
+},
+{
+"value": 12,
+"label": "Dirt (12)",
+"group": "Dirt",
+"detail": "new dirt rocky",
+"keywords": [
+"",
+"mountain"
+]
+},
+{
+"value": 14,
+"label": "Beach Transition Grass (14)",
+"group": "Sand",
+"detail": "new sand beach grass transition",
+"keywords": [
+"master_scrubland",
+"beach_sand"
+]
+},
+{
+"value": 15,
+"label": "Bush Dense (15)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"paintable_scrubland_bush_dense",
+"shrub"
+]
+},
+{
+"value": 16,
+"label": "Cavity Rockslide (16)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_beach",
+"mountain"
+]
+},
+{
+"value": 22,
+"label": "Asphalt (22)",
+"group": "Dirt",
+"detail": "new asphalt broken",
+"keywords": [
+"paintable_asphalt_broken",
+"pavement"
+]
+},
+{
+"value": 35,
+"label": "Asphalt (35)",
+"group": "Dirt",
+"detail": "new asphalt leafs",
+"keywords": [
+"paintable_asphalt_abandoned",
+"pavement"
+]
+},
+{
+"value": 39,
+"label": "Rock Forest Rockslide (39)",
+"group": "Stone",
+"detail": "new rockforest rockslide",
+"keywords": [
+"master_forest_evergreen",
+"mountain"
+]
+},
+{
+"value": 40,
+"label": "Rock Forest (40)",
+"group": "Dirt",
+"detail": "new forest evergreen",
+"keywords": [
+"master_forest_evergreen",
+"forest_conifer"
+]
+},
+{
+"value": 41,
+"label": "scrubland forest 01 (41)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"",
+"shrub"
+]
+},
+{
+"value": 42,
+"label": "Grass (42)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland",
+"shrub"
+]
+},
+{
+"value": 43,
+"label": "Rockforest Rockslide (43)",
+"group": "Stone",
+"detail": "new rockforest rockslide",
+"keywords": [
+"master_snow",
+"mountain"
+]
+},
+{
+"value": 44,
+"label": "Forest Dead Snow (44)",
+"group": "Dirt",
+"detail": "new forest dead",
+"keywords": [
+"paintable_dead_wood",
+"snow_forest"
+]
+},
+{
+"value": 53,
+"label": "Slope Bushes (53)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_scrubland_bush_dense",
+"mountain"
+]
+},
+{
+"value": 54,
+"label": "Rock Beach (54)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_beach",
+"beach_sand"
+]
+},
+{
+"value": 57,
+"label": "Forest (57)",
+"group": "Grass",
+"detail": "new forest oak",
+"keywords": [
+"master_forest_oak_border",
+"forest_leaf"
+]
+},
+{
+"value": 58,
+"label": "Rock Forest (58)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_forest_oak_border",
+"mountain"
+]
+},
+{
+"value": 60,
+"label": "Cavity Rockslide (60)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_forest_oak_border",
+"mountain"
+]
+},
+{
+"value": 62,
+"label": "Cavity Rockslide (62)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_forest_evergreen_border",
+"mountain"
+]
+},
+{
+"value": 63,
+"label": "Cavity Forest (63)",
+"group": "Grass",
+"detail": "new forest evergreen",
+"keywords": [
+"master_forest_evergreen_border",
+"forest_conifer"
+]
+},
+{
+"value": 65,
+"label": "Rock Slope Forest (65)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_forest_evergreen_border",
+"mountain"
+]
+},
+{
+"value": 66,
+"label": "Forest (66)",
+"group": "Grass",
+"detail": "new forest evergreen",
+"keywords": [
+"master_forest_evergreen_border",
+"forest_conifer"
+]
+},
+{
+"value": 67,
+"label": "Rock Forest Rockslide (67)",
+"group": "Stone",
+"detail": "new rockforest rockslide",
+"keywords": [
+"master_forest_evergreen_border",
+"mountain"
+]
+},
+{
+"value": 68,
+"label": "Rock Forest (68)",
+"group": "Dirt",
+"detail": "new forest evergreen",
+"keywords": [
+"master_forest_evergreen_border",
+"forest_conifer"
+]
+},
+{
+"value": 70,
+"label": "Rockslide (70)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 72,
+"label": "Border (72)",
+"group": "Dirt",
+"detail": "new field hay",
+"keywords": [
+"paintable_field_hay",
+"pastoral_hayfield"
+]
+},
+{
+"value": 73,
+"label": "Grass variation (73)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland",
+"shrub"
+]
+},
+{
+"value": 74,
+"label": "Bushes (74)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland",
+"shrub"
+]
+},
+{
+"value": 77,
+"label": "Default (77)",
+"group": "Grass",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 78,
+"label": "Dirt (78)",
+"group": "Dirt",
+"detail": "new dirt rocky",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 79,
+"label": "Convex Rock Chipped (79)",
+"group": "Stone",
+"detail": "new rock chipped",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 80,
+"label": "Concave Rock Rough (80)",
+"group": "Grass",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 81,
+"label": "Concave Rock RockSlide (81)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 82,
+"label": "Slope Rock Eroded (82)",
+"group": "Grass",
+"detail": "new rock eroded",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 87,
+"label": "Slope Rock Smooth (87)",
+"group": "Grass",
+"detail": "new rock smooth",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 88,
+"label": "Slope Rock Stripes (88)",
+"group": "Grass",
+"detail": "new rock stripes",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 90,
+"label": "Dirt (90)",
+"group": "Dirt",
+"detail": "new dirt rocky",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 91,
+"label": "Slope Rock Rough (91)",
+"group": "Grass",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 92,
+"label": "Stalagcites (92)",
+"group": "Grass",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 93,
+"label": "Concave Rock Stalactites (93)",
+"group": "Grass",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_mossy",
+"mountain"
+]
+},
+{
+"value": 94,
+"label": "Convex Rock Chipped (94)",
+"group": "Stone",
+"detail": "new rock chipped",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 95,
+"label": "Concave Rock Rough (95)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 97,
+"label": "Concave Rock RockSlide (97)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 98,
+"label": "Slope Rock Eroded (98)",
+"group": "Stone",
+"detail": "new rock eroded",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 99,
+"label": "Slope Rock Smooth (99)",
+"group": "Stone",
+"detail": "new rock smooth",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 100,
+"label": "Slope Rock Stripes (100)",
+"group": "Stone",
+"detail": "new rock stripes",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 101,
+"label": "Slope Rock Rough (101)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 102,
+"label": "Stalactites (102)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 103,
+"label": "Concave Rock Stalactites (103)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_cave_rock",
+"mountain"
+]
+},
+{
+"value": 106,
+"label": "Grass (106)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland_high",
+"shrub"
+]
+},
+{
+"value": 107,
+"label": "Grass variation (107)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland_high",
+"shrub"
+]
+},
+{
+"value": 108,
+"label": "Bushes (108)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland_high",
+"shrub"
+]
+},
+{
+"value": 109,
+"label": "Slope Rock Grass Variation (109)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 110,
+"label": "Cavity Rockslide (110)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 111,
+"label": "Cavity Rock Rough (111)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 112,
+"label": "Slope Cavity Rockslide (112)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 113,
+"label": "Convexity Rock Chipped (113)",
+"group": "Stone",
+"detail": "new rock chipped",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 115,
+"label": "TempFix (115)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_underwater",
+"shrub"
+]
+},
+{
+"value": 116,
+"label": "Bushes Variation (116)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland_high",
+"shrub"
+]
+},
+{
+"value": 117,
+"label": "Slope Rock Grass (117)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 118,
+"label": "Slope Rock Grass Variation 2 (118)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 120,
+"label": "Slope Rock Convexity (120)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 124,
+"label": "Slope Rock Grass Coast (124)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 125,
+"label": "Rock Forest Rockslide (125)",
+"group": "Stone",
+"detail": "new rockforest rockslide",
+"keywords": [
+"master_scrubland_high",
+"mountain"
+]
+},
+{
+"value": 126,
+"label": "Field Border Bushes2 (126)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland_high",
+"shrub"
+]
+},
+{
+"value": 127,
+"label": "Field Border Bushes (127)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland_high",
+"shrub"
+]
+},
+{
+"value": 129,
+"label": "Grass (129)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland_backup",
+"shrub"
+]
+},
+{
+"value": 130,
+"label": "Grass variation (130)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland_backup",
+"shrub"
+]
+},
+{
+"value": 131,
+"label": "Bushes (131)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland_backup",
+"shrub"
+]
+},
+{
+"value": 133,
+"label": "Slope Rock Grass Variation (133)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 134,
+"label": "Cavity Rockslide (134)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 135,
+"label": "Cavity Rock Rough (135)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 137,
+"label": "Slope Cavity Rockslide (137)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 138,
+"label": "Convexity Rock Chipped (138)",
+"group": "Stone",
+"detail": "new rock chipped",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 139,
+"label": "Beach Transition Grass (139)",
+"group": "Sand",
+"detail": "new sand beach grass transition",
+"keywords": [
+"master_scrubland_backup",
+"beach_sand"
+]
+},
+{
+"value": 141,
+"label": "Bushes Variation (141)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland_backup",
+"shrub"
+]
+},
+{
+"value": 142,
+"label": "Slope Rock Grass (142)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 144,
+"label": "Slope Rock Grass Variation 2 (144)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 145,
+"label": "Sand Patches (145)",
+"group": "Sand",
+"detail": "new sand beach grass transition",
+"keywords": [
+"master_scrubland_backup",
+"beach_sand"
+]
+},
+{
+"value": 147,
+"label": "Slope Rock Convexity (147)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 148,
+"label": "Grass Coast (148)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland_backup",
+"shrub"
+]
+},
+{
+"value": 150,
+"label": "Bushes Coast (150)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland_backup",
+"shrub"
+]
+},
+{
+"value": 151,
+"label": "Slope Rock Grass Coast (151)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 153,
+"label": "Rock Forest Rockslide (153)",
+"group": "Stone",
+"detail": "new rockforest rockslide",
+"keywords": [
+"master_scrubland_backup",
+"mountain"
+]
+},
+{
+"value": 154,
+"label": "Field Border Bushes2 (154)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland_backup",
+"shrub"
+]
+},
+{
+"value": 155,
+"label": "Field Border Bushes (155)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland_backup",
+"shrub"
+]
+},
+{
+"value": 156,
+"label": "Slope Rock Grass Variation (156)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 157,
+"label": "Cavity Rockslide (157)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 158,
+"label": "Cavity Rock Rough (158)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 159,
+"label": "Slope Cavity Rockslide (159)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 160,
+"label": "Convexity Rock Chipped (160)",
+"group": "Stone",
+"detail": "new rock chipped",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 162,
+"label": "Beach Transition Grass (162)",
+"group": "Sand",
+"detail": "new sand beach grass transition",
+"keywords": [
+"master_scrubland",
+"beach_sand"
+]
+},
+{
+"value": 163,
+"label": "Bushes Variation (163)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland",
+"shrub"
+]
+},
+{
+"value": 164,
+"label": "Slope Rock Grass (164)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 165,
+"label": "Slope Rock Grass Variation 2 (165)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 166,
+"label": "Sand Patches (166)",
+"group": "Sand",
+"detail": "new sand beach grass transition",
+"keywords": [
+"master_scrubland",
+"beach_sand"
+]
+},
+{
+"value": 167,
+"label": "Slope Rock Convexity (167)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 168,
+"label": "Grass Coast (168)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland",
+"shrub"
+]
+},
+{
+"value": 169,
+"label": "Bushes Coast (169)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"master_scrubland",
+"shrub"
+]
+},
+{
+"value": 171,
+"label": "Slope Rock Grass Coast (171)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_scrubland",
+"mountain"
+]
+},
+{
+"value": 173,
+"label": "Field Border Bushes2 (173)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland",
+"shrub"
+]
+},
+{
+"value": 174,
+"label": "Field Border Bushes (174)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_scrubland",
+"shrub"
+]
+},
+{
+"value": 178,
+"label": "Flowers (178)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"master_forest_oak",
+"shrub"
+]
+},
+{
+"value": 181,
+"label": "Beach Grass (181)",
+"group": "Sand",
+"detail": "new sand beach grass",
+"keywords": [
+"paintable_lake_reed",
+"beach_sand"
+]
+},
+{
+"value": 182,
+"label": "Beach Grass Variation (182)",
+"group": "Sand",
+"detail": "new sand beach grass",
+"keywords": [
+"paintable_lake_reed",
+"beach_sand"
+]
+},
+{
+"value": 185,
+"label": "Underwater Sand (185)",
+"group": "Stone",
+"detail": "new underwater sand",
+"keywords": [
+"paintable_lake_underwater",
+"sea"
+]
+},
+{
+"value": 186,
+"label": "Underwater Grass (186)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"paintable_lake_underwater",
+"sea"
+]
+},
+{
+"value": 187,
+"label": "Rock (187)",
+"group": "Stone",
+"detail": "new underwater rock",
+"keywords": [
+"paintable_lake_underwater",
+"sea"
+]
+},
+{
+"value": 190,
+"label": "Sand (190)",
+"group": "Stone",
+"detail": "new sand beach",
+"keywords": [
+"paintable_lake_beach",
+"beach_sand"
+]
+},
+{
+"value": 191,
+"label": "Grass Variation (191)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"paintable_lake_underwater",
+"sea"
+]
+},
+{
+"value": 192,
+"label": "Cavity Rockslide (192)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"paintable_lake_beach",
+"mountain"
+]
+},
+{
+"value": 194,
+"label": "Beach Grass (194)",
+"group": "Sand",
+"detail": "new sand beach grass",
+"keywords": [
+"",
+"beach_sand"
+]
+},
+{
+"value": 195,
+"label": "Rockslide (195)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"paintable_lake_underwater",
+"sea"
+]
+},
+{
+"value": 196,
+"label": "Rock Black (196)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_lake_beach",
+"mountain"
+]
+},
+{
+"value": 199,
+"label": "Dirt (199)",
+"group": "Dirt",
+"detail": "new dirt rocky",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 201,
+"label": "Convex Rock Chipped (201)",
+"group": "Stone",
+"detail": "new rock chipped",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 202,
+"label": "Rock Beach (202)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"paintable_lake_beach",
+"beach_sand"
+]
+},
+{
+"value": 204,
+"label": "Concave Rock Rough (204)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 205,
+"label": "Concave Rock RockSlide (205)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 206,
+"label": "Slope Rock Eroaded (206)",
+"group": "Stone",
+"detail": "new volcano eroded rock",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 207,
+"label": "Slope Rock Smooth (207)",
+"group": "Stone",
+"detail": "new rock smooth",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 208,
+"label": "Slope Rock Stripes (208)",
+"group": "Stone",
+"detail": "new rock stripes",
+"keywords": [
+"master_vulcano",
+"cliff"
+]
+},
+{
+"value": 209,
+"label": "Slope Rock Rough (209)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"master_vulcano",
+"cliff"
+]
+},
+{
+"value": 210,
+"label": "Forest (210)",
+"group": "Grass",
+"detail": "new forest oak",
+"keywords": [
+"master_forest_oak",
+"forest_leaf"
+]
+},
+{
+"value": 211,
+"label": "Sand (211)",
+"group": "Gravel",
+"detail": "new sand beach",
+"keywords": [
+"master_beach",
+"beach_sand"
+]
+},
+{
+"value": 214,
+"label": "Dirt (214)",
+"group": "Dirt",
+"detail": "new dirt",
+"keywords": [
+"custom_dirt_noroads",
+"grass"
+]
+},
+{
+"value": 215,
+"label": "Dirt Snowy (215)",
+"group": "Stone",
+"detail": "new dirt",
+"keywords": [
+"custom_dirt_noroads",
+"pavement"
+]
+},
+{
+"value": 218,
+"label": "Slope Rock Eroded Variation (218)",
+"group": "Stone",
+"detail": "new rock eroded",
+"keywords": [
+"master_bavarium_mine",
+"bavarium"
+]
+},
+{
+"value": 221,
+"label": "Meta116 (221)",
+"group": "Dirt",
+"detail": "new field hay",
+"keywords": [
+"paintable_field_hay",
+"pastoral_hayfield"
+]
+},
+{
+"value": 222,
+"label": "Meta116 (222)",
+"group": "Dirt",
+"detail": "new field hay",
+"keywords": [
+"paintable_field_hay",
+"pastoral_hayfield"
+]
+},
+{
+"value": 224,
+"label": "Meta116 (224)",
+"group": "Dirt",
+"detail": "new field hay",
+"keywords": [
+"paintable_field_hay",
+"pastoral_hayfield"
+]
+},
+{
+"value": 225,
+"label": "Slope Forest (225)",
+"group": "Stone",
+"detail": "new rock eroded deadwood",
+"keywords": [
+"paintable_dead_wood",
+"forest_dead"
+]
+},
+{
+"value": 226,
+"label": "Dead Wood (226)",
+"group": "Grass",
+"detail": "new forest dead",
+"keywords": [
+"paintable_dead_wood",
+"forest_dead"
+]
+},
+{
+"value": 227,
+"label": "Rockslide (227)",
+"group": "Dirt",
+"detail": "new dirt rockslide",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 228,
+"label": "Rough Ash (228)",
+"group": "Stone",
+"detail": "new snow crust",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 229,
+"label": "Rockslide Kelp (229)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 231,
+"label": "Light Ash (231)",
+"group": "Dirt",
+"detail": "new volcano ash rockslide",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 232,
+"label": "Volcano Snow (232)",
+"group": "Stone",
+"detail": "new snow trees low",
+"keywords": [
+"master_vulcano",
+"snow"
+]
+},
+{
+"value": 233,
+"label": "Icy Snow (233)",
+"group": "Stone",
+"detail": "new snow trees low",
+"keywords": [
+"master_vulcano",
+"snow"
+]
+},
+{
+"value": 236,
+"label": "Cracks (236)",
+"group": "Dirt",
+"detail": "new asphalt cracked",
+"keywords": [
+"paintable_asphalt_normal",
+"pavement"
+]
+},
+{
+"value": 238,
+"label": "Cracks Variation (238)",
+"group": "Dirt",
+"detail": "new asphalt cracked",
+"keywords": [
+"paintable_asphalt_normal",
+"pavement"
+]
+},
+{
+"value": 241,
+"label": "Slope Forest Variation  (241)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_dead_wood_notrees",
+"mountain"
+]
+},
+{
+"value": 242,
+"label": "Slope Forest (242)",
+"group": "Stone",
+"detail": "new rock eroded deadwood",
+"keywords": [
+"paintable_dead_wood_notrees",
+"mountain"
+]
+},
+{
+"value": 243,
+"label": "Forest Dead Variation  (243)",
+"group": "Grass",
+"detail": "new forest dead",
+"keywords": [
+"paintable_dead_wood_notrees",
+"forest_leaf"
+]
+},
+{
+"value": 246,
+"label": "Dead Forest Variation 2 (246)",
+"group": "Grass",
+"detail": "new forest dead",
+"keywords": [
+"paintable_dead_wood_notrees",
+"forest_leaf"
+]
+},
+{
+"value": 247,
+"label": "Dead Wood (247)",
+"group": "Grass",
+"detail": "new forest dead",
+"keywords": [
+"paintable_dead_wood_notrees",
+"forest_leaf"
+]
+},
+{
+"value": 248,
+"label": "Light Ash Transition (248)",
+"group": "Dirt",
+"detail": "new volcano ash rockslide",
+"keywords": [
+"master_vulcano",
+"volcano"
+]
+},
+{
+"value": 250,
+"label": "Slope Bushes (250)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_scrubland_bush",
+"mountain"
+]
+},
+{
+"value": 252,
+"label": "Forest Notrees (252)",
+"group": "Grass",
+"detail": "new forest evergreen",
+"keywords": [
+"",
+"forest_conifer"
+]
+},
+{
+"value": 253,
+"label": "Bushes (253)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"paintable_scrubland_bush",
+"shrub"
+]
+},
+{
+"value": 255,
+"label": "DEFAULT (255)",
+"group": "Dirt",
+"detail": "new asphalt cracked",
+"keywords": [
+"",
+"pavement"
+]
+},
+{
+"value": 256,
+"label": "Cracks Variation (256)",
+"group": "Dirt",
+"detail": "new asphalt cracked",
+"keywords": [
+"paintable_asphalt_cracked",
+"pavement"
+]
+},
+{
+"value": 257,
+"label": "Cracks (257)",
+"group": "Grass",
+"detail": "new asphalt cracked",
+"keywords": [
+"paintable_asphalt_cracked",
+"pavement"
+]
+},
+{
+"value": 261,
+"label": "Inner Border Cracks (261)",
+"group": "Dirt",
+"detail": "new asphalt cracked",
+"keywords": [
+"paintable_asphalt_normal",
+"pavement"
+]
+},
+{
+"value": 262,
+"label": "Snow Cracks (262)",
+"group": "Snow",
+"detail": "new asphalt cracked",
+"keywords": [
+"paintable_asphalt_normal",
+"pavement"
+]
+},
+{
+"value": 263,
+"label": "Snow Cracks Variation (263)",
+"group": "Snow",
+"detail": "new asphalt cracked",
+"keywords": [
+"paintable_asphalt_normal",
+"pavement"
+]
+},
+{
+"value": 266,
+"label": "Coral Small (266)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_corals",
+"sea"
+]
+},
+{
+"value": 268,
+"label": "Underwater grass (268)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 269,
+"label": "Underwater Grass Thick (269)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 270,
+"label": "Underwater Thick Brown (270)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 271,
+"label": "Bavarium Vein (271)",
+"group": "Stone",
+"detail": "new bavarium vein",
+"keywords": [
+"master_bavarium_mine",
+"bavarium"
+]
+},
+{
+"value": 272,
+"label": "Bavarium Deposit (272)",
+"group": "Stone",
+"detail": "new bavarium rock",
+"keywords": [
+"master_bavarium_mine",
+"mountain"
+]
+},
+{
+"value": 273,
+"label": "Bavarium Vein Light Rock (273)",
+"group": "Stone",
+"detail": "new bavarium vein",
+"keywords": [
+"master_bavarium_mine",
+"bavarium"
+]
+},
+{
+"value": 275,
+"label": "Main Bavarium (275)",
+"group": "Stone",
+"detail": "new bavarium rock",
+"keywords": [
+"master_bavarium_mine",
+"bavarium"
+]
+},
+{
+"value": 277,
+"label": "default (277)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"",
+"shrub"
+]
+},
+{
+"value": 278,
+"label": "Meta191 (278)",
+"group": "Stone",
+"detail": "new volcano eroded rock",
+"keywords": [
+"",
+"volcano"
+]
+},
+{
+"value": 279,
+"label": "Bavarium Rockslide 2 (279)",
+"group": "Stone",
+"detail": "new dirt rockslide",
+"keywords": [
+"master_bavarium_mine",
+"mountain"
+]
+},
+{
+"value": 280,
+"label": "Meta191 (280)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_volcano_border",
+"volcano"
+]
+},
+{
+"value": 282,
+"label": "Slope Rock Grass (282)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_volcano_border",
+"volcano"
+]
+},
+{
+"value": 283,
+"label": "Grass (283)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"custom_grass_dirt_road",
+"shrub"
+]
+},
+{
+"value": 284,
+"label": "Grass Variation (284)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"custom_grass_dirt_road",
+"shrub"
+]
+},
+{
+"value": 285,
+"label": "Slope Rock (285)",
+"group": "Stone",
+"detail": "new rock eroded",
+"keywords": [
+"custom_dirt_noroads",
+"mountain"
+]
+},
+{
+"value": 446,
+"label": "Convexity Rock Chipped Snowy (446)",
+"group": "Stone",
+"detail": "new rock chipped snow",
+"keywords": [
+"master_snow",
+"snow"
+]
+},
+{
+"value": 463,
+"label": "Dirt Litter Sparse (463)",
+"group": "Dirt",
+"detail": "new dirt",
+"keywords": [
+"",
+"pavement"
+]
+},
+{
+"value": 468,
+"label": "Bush Dense (468)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"copy_of_107_paintable_scrubland_bush_dense",
+"shrub"
+]
+},
+{
+"value": 475,
+"label": "Forest Dead Variation (475)",
+"group": "Grass",
+"detail": "new forest dead",
+"keywords": [
+"paintable_dead_wood",
+"forest_dead"
+]
+},
+{
+"value": 490,
+"label": "Dirt Rockslide Var 2 (490)",
+"group": "Dirt",
+"detail": "new dirt rockslide",
+"keywords": [
+"master_bavarium_mine",
+"bavarium"
+]
+},
+{
+"value": 491,
+"label": "Dirt Rockslide Var 1 (491)",
+"group": "Dirt",
+"detail": "new dirt rockslide",
+"keywords": [
+"master_bavarium_mine",
+"bavarium"
+]
+},
+{
+"value": 492,
+"label": "Dirt Rockslide (492)",
+"group": "Dirt",
+"detail": "new dirt rockslide",
+"keywords": [
+"master_bavarium_mine",
+"bavarium"
+]
+},
+{
+"value": 511,
+"label": "Bavarium Rockslide (511)",
+"group": "Stone",
+"detail": "new dirt rockslide",
+"keywords": [
+"master_bavarium_mine",
+"mountain"
+]
+},
+{
+"value": 512,
+"label": "Rubble (512)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"paintable_rubble_ruin",
+"grass"
+]
+},
+{
+"value": 592,
+"label": "Grass Cultivated (592)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"paintable_grass_cultivated",
+"shrub"
+]
+},
+{
+"value": 594,
+"label": "Lavender 0 Degrees (594)",
+"group": "Dirt",
+"detail": "new field rows",
+"keywords": [
+"",
+"meadow"
+]
+},
+{
+"value": 595,
+"label": "Lavender 90 Degrees (595)",
+"group": "Dirt",
+"detail": "new field rows",
+"keywords": [
+"paintable_field_lavender_rows",
+"meadow"
+]
+},
+{
+"value": 597,
+"label": "Cavity Rockslide (597)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_forest_oak",
+"mountain"
+]
+},
+{
+"value": 598,
+"label": "Cavity Forest (598)",
+"group": "Grass",
+"detail": "new forest evergreen",
+"keywords": [
+"master_forest_evergreen",
+"forest_conifer"
+]
+},
+{
+"value": 599,
+"label": "Cavity Rockslide (599)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_forest_evergreen",
+"mountain"
+]
+},
+{
+"value": 601,
+"label": "Dirt (601)",
+"group": "Dirt",
+"detail": "new dirt",
+"keywords": [
+"paintable_dirt",
+"grass"
+]
+},
+{
+"value": 602,
+"label": "Rock Grass (602)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_grass_cultivated",
+"mountain"
+]
+},
+{
+"value": 607,
+"label": "Field Hay 45 Degrees (607)",
+"group": "Dirt",
+"detail": "new field hay",
+"keywords": [
+"",
+"pastoral_hayfield"
+]
+},
+{
+"value": 608,
+"label": "Lavender 45 Degrees (608)",
+"group": "Dirt",
+"detail": "new field rows",
+"keywords": [
+"paintable_field_lavender_rows",
+"meadow"
+]
+},
+{
+"value": 609,
+"label": "Field Hay 0 Degrees (609)",
+"group": "Dirt",
+"detail": "new field hay",
+"keywords": [
+"paintable_field_hay",
+"pastoral_hayfield"
+]
+},
+{
+"value": 610,
+"label": "Field Hay 90 degrees (610)",
+"group": "Dirt",
+"detail": "new field hay",
+"keywords": [
+"paintable_field_hay",
+"pastoral_hayfield"
+]
+},
+{
+"value": 612,
+"label": "Rock Grass No Vegetation (612)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_grass_noveg",
+"mountain"
+]
+},
+{
+"value": 613,
+"label": "Grass No Vegetation (613)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"paintable_grass_noveg",
+"shrub"
+]
+},
+{
+"value": 614,
+"label": "Rock Grass (614)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_field_meadow",
+"mountain"
+]
+},
+{
+"value": 615,
+"label": "Grass (615)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"paintable_field_meadow",
+"shrub"
+]
+},
+{
+"value": 630,
+"label": "Rock Forest (630)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_forest_oak",
+"mountain"
+]
+},
+{
+"value": 631,
+"label": "Sunflowers (631)",
+"group": "Dirt",
+"detail": "new field poppy",
+"keywords": [
+"paintable_field_sunflower",
+"pastoral_sunflower"
+]
+},
+{
+"value": 640,
+"label": "Slope Rock Grass (640)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_field_olive_trees",
+"mountain"
+]
+},
+{
+"value": 641,
+"label": "Olive Trees (641)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"paintable_field_olive_trees",
+"shrub"
+]
+},
+{
+"value": 643,
+"label": "Bush Forest (643)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"copy_of_107_paintable_scrubland_forest",
+"shrub"
+]
+},
+{
+"value": 644,
+"label": "Snowy Trees Dead (644)",
+"group": "Stone",
+"detail": "new snow crust",
+"keywords": [
+"paintable_snow_dead",
+"snow"
+]
+},
+{
+"value": 722,
+"label": "Bavarium Striped (722)",
+"group": "Stone",
+"detail": "new bavarium rock",
+"keywords": [
+"master_bavarium_mine",
+"mountain"
+]
+},
+{
+"value": 772,
+"label": "Kelp Low (772)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 773,
+"label": "Grass Variation (773)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 774,
+"label": "Kelp High (774)",
+"group": "Stone",
+"detail": "new underwater grass",
+"keywords": [
+"master_underwater",
+"sea"
+]
+},
+{
+"value": 933,
+"label": "Convex Rock Chipped (933)",
+"group": "Stone",
+"detail": "new rock chipped",
+"keywords": [
+"",
+"mountain"
+]
+},
+{
+"value": 934,
+"label": "Concave Rock Rough (934)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"",
+"mountain"
+]
+},
+{
+"value": 935,
+"label": "Concave Rock RockSlide (935)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"",
+"mountain"
+]
+},
+{
+"value": 936,
+"label": "Slope Rock Eroded (936)",
+"group": "Stone",
+"detail": "new rock eroded",
+"keywords": [
+"",
+"mountain"
+]
+},
+{
+"value": 937,
+"label": "Slope Rock Smooth (937)",
+"group": "Stone",
+"detail": "new rock smooth",
+"keywords": [
+"",
+"mountain"
+]
+},
+{
+"value": 939,
+"label": "Slope Rock Rough (939)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"",
+"mountain"
+]
+},
+{
+"value": 940,
+"label": "Slope Rock Stripes (940)",
+"group": "Stone",
+"detail": "new rock stripes",
+"keywords": [
+"copy_of_107_master_mountain",
+"mountain"
+]
+},
+{
+"value": 946,
+"label": "Rock Black (946)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"master_beach",
+"mountain"
+]
+},
+{
+"value": 947,
+"label": "Rock White (947)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"master_beach",
+"mountain"
+]
+},
+{
+"value": 948,
+"label": "Sand Wet (948)",
+"group": "Stone",
+"detail": "new sand beach",
+"keywords": [
+"master_beach",
+"beach_sand"
+]
+},
+{
+"value": 952,
+"label": "Dirt Pathways (952)",
+"group": "Dirt",
+"detail": "new dirt",
+"keywords": [
+"paintable_field_lavender_rows",
+"pavement"
+]
+},
+{
+"value": 954,
+"label": "Beach Grass Variation (954)",
+"group": "Sand",
+"detail": "new sand beach grass",
+"keywords": [
+"paintable_beach_grass",
+"beach_sand"
+]
+},
+{
+"value": 956,
+"label": "Flowers (956)",
+"group": "Grass",
+"detail": "new field poppy",
+"keywords": [
+"paintable_field_poppy",
+"meadow"
+]
+},
+{
+"value": 957,
+"label": "Rock Slope Forest (957)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"master_forest_evergreen",
+"mountain"
+]
+},
+{
+"value": 958,
+"label": "Forest (958)",
+"group": "Grass",
+"detail": "new forest evergreen",
+"keywords": [
+"master_forest_evergreen",
+"forest_conifer"
+]
+},
+{
+"value": 959,
+"label": "Grass Variation (959)",
+"group": "Grass",
+"detail": "new grass wild variation",
+"keywords": [
+"paintable_field_meadow",
+"shrub"
+]
+},
+{
+"value": 961,
+"label": "Snow (961)",
+"group": "Stone",
+"detail": "new snow crust",
+"keywords": [
+"master_snow",
+"snow"
+]
+},
+{
+"value": 962,
+"label": "Cavity Snow (962)",
+"group": "Stone",
+"detail": "new snow crust",
+"keywords": [
+"master_snow",
+"snow"
+]
+},
+{
+"value": 963,
+"label": "Cavity Snowy Rock (963)",
+"group": "Stone",
+"detail": "new snow crust",
+"keywords": [
+"master_snow",
+"snow"
+]
+},
+{
+"value": 964,
+"label": "Cavity Rockslide Snowy (964)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_snow",
+"mountain"
+]
+},
+{
+"value": 965,
+"label": "Snowy Trees (965)",
+"group": "Stone",
+"detail": "new snow crust",
+"keywords": [
+"master_snow",
+"snow_forest"
+]
+},
+{
+"value": 966,
+"label": "Rock Stripes (966)",
+"group": "Stone",
+"detail": "new rock stripes",
+"keywords": [
+"master_snow",
+"cliff"
+]
+},
+{
+"value": 967,
+"label": "Rock Rough (967)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"master_snow",
+"cliff"
+]
+},
+{
+"value": 968,
+"label": "Cavity Non Snowy Rock (968)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"master_snow",
+"mountain"
+]
+},
+{
+"value": 969,
+"label": "Convexity Rock Chipped Non Snowy (969)",
+"group": "Stone",
+"detail": "new rock chipped snow",
+"keywords": [
+"master_snow",
+"snow"
+]
+},
+{
+"value": 970,
+"label": "Non Snowy Trees (970)",
+"group": "Stone",
+"detail": "new snow trees low",
+"keywords": [
+"master_snow",
+"snow_forest"
+]
+},
+{
+"value": 971,
+"label": "Non Snowy Trees Dead (971)",
+"group": "Stone",
+"detail": "new snow trees low",
+"keywords": [
+"master_snow",
+"snow_forest"
+]
+},
+{
+"value": 972,
+"label": "Cavity Rockslide Non Snowy (972)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_snow",
+"mountain"
+]
+},
+{
+"value": 973,
+"label": "Slope Forest Variation (973)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_dead_wood",
+"forest_dead"
+]
+},
+{
+"value": 974,
+"label": "Dead Forest Variation 2 (974)",
+"group": "Grass",
+"detail": "new forest dead",
+"keywords": [
+"paintable_dead_wood",
+"forest_dead"
+]
+},
+{
+"value": 975,
+"label": "Dirt Litter Dense (975)",
+"group": "Dirt",
+"detail": "new dirt",
+"keywords": [
+"paintable_litter_dirt_dense",
+"pavement"
+]
+},
+{
+"value": 976,
+"label": "Dirt Snowy (976)",
+"group": "Stone",
+"detail": "new dirt",
+"keywords": [
+"paintable_dirt",
+"pavement"
+]
+},
+{
+"value": 977,
+"label": "Flowers Poppy (977)",
+"group": "Grass",
+"detail": "new field poppy",
+"keywords": [
+"paintable_field_meadow",
+"meadow"
+]
+},
+{
+"value": 978,
+"label": "Flowers Lavender (978)",
+"group": "Grass",
+"detail": "new field poppy",
+"keywords": [
+"paintable_field_meadow",
+"meadow"
+]
+},
+{
+"value": 979,
+"label": "Slope Bush Forest (979)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"copy_of_107_paintable_scrubland_forest",
+"mountain"
+]
+},
+{
+"value": 996,
+"label": "Meta157 (996)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"",
+"shrub"
+]
+},
+{
+"value": 997,
+"label": "Meta158 (997)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"",
+"shrub"
+]
+},
+{
+"value": 998,
+"label": "Meta142 (998)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"",
+"shrub"
+]
+},
+{
+"value": 999,
+"label": "Meta159 (999)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"",
+"shrub"
+]
+},
+{
+"value": 1000,
+"label": "Sand (1000)",
+"group": "Stone",
+"detail": "new sand beach",
+"keywords": [
+"paintable_resort_beach",
+"beach_sand"
+]
+},
+{
+"value": 1001,
+"label": "Cavity Rockslide (1001)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"paintable_resort_beach",
+"mountain"
+]
+},
+{
+"value": 1002,
+"label": "Rock Black (1002)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_resort_beach",
+"mountain"
+]
+},
+{
+"value": 1003,
+"label": "Rock White (1003)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"paintable_resort_beach",
+"mountain"
+]
+},
+{
+"value": 1004,
+"label": "Sand Wet (1004)",
+"group": "Stone",
+"detail": "new sand beach",
+"keywords": [
+"paintable_resort_beach",
+"beach_sand"
+]
+},
+{
+"value": 1005,
+"label": "Underwater Sand (1005)",
+"group": "Stone",
+"detail": "new underwater sand",
+"keywords": [
+"paintable_resort_beach",
+"beach_sand"
+]
+},
+{
+"value": 1007,
+"label": "Dirt (1007)",
+"group": "Dirt",
+"detail": "new dirt rocky",
+"keywords": [
+"master_mountain",
+"mountain"
+]
+},
+{
+"value": 1008,
+"label": "Convex Rock Chipped (1008)",
+"group": "Stone",
+"detail": "new rock chipped",
+"keywords": [
+"master_mountain",
+"cliff"
+]
+},
+{
+"value": 1009,
+"label": "Concave Rock Rough (1009)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"master_mountain",
+"mountain"
+]
+},
+{
+"value": 1010,
+"label": "Concave Rock RockSlide (1010)",
+"group": "Stone",
+"detail": "new rock rockslide",
+"keywords": [
+"master_mountain",
+"mountain"
+]
+},
+{
+"value": 1011,
+"label": "Slope Rock Eroded (1011)",
+"group": "Stone",
+"detail": "new rock eroded",
+"keywords": [
+"master_mountain",
+"mountain"
+]
+},
+{
+"value": 1012,
+"label": "Slope Rock Smooth (1012)",
+"group": "Stone",
+"detail": "new rock smooth",
+"keywords": [
+"master_mountain",
+"cliff"
+]
+},
+{
+"value": 1013,
+"label": "Slope Rock Stripes (1013)",
+"group": "Stone",
+"detail": "new rock stripes",
+"keywords": [
+"master_mountain",
+"cliff"
+]
+},
+{
+"value": 1014,
+"label": "Slope Rock Rough (1014)",
+"group": "Stone",
+"detail": "new rock rough",
+"keywords": [
+"master_mountain",
+"cliff"
+]
+},
+{
+"value": 1015,
+"label": "Crops (1015)",
+"group": "Dirt",
+"detail": "new field rows",
+"keywords": [
+"paintable_field_crops",
+"meadow"
+]
+},
+{
+"value": 1021,
+"label": "scrubland forest 01 (1021)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"paintable_scrubland_rocks",
+"shrub"
+]
+},
+{
+"value": 1022,
+"label": "Slope Bush Forest (1022)",
+"group": "Stone",
+"detail": "new rock eroded grass",
+"keywords": [
+"paintable_scrubland_rocks",
+"mountain"
+]
+},
+{
+"value": 1023,
+"label": "Bush Forest (1023)",
+"group": "Grass",
+"detail": "new grass wild",
+"keywords": [
+"paintable_scrubland_rocks",
+"shrub"
+]
+}
+]
+}

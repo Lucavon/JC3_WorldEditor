@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Road bed",
+ "category": "Roads",
+ "source": {
+  "type": "param",
+  "shape": "rect"
+ },
+ "size_m": [
+  100,
+  14
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "level",
+  "target": "median",
+  "profile": "smooth",
+  "feather_m": 6.0,
+  "edge": 0.0
+ }
+}

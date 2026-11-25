@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Rounded hill",
+ "category": "Hills",
+ "source": {
+  "type": "param",
+  "shape": "ellipse"
+ },
+ "size_m": [
+  220,
+  160
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": 28.0,
+  "profile": "sphere",
+  "feather_m": 90.0,
+  "edge": 1.0
+ }
+}

@@ -1,0 +1,73 @@
+{
+ "kernels": {
+  "navmesh": {
+   "sources": [
+    {
+     "file": "tools/re/navmesh_gen.py",
+     "functions": [
+      "build_face_tree",
+      "polygon_area_xz",
+      "rect_corners"
+     ],
+     "constants": [
+      "CUT_MARGIN",
+      "WATER",
+      "NONE"
+     ]
+    },
+    {
+     "file": "tools/re/navmesh.py",
+     "functions": [
+      "tile_uid",
+      "tile_bounds",
+      "_origin",
+      "half_to_float",
+      "float_to_half",
+      "_arr",
+      "_ssets",
+      "parse",
+      "_header",
+      "_Writer.pad",
+      "_Writer.put",
+      "_Writer.array_header",
+      "_Writer.array_data",
+      "_write_ssets",
+      "build"
+     ],
+     "constants": [
+      "TILE",
+      "FACE",
+      "EDGE",
+      "VEC4",
+      "NODE",
+      "GEDGE",
+      "MESHCONN",
+      "GRAPHCONN",
+      "VOLCONN",
+      "CLASSES",
+      "EDGE_ORIGINAL"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_physics.py",
+     "functions": [
+      "decode_child",
+      "_nibble_lo",
+      "_nibble_hi"
+     ],
+     "constants": [
+      "INV226"
+     ]
+    },
+    {
+     "file": "tools/re/hash_names.py",
+     "functions": [
+      "hashlittle",
+      "rot"
+     ]
+    }
+   ],
+   "hash": "a2eeaf2cc830087c19f977bc30aea442032afc2e"
+  }
+ }
+}

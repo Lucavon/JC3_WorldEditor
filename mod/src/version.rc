@@ -1,0 +1,33 @@
+// The DLL's version resource (docs/work-plans/installer.md IN-3): what Windows' Properties > Details shows, and what tells a
+// virus scanner and a curious player that this dinput8.dll is the jc3mod hook and not a system file gone astray.
+// The numbers come from jc3mod_version.h, which CMake writes from -DJC3MOD_VERSION=a.b.c (nothing given = a development build).
+#include <winver.h>
+#include "jc3mod_version.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION JC3MOD_VER_COMMA
+ PRODUCTVERSION JC3MOD_VER_COMMA
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "ProductName", "JC3 Map Editor (jc3mod)"
+            VALUE "FileDescription", "jc3mod hook for Just Cause 3 (loads as dinput8.dll, passes DirectInput8Create on to Windows)"
+            VALUE "FileVersion", JC3MOD_VER_TEXT
+            VALUE "ProductVersion", JC3MOD_VER_TEXT
+            VALUE "InternalName", "jc3mod"
+            VALUE "OriginalFilename", "dinput8.dll"
+            VALUE "Comments", "Unofficial fan tool. Not affiliated with or endorsed by Avalanche Studios or Square Enix."
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

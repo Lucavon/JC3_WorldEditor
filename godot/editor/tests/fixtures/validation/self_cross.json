@@ -1,0 +1,210 @@
+{
+ "about": "R3-f: a self-crossing outline (a bow tie) and a flat one are marked; a convex and a concave one are fine.",
+ "layers": [
+  {
+   "layer": {
+    "id": "lay_a",
+    "kind": "island",
+    "name": "Fixture isle",
+    "origin": [
+     -4096,
+     0
+    ],
+    "terrain": {
+     "shape": {
+      "kind": "ellipse"
+     }
+    }
+   },
+   "entities": [
+    {
+     "id": "ent_reg",
+     "kind": "region",
+     "name": "isle",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "Isle",
+      "province": "isle_p",
+      "province_label": "Isle"
+     }
+    },
+    {
+     "id": "ent_bow",
+     "kind": "province",
+     "name": "bow",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        150,
+        0,
+        150
+       ],
+       [
+        150,
+        0,
+        0
+       ],
+       [
+        0,
+        0,
+        150
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_flat",
+     "kind": "province",
+     "name": "flat",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        100,
+        0,
+        0
+       ],
+       [
+        200,
+        0,
+        0
+       ],
+       [
+        150,
+        0,
+        0.001
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_l",
+     "kind": "province",
+     "name": "ell",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        200,
+        0,
+        0
+       ],
+       [
+        200,
+        0,
+        100
+       ],
+       [
+        100,
+        0,
+        100
+       ],
+       [
+        100,
+        0,
+        200
+       ],
+       [
+        0,
+        0,
+        200
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_s",
+     "kind": "settlement",
+     "name": "s",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "S",
+      "type": 13,
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        100,
+        0,
+        0
+       ],
+       [
+        100,
+        0,
+        100
+       ],
+       [
+        0,
+        0,
+        100
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "expect": [
+  {
+   "rule": "province.points.no_self_cross",
+   "entity": "ent_bow",
+   "field": "points",
+   "severity": "error"
+  },
+  {
+   "rule": "province.points.no_self_cross",
+   "entity": "ent_flat",
+   "field": "points",
+   "severity": "error"
+  }
+ ]
+}

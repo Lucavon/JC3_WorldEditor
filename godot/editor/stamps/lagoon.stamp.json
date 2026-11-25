@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Lagoon (SVG)",
+ "category": "Holes",
+ "source": {
+  "type": "svg",
+  "file": "lagoon.svg"
+ },
+ "size_m": [
+  120,
+  80
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": -8.0,
+  "profile": "smooth",
+  "feather_m": 14.0,
+  "edge": 0.5
+ }
+}

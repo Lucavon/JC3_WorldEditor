@@ -1,0 +1,22 @@
+{
+ "format": 1,
+ "name": "Hexagon plot",
+ "category": "Pads",
+ "source": {
+  "type": "param",
+  "shape": "ngon",
+  "n": 6
+ },
+ "size_m": [
+  44,
+  44
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "level",
+  "target": "median",
+  "profile": "smooth",
+  "feather_m": 8.0,
+  "edge": 0.0
+ }
+}

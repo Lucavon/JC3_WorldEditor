@@ -1,0 +1,7313 @@
+{
+ "frame": "deck-local: x along the deck from end A to end B (yaw 0 = world +X), z across, y up; origin = deck centre at deck height; window = ground range under each leg relative to the deck (foundation reach)",
+ "bridges": [
+  {
+   "from": "52x50_traintrack",
+   "location": "locations/world_locations/52x50/52x50_traintrack",
+   "label": "Stone arch (static), 80 m (52x50_traintrack)",
+   "type": "static stone arch",
+   "span": 80.0,
+   "n": 0,
+   "deck_width": 13.72,
+   "half_width": 6.86,
+   "deck_y": 1044.59,
+   "cap_tops": [
+    -0.143,
+    -0.023
+   ],
+   "cap_lens": [
+    6.0,
+    6.0
+   ],
+   "ends": [
+    [
+     -40.0,
+     0.0,
+     -0.0
+    ],
+    [
+     40.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     36.0,
+     40.0
+    ],
+    "depth": 37.05,
+    "cap": 6.0
+   },
+   "pillars": [],
+   "footprint": [
+    [
+     -56.0,
+     -6.86
+    ],
+    [
+     56.0,
+     -6.86
+    ],
+    [
+     56.0,
+     6.86
+    ],
+    [
+     -56.0,
+     6.86
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 0,
+   "lamps": 0,
+   "objects": 2,
+   "classes": {
+    "CBridgeEnd": 2
+   },
+   "static": true,
+   "embedded": false,
+   "piers": [
+    {
+     "pos": [
+      -20.01,
+      0.01
+     ],
+     "bottom": -37.05,
+     "length": 40.02
+    },
+    {
+     "pos": [
+      19.99,
+      0.01
+     ],
+     "bottom": -37.05,
+     "length": 40.02
+    }
+   ],
+   "source": {
+    "centre": [
+     10805.0801,
+     1044.5863,
+     9320.9077
+    ],
+    "yaw": 153.053348
+   }
+  },
+  {
+   "from": "55x41_bridge",
+   "location": "locations/world_locations/55x41/55x41_bridge",
+   "label": "Stone arch (static), 80 m (55x41_bridge)",
+   "type": "static stone arch",
+   "span": 80.0,
+   "n": 0,
+   "deck_width": 13.75,
+   "half_width": 6.88,
+   "deck_y": 1087.86,
+   "cap_tops": [
+    0.054,
+    -0.238
+   ],
+   "cap_lens": [
+    6.0,
+    6.0
+   ],
+   "ends": [
+    [
+     -40.0,
+     0.01,
+     -0.0
+    ],
+    [
+     40.0,
+     -0.01,
+     -0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     36.0,
+     40.0
+    ],
+    "depth": 37.06,
+    "cap": 6.0
+   },
+   "pillars": [],
+   "footprint": [
+    [
+     -56.0,
+     -6.88
+    ],
+    [
+     56.0,
+     -6.88
+    ],
+    [
+     56.0,
+     6.88
+    ],
+    [
+     -56.0,
+     6.88
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 0,
+   "lamps": 0,
+   "objects": 2,
+   "classes": {
+    "CBridgeEnd": 2
+   },
+   "static": true,
+   "embedded": false,
+   "piers": [
+    {
+     "pos": [
+      -20.0,
+      -0.02
+     ],
+     "bottom": -37.06,
+     "length": 40.02
+    },
+    {
+     "pos": [
+      20.01,
+      -0.02
+     ],
+     "bottom": -37.06,
+     "length": 40.02
+    }
+   ],
+   "source": {
+    "centre": [
+     12074.8203,
+     1087.8561,
+     4772.4172
+    ],
+    "yaw": -17.923712
+   }
+  },
+  {
+   "from": "47x42_bridge",
+   "location": "locations/world_locations/47x42/47x42_bridge",
+   "label": "Small concrete, 144 m (47x42_bridge)",
+   "type": "small concrete",
+   "span": 144.0,
+   "n": 3,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1155.8,
+   "cap_tops": [
+    -0.267,
+    -0.338
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -72.0,
+     -0.11,
+     -0.0
+    ],
+    [
+     72.0,
+     0.11,
+     -0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     43.34,
+     72.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -0.18,
+      0.04
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       -0.14,
+       -5.96
+      ],
+      [
+       -0.14,
+       6.04
+      ]
+     ],
+     "leg_top": -27.36,
+     "window": [
+      -112.34,
+      -46.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -88.0,
+     -10.72
+    ],
+    [
+     88.0,
+     -10.72
+    ],
+    [
+     88.0,
+     10.72
+    ],
+    [
+     -88.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 2,
+   "lamps": 12,
+   "objects": 374,
+   "classes": {
+    "CAIRoadObstacle": 2,
+    "CBridgeEnd": 2,
+    "CConstraint": 62,
+    "CDamageController": 42,
+    "CDynamicNavMeshCutter": 4,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 14,
+    "CEventTrigger": 15,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 11,
+    "CRigidObject": 178,
+    "CTimeTrigger": 6
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     8047.4741,
+     1155.8046,
+     5529.0466
+    ],
+    "yaw": 6.704423
+   }
+  },
+  {
+   "from": "56x44",
+   "location": "locations/world_locations/56x44/56x44",
+   "label": "Small concrete, 144 m (56x44)",
+   "type": "small concrete",
+   "span": 144.0,
+   "n": 3,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1124.77,
+   "cap_tops": [
+    -0.498,
+    -0.457
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -72.0,
+     0.02,
+     0.0
+    ],
+    [
+     72.0,
+     -0.02,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     43.34,
+     72.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -0.18,
+      0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -0.19,
+       -5.97
+      ],
+      [
+       -0.18,
+       6.03
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -88.0,
+     -10.72
+    ],
+    [
+     88.0,
+     -10.72
+    ],
+    [
+     88.0,
+     10.72
+    ],
+    [
+     -88.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 140,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 44,
+    "CDamageController": 8,
+    "CDynamicNavMeshCutter": 4,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 8,
+    "CEventRepeater": 8,
+    "CEventTrigger": 1,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 9,
+    "CRigidObject": 50
+   },
+   "static": false,
+   "embedded": true,
+   "piers": [],
+   "source": {
+    "centre": [
+     12396.7222,
+     1124.7674,
+     6434.571
+    ],
+    "yaw": -87.035889
+   }
+  },
+  {
+   "from": "53x47",
+   "location": "locations/world_locations/53x47/53x47",
+   "label": "Wide concrete, 192 m (53x47)",
+   "type": "wide concrete",
+   "span": 192.0,
+   "n": 4,
+   "deck_width": 24.4,
+   "half_width": 13.76,
+   "deck_y": 1261.44,
+   "cap_tops": [
+    -0.277,
+    -0.041
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -96.0,
+     -0.02,
+     -0.0
+    ],
+    [
+     96.0,
+     0.02,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     67.34,
+     96.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -24.0,
+      -0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       -23.99,
+       -6.0
+      ],
+      [
+       -23.99,
+       6.0
+      ]
+     ],
+     "leg_top": -27.22,
+     "window": [
+      -112.2,
+      -46.08
+     ]
+    },
+    {
+     "pos": [
+      24.0,
+      -0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       24.01,
+       -6.0
+      ],
+      [
+       24.01,
+       6.0
+      ]
+     ],
+     "leg_top": -27.21,
+     "window": [
+      -112.19,
+      -46.07
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -112.0,
+     -13.76
+    ],
+    [
+     112.0,
+     -13.76
+    ],
+    [
+     112.0,
+     13.76
+    ],
+    [
+     -112.0,
+     13.76
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 32,
+   "objects": 376,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 138,
+    "CDamageController": 40,
+    "CDynamicNavMeshCutter": 5,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 12,
+    "CEventRepeater": 28,
+    "CEventTrigger": 60,
+    "CHavokDestructionObject": 18,
+    "CRigidObject": 52,
+    "CTimeTrigger": 16
+   },
+   "static": false,
+   "embedded": true,
+   "piers": [],
+   "source": {
+    "centre": [
+     10880.1328,
+     1261.4377,
+     7819.9932
+    ],
+    "yaw": 43.945292
+   }
+  },
+  {
+   "from": "35x24",
+   "location": "locations/world_locations/35x24/35x24",
+   "label": "Rail viaduct, 240 m (35x24)",
+   "type": "rail viaduct",
+   "span": 239.98,
+   "n": 5,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1404.91,
+   "cap_tops": [
+    -0.127,
+    -0.195
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -119.99,
+     0.0,
+     0.0
+    ],
+    [
+     119.99,
+     -0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.33,
+     119.99
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.0,
+      -0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.0,
+       -6.02
+      ],
+      [
+       -48.0,
+       5.98
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      -0.0,
+      -0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -0.0,
+       -6.03
+      ],
+      [
+       -0.0,
+       5.97
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      48.0,
+      -0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       48.0,
+       -6.05
+      ],
+      [
+       48.0,
+       5.95
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -135.99,
+     -10.72
+    ],
+    [
+     135.99,
+     -10.72
+    ],
+    [
+     135.99,
+     10.72
+    ],
+    [
+     -135.99,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 159,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 79,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 20,
+    "CEventTrigger": 5,
+    "CHavokDestructionObject": 19,
+    "CRigidObject": 18,
+    "CVehicleActionVolume": 4
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     1661.4627,
+     1404.9069,
+     -3705.452
+    ],
+    "yaw": 168.580424
+   }
+  },
+  {
+   "from": "50x54",
+   "location": "locations/world_locations/50x54/50x54",
+   "label": "Small concrete, 240 m (50x54)",
+   "type": "small concrete",
+   "span": 239.99,
+   "n": 5,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1044.49,
+   "cap_tops": [
+    -0.55,
+    -0.333
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.0,
+     0.0,
+     0.0
+    ],
+    [
+     120.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.34,
+     120.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.0,
+      -0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.0,
+       -6.02
+      ],
+      [
+       -48.0,
+       5.98
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      -0.0,
+      -0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -0.0,
+       -6.03
+      ],
+      [
+       -0.0,
+       5.97
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      48.0,
+      -0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       48.0,
+       -6.05
+      ],
+      [
+       48.0,
+       5.95
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     10.72
+    ],
+    [
+     -136.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 2,
+   "lamps": 12,
+   "objects": 321,
+   "classes": {
+    "CAIRoadObstacle": 2,
+    "CBridgeEnd": 2,
+    "CConstraint": 108,
+    "CDamageController": 20,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 8,
+    "CEventRepeater": 20,
+    "CEventTrigger": 29,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 19,
+    "CRigidObject": 78,
+    "CTimeTrigger": 24
+   },
+   "static": false,
+   "embedded": true,
+   "piers": [],
+   "source": {
+    "centre": [
+     9213.0542,
+     1044.4863,
+     11722.4673
+    ],
+    "yaw": 89.983913
+   }
+  },
+  {
+   "from": "45x26",
+   "location": "locations/world_locations/45x26/45x26",
+   "label": "Rail viaduct, 240 m (45x26)",
+   "type": "rail viaduct",
+   "span": 240.0,
+   "n": 5,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1491.49,
+   "cap_tops": [
+    -0.076,
+    -0.014
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.0,
+     -0.0,
+     0.0
+    ],
+    [
+     120.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.34,
+     120.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.04,
+      -0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.04,
+       -6.02
+      ],
+      [
+       -48.03,
+       5.98
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      -0.04,
+      -0.04
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -0.04,
+       -6.04
+      ],
+      [
+       -0.03,
+       5.96
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      47.96,
+      -0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       47.96,
+       -6.05
+      ],
+      [
+       47.97,
+       5.95
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     10.72
+    ],
+    [
+     -136.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 159,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 79,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 20,
+    "CEventTrigger": 5,
+    "CHavokDestructionObject": 19,
+    "CRigidObject": 18,
+    "CVehicleActionVolume": 4
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     6979.1033,
+     1491.4904,
+     -2707.0764
+    ],
+    "yaw": 148.086288
+   }
+  },
+  {
+   "from": "52x44",
+   "location": "locations/world_locations/52x44/52x44",
+   "label": "Small concrete, 240 m (52x44)",
+   "type": "small concrete",
+   "span": 240.0,
+   "n": 5,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1387.32,
+   "cap_tops": [
+    -0.351,
+    -0.251
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.0,
+     0.0,
+     0.0
+    ],
+    [
+     120.0,
+     -0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.34,
+     120.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.0,
+      -0.03
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       -48.0,
+       -6.03
+      ],
+      [
+       -48.0,
+       5.97
+      ]
+     ],
+     "leg_top": -67.36,
+     "window": [
+      -152.34,
+      -86.22
+     ]
+    },
+    {
+     "pos": [
+      0.0,
+      -0.04
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       -0.0,
+       -6.04
+      ],
+      [
+       0.0,
+       5.96
+      ]
+     ],
+     "leg_top": -67.36,
+     "window": [
+      -152.34,
+      -86.22
+     ]
+    },
+    {
+     "pos": [
+      48.0,
+      -0.05
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       48.0,
+       -6.05
+      ],
+      [
+       48.0,
+       5.95
+      ]
+     ],
+     "leg_top": -67.36,
+     "window": [
+      -152.34,
+      -86.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     10.72
+    ],
+    [
+     -136.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 1,
+   "lamps": 12,
+   "objects": 332,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 126,
+    "CDamageController": 14,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 8,
+    "CEventRepeater": 38,
+    "CEventTrigger": 17,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 37,
+    "CRigidObject": 72,
+    "CTimeTrigger": 6
+   },
+   "static": false,
+   "embedded": true,
+   "piers": [],
+   "source": {
+    "centre": [
+     10398.4126,
+     1387.3242,
+     6264.8796
+    ],
+    "yaw": 93.147299
+   }
+  },
+  {
+   "from": "bridge_entrance_03",
+   "location": "locations/region_02/bridges/bridge_entrance_03",
+   "label": "Small concrete, 240 m (bridge_entrance_03)",
+   "type": "small concrete",
+   "span": 240.0,
+   "n": 5,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1098.34,
+   "cap_tops": [
+    -0.2,
+    -0.118
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.0,
+     -0.0,
+     0.0
+    ],
+    [
+     120.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.34,
+     120.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.0,
+      0.0
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       -48.0,
+       -6.0
+      ],
+      [
+       -48.0,
+       6.0
+      ]
+     ],
+     "leg_top": -47.36,
+     "window": [
+      -132.34,
+      -66.22
+     ]
+    },
+    {
+     "pos": [
+      0.0,
+      0.0
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       0.0,
+       -6.0
+      ],
+      [
+       0.0,
+       6.0
+      ]
+     ],
+     "leg_top": -47.36,
+     "window": [
+      -132.34,
+      -66.22
+     ]
+    },
+    {
+     "pos": [
+      48.0,
+      0.0
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       48.0,
+       -6.0
+      ],
+      [
+       48.0,
+       6.0
+      ]
+     ],
+     "leg_top": -47.36,
+     "window": [
+      -132.34,
+      -66.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     10.72
+    ],
+    [
+     -136.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 1,
+   "lamps": 20,
+   "objects": 521,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 132,
+    "CDamageController": 46,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 36,
+    "CEventTrigger": 25,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 31,
+    "CRigidObject": 194,
+    "CTimeTrigger": 10
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     768.1886,
+     1098.342,
+     893.3249
+    ],
+    "yaw": -119.999757
+   }
+  },
+  {
+   "from": "bridge_harbor_02",
+   "location": "locations/region_02/bridges/bridge_harbor_02",
+   "label": "Small concrete, 240 m (bridge_harbor_02)",
+   "type": "small concrete",
+   "span": 240.0,
+   "n": 5,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1100.58,
+   "cap_tops": [
+    -0.054,
+    -0.02
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.0,
+     0.0,
+     0.0
+    ],
+    [
+     120.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.34,
+     120.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.0,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.0,
+       -6.0
+      ],
+      [
+       -48.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      0.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       0.0,
+       -6.0
+      ],
+      [
+       -0.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      48.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       48.0,
+       -6.0
+      ],
+      [
+       48.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     10.72
+    ],
+    [
+     -136.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 1,
+   "lamps": 8,
+   "objects": 429,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 108,
+    "CDamageController": 40,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 24,
+    "CEventTrigger": 11,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 19,
+    "CRigidObject": 176,
+    "CTimeTrigger": 4
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     -1224.4952,
+     1100.5833,
+     4687.6284
+    ],
+    "yaw": -120.084392
+   }
+  },
+  {
+   "from": "bridge_town_02",
+   "location": "locations/region_02/bridges/bridge_town_02",
+   "label": "Small concrete, 240 m (bridge_town_02)",
+   "type": "small concrete",
+   "span": 240.0,
+   "n": 5,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1099.21,
+   "cap_tops": [
+    -0.675,
+    -0.577
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.0,
+     0.0,
+     0.0
+    ],
+    [
+     120.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.34,
+     120.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.0,
+      0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       -48.0,
+       -6.0
+      ],
+      [
+       -48.0,
+       6.0
+      ]
+     ],
+     "leg_top": -27.36,
+     "window": [
+      -112.34,
+      -46.22
+     ]
+    },
+    {
+     "pos": [
+      0.0,
+      0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       -0.0,
+       -6.0
+      ],
+      [
+       0.0,
+       6.0
+      ]
+     ],
+     "leg_top": -27.36,
+     "window": [
+      -112.34,
+      -46.22
+     ]
+    },
+    {
+     "pos": [
+      48.0,
+      0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       48.0,
+       -6.0
+      ],
+      [
+       48.0,
+       6.0
+      ]
+     ],
+     "leg_top": -27.36,
+     "window": [
+      -112.34,
+      -46.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     -10.72
+    ],
+    [
+     136.0,
+     10.72
+    ],
+    [
+     -136.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 1,
+   "lamps": 20,
+   "objects": 503,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 126,
+    "CDamageController": 46,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 30,
+    "CEventTrigger": 25,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 25,
+    "CRigidObject": 194,
+    "CTimeTrigger": 10
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     1025.7974,
+     1099.2059,
+     3189.5583
+    ],
+    "yaw": -90.00035
+   }
+  },
+  {
+   "from": "24x17",
+   "location": "locations/world_locations/24x17/24x17",
+   "label": "Rail viaduct, 240 m (24x17)",
+   "type": "rail viaduct",
+   "span": 240.06,
+   "n": 5,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1217.44,
+   "cap_tops": [
+    -0.289,
+    -0.347
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.03,
+     -0.0,
+     0.0
+    ],
+    [
+     120.03,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.37,
+     120.03
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -47.96,
+      0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -47.97,
+       -5.95
+      ],
+      [
+       -47.96,
+       6.05
+      ]
+     ],
+     "leg_top": -7.35,
+     "window": [
+      -92.33,
+      -26.21
+     ]
+    },
+    {
+     "pos": [
+      0.04,
+      0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       0.03,
+       -5.97
+      ],
+      [
+       0.04,
+       6.03
+      ]
+     ],
+     "leg_top": -7.35,
+     "window": [
+      -92.33,
+      -26.21
+     ]
+    },
+    {
+     "pos": [
+      48.04,
+      0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       48.04,
+       -5.98
+      ],
+      [
+       48.04,
+       6.02
+      ]
+     ],
+     "leg_top": -7.35,
+     "window": [
+      -92.33,
+      -26.21
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.03,
+     -10.72
+    ],
+    [
+     136.03,
+     -10.72
+    ],
+    [
+     136.03,
+     10.72
+    ],
+    [
+     -136.03,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 159,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 79,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 20,
+    "CEventTrigger": 5,
+    "CHavokDestructionObject": 19,
+    "CRigidObject": 18,
+    "CVehicleActionVolume": 4
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     -3765.7538,
+     1217.4408,
+     -7604.7646
+    ],
+    "yaw": -106.459177
+   }
+  },
+  {
+   "from": "40x29",
+   "location": "locations/world_locations/40x29/40x29",
+   "label": "Rail viaduct, 240 m (40x29)",
+   "type": "rail viaduct",
+   "span": 240.07,
+   "n": 5,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1562.1,
+   "cap_tops": [
+    -0.144,
+    -0.178
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.03,
+     -0.07,
+     0.0
+    ],
+    [
+     120.03,
+     0.07,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.37,
+     120.03
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.03,
+      -0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.03,
+       -6.02
+      ],
+      [
+       -48.03,
+       5.98
+      ]
+     ],
+     "leg_top": -7.43,
+     "window": [
+      -92.41,
+      -26.29
+     ]
+    },
+    {
+     "pos": [
+      -0.03,
+      -0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -0.03,
+       -6.03
+      ],
+      [
+       -0.03,
+       5.97
+      ]
+     ],
+     "leg_top": -7.43,
+     "window": [
+      -92.41,
+      -26.29
+     ]
+    },
+    {
+     "pos": [
+      47.97,
+      -0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       47.97,
+       -6.05
+      ],
+      [
+       47.97,
+       5.95
+      ]
+     ],
+     "leg_top": -7.43,
+     "window": [
+      -92.41,
+      -26.29
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.03,
+     -10.72
+    ],
+    [
+     136.03,
+     -10.72
+    ],
+    [
+     136.03,
+     10.72
+    ],
+    [
+     -136.03,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 159,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 79,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 20,
+    "CEventTrigger": 5,
+    "CHavokDestructionObject": 19,
+    "CRigidObject": 18,
+    "CVehicleActionVolume": 4
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     4261.884,
+     1562.0978,
+     -1187.0168
+    ],
+    "yaw": 134.984529
+   }
+  },
+  {
+   "from": "47x23",
+   "location": "locations/world_locations/47x23/47x23",
+   "label": "Rail viaduct, 240 m (47x23)",
+   "type": "rail viaduct",
+   "span": 240.08,
+   "n": 5,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1556.44,
+   "cap_tops": [
+    -0.388,
+    0.091
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.04,
+     0.0,
+     0.0
+    ],
+    [
+     120.04,
+     -0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.38,
+     120.04
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.04,
+      -0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.05,
+       -6.02
+      ],
+      [
+       -48.04,
+       5.98
+      ]
+     ],
+     "leg_top": -7.38,
+     "window": [
+      -92.36,
+      -26.24
+     ]
+    },
+    {
+     "pos": [
+      -0.04,
+      -0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -0.05,
+       -6.03
+      ],
+      [
+       -0.04,
+       5.97
+      ]
+     ],
+     "leg_top": -7.38,
+     "window": [
+      -92.36,
+      -26.24
+     ]
+    },
+    {
+     "pos": [
+      47.96,
+      -0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       47.95,
+       -6.05
+      ],
+      [
+       47.96,
+       5.95
+      ]
+     ],
+     "leg_top": -7.38,
+     "window": [
+      -92.36,
+      -26.24
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.04,
+     -10.72
+    ],
+    [
+     136.04,
+     -10.72
+    ],
+    [
+     136.04,
+     10.72
+    ],
+    [
+     -136.04,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 159,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 79,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 20,
+    "CEventTrigger": 5,
+    "CHavokDestructionObject": 19,
+    "CRigidObject": 18,
+    "CVehicleActionVolume": 4
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     8205.4946,
+     1556.438,
+     -4414.5981
+    ],
+    "yaw": 159.115726
+   }
+  },
+  {
+   "from": "47x26",
+   "location": "locations/world_locations/47x26/47x26",
+   "label": "Rail viaduct, 240 m (47x26)",
+   "type": "rail viaduct",
+   "span": 240.08,
+   "n": 5,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1443.39,
+   "cap_tops": [
+    0.092,
+    -0.046
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -120.04,
+     0.0,
+     0.0
+    ],
+    [
+     120.04,
+     -0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     91.38,
+     120.04
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -48.04,
+      -0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.05,
+       -6.02
+      ],
+      [
+       -48.04,
+       5.98
+      ]
+     ],
+     "leg_top": -7.38,
+     "window": [
+      -92.36,
+      -26.24
+     ]
+    },
+    {
+     "pos": [
+      -0.04,
+      -0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -0.05,
+       -6.03
+      ],
+      [
+       -0.04,
+       5.97
+      ]
+     ],
+     "leg_top": -7.38,
+     "window": [
+      -92.36,
+      -26.24
+     ]
+    },
+    {
+     "pos": [
+      47.96,
+      -0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       47.95,
+       -6.05
+      ],
+      [
+       47.96,
+       5.95
+      ]
+     ],
+     "leg_top": -7.38,
+     "window": [
+      -92.36,
+      -26.24
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -136.04,
+     -10.72
+    ],
+    [
+     136.04,
+     -10.72
+    ],
+    [
+     136.04,
+     10.72
+    ],
+    [
+     -136.04,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 0,
+   "lamps": 0,
+   "objects": 158,
+   "classes": {
+    "CBridgeEnd": 2,
+    "CConstraint": 79,
+    "CDynamicNavMeshCutter": 6,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 20,
+    "CEventTrigger": 5,
+    "CHavokDestructionObject": 19,
+    "CRigidObject": 18,
+    "CVehicleActionVolume": 4
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     8067.5503,
+     1443.3874,
+     -2764.447
+    ],
+    "yaw": 62.808954
+   }
+  },
+  {
+   "from": "56x48_bridge",
+   "location": "locations/world_locations/56x48/56x48_bridge",
+   "label": "Small concrete, 287 m (56x48_bridge)",
+   "type": "small concrete",
+   "span": 287.47,
+   "n": 6,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1131.43,
+   "cap_tops": [
+    -0.357,
+    -0.366
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -143.73,
+     -0.18,
+     0.0
+    ],
+    [
+     143.73,
+     0.18,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.07,
+     143.73
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -71.74,
+      0.0
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       -71.65,
+       -5.9
+      ],
+      [
+       -71.65,
+       6.1
+      ]
+     ],
+     "leg_top": -67.46,
+     "window": [
+      -152.44,
+      -86.32
+     ]
+    },
+    {
+     "pos": [
+      -23.74,
+      0.0
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       -23.65,
+       -5.9
+      ],
+      [
+       -23.65,
+       6.1
+      ]
+     ],
+     "leg_top": -67.4,
+     "window": [
+      -152.38,
+      -86.26
+     ]
+    },
+    {
+     "pos": [
+      24.26,
+      0.0
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       24.35,
+       -5.9
+      ],
+      [
+       24.35,
+       6.1
+      ]
+     ],
+     "leg_top": -67.34,
+     "window": [
+      -152.32,
+      -86.2
+     ]
+    },
+    {
+     "pos": [
+      72.26,
+      0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       72.3,
+       -5.96
+      ],
+      [
+       72.3,
+       6.04
+      ]
+     ],
+     "leg_top": -27.28,
+     "window": [
+      -112.26,
+      -46.14
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -159.73,
+     -10.72
+    ],
+    [
+     159.73,
+     -10.72
+    ],
+    [
+     159.73,
+     10.72
+    ],
+    [
+     -159.73,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 2,
+   "lamps": 24,
+   "objects": 641,
+   "classes": {
+    "CAIRoadObstacle": 2,
+    "CBridgeEnd": 2,
+    "CConstraint": 170,
+    "CDamageController": 48,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 51,
+    "CEventTrigger": 30,
+    "CForcePulse": 9,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 44,
+    "CRigidObject": 202,
+    "CStaticDecalObject": 25,
+    "CTimeTrigger": 13
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     12386.0801,
+     1131.425,
+     8097.3049
+    ],
+    "yaw": -141.151678
+   }
+  },
+  {
+   "from": "51x45_bridge",
+   "location": "locations/world_locations/51x45/51x45_bridge",
+   "label": "Wide concrete, 288 m (51x45_bridge)",
+   "type": "wide concrete",
+   "span": 287.92,
+   "n": 6,
+   "deck_width": 24.4,
+   "half_width": 13.76,
+   "deck_y": 1174.95,
+   "cap_tops": [
+    0.106,
+    0.074
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -143.96,
+     -0.32,
+     0.0
+    ],
+    [
+     143.96,
+     0.32,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.3,
+     143.96
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -71.99,
+      0.01
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       -71.88,
+       -6.03
+      ],
+      [
+       -71.88,
+       5.97
+      ]
+     ],
+     "leg_top": -47.36,
+     "window": [
+      -132.34,
+      -66.22
+     ]
+    },
+    {
+     "pos": [
+      -23.99,
+      0.01
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       -23.84,
+       -6.04
+      ],
+      [
+       -23.84,
+       5.96
+      ]
+     ],
+     "leg_top": -67.26,
+     "window": [
+      -152.24,
+      -86.12
+     ]
+    },
+    {
+     "pos": [
+      24.01,
+      0.01
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       24.12,
+       -6.03
+      ],
+      [
+       24.12,
+       5.97
+      ]
+     ],
+     "leg_top": -47.15,
+     "window": [
+      -132.13,
+      -66.01
+     ]
+    },
+    {
+     "pos": [
+      72.01,
+      0.01
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       72.07,
+       -6.01
+      ],
+      [
+       72.07,
+       5.99
+      ]
+     ],
+     "leg_top": -27.05,
+     "window": [
+      -112.03,
+      -45.91
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -159.96,
+     -13.76
+    ],
+    [
+     159.96,
+     -13.76
+    ],
+    [
+     159.96,
+     13.76
+    ],
+    [
+     -159.96,
+     13.76
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 64,
+   "objects": 951,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 260,
+    "CDamageController": 108,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 52,
+    "CEventRepeater": 62,
+    "CEventTrigger": 110,
+    "CForcePulse": 9,
+    "CHavokDestructionObject": 40,
+    "CRigidObject": 262,
+    "CTimeTrigger": 33
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     9756.5034,
+     1174.9534,
+     6898.2549
+    ],
+    "yaw": 90.175097
+   }
+  },
+  {
+   "from": "50x28_bridge",
+   "location": "locations/world_locations/50x28/50x28_bridge",
+   "label": "Rail viaduct, 288 m (50x28_bridge)",
+   "type": "rail viaduct",
+   "span": 287.98,
+   "n": 6,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1513.32,
+   "cap_tops": [
+    -0.12,
+    -0.025
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -143.99,
+     0.0,
+     0.0
+    ],
+    [
+     143.99,
+     -0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.33,
+     143.99
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -72.01,
+      0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -72.01,
+       -5.95
+      ],
+      [
+       -72.01,
+       6.05
+      ]
+     ],
+     "leg_top": -7.35,
+     "window": [
+      -92.33,
+      -26.21
+     ]
+    },
+    {
+     "pos": [
+      -23.93,
+      0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -23.93,
+       -5.97
+      ],
+      [
+       -23.92,
+       6.03
+      ]
+     ],
+     "leg_top": -7.35,
+     "window": [
+      -92.33,
+      -26.21
+     ]
+    },
+    {
+     "pos": [
+      24.07,
+      0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       24.07,
+       -5.98
+      ],
+      [
+       24.07,
+       6.02
+      ]
+     ],
+     "leg_top": -7.35,
+     "window": [
+      -92.33,
+      -26.21
+     ]
+    },
+    {
+     "pos": [
+      72.07,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       72.07,
+       -6.0
+      ],
+      [
+       72.08,
+       6.0
+      ]
+     ],
+     "leg_top": -7.35,
+     "window": [
+      -92.33,
+      -26.21
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -159.99,
+     -10.72
+    ],
+    [
+     159.99,
+     -10.72
+    ],
+    [
+     159.99,
+     10.72
+    ],
+    [
+     -159.99,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 203,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 104,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 26,
+    "CEventTrigger": 6,
+    "CHavokDestructionObject": 24,
+    "CRigidObject": 23,
+    "CVehicleActionVolume": 5
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     9259.6602,
+     1513.3177,
+     -1662.7902
+    ],
+    "yaw": -13.588536
+   }
+  },
+  {
+   "from": "bridge_entrance_01",
+   "location": "locations/region_02/bridges/bridge_entrance_01",
+   "label": "Small concrete, 288 m (bridge_entrance_01)",
+   "type": "small concrete",
+   "span": 287.98,
+   "n": 6,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1098.56,
+   "cap_tops": [
+    -0.343,
+    -0.398
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -143.99,
+     0.0,
+     0.0
+    ],
+    [
+     143.99,
+     -0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.33,
+     143.99
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -71.99,
+      -0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       -71.99,
+       -6.0
+      ],
+      [
+       -71.99,
+       6.0
+      ]
+     ],
+     "leg_top": -27.35,
+     "window": [
+      -112.33,
+      -46.21
+     ]
+    },
+    {
+     "pos": [
+      -23.99,
+      -0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       -23.99,
+       -6.0
+      ],
+      [
+       -23.99,
+       6.0
+      ]
+     ],
+     "leg_top": -27.35,
+     "window": [
+      -112.33,
+      -46.21
+     ]
+    },
+    {
+     "pos": [
+      24.01,
+      -0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       24.01,
+       -6.0
+      ],
+      [
+       24.01,
+       6.0
+      ]
+     ],
+     "leg_top": -27.35,
+     "window": [
+      -112.33,
+      -46.21
+     ]
+    },
+    {
+     "pos": [
+      72.01,
+      -0.0
+     ],
+     "levels": 2,
+     "legs": [
+      [
+       72.01,
+       -6.0
+      ],
+      [
+       72.01,
+       6.0
+      ]
+     ],
+     "leg_top": -27.35,
+     "window": [
+      -112.33,
+      -46.21
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -159.99,
+     -10.72
+    ],
+    [
+     159.99,
+     -10.72
+    ],
+    [
+     159.99,
+     10.72
+    ],
+    [
+     -159.99,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 1,
+   "lamps": 24,
+   "objects": 606,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 158,
+    "CDamageController": 48,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 38,
+    "CEventTrigger": 30,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 32,
+    "CRigidObject": 202,
+    "CStaticDecalObject": 38,
+    "CTimeTrigger": 12
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     1323.9199,
+     1098.5561,
+     113.4122
+    ],
+    "yaw": 74.999935
+   }
+  },
+  {
+   "from": "bridge_town_06",
+   "location": "locations/region_02/bridges/bridge_town_06",
+   "label": "Small concrete, 288 m (bridge_town_06)",
+   "type": "small concrete",
+   "span": 287.98,
+   "n": 6,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1101.42,
+   "cap_tops": [
+    -0.515,
+    -0.282
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -143.99,
+     -0.01,
+     0.0
+    ],
+    [
+     143.99,
+     0.01,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.33,
+     143.99
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -71.99,
+      -0.02
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       -71.99,
+       -6.02
+      ],
+      [
+       -71.99,
+       5.98
+      ]
+     ],
+     "leg_top": -47.37,
+     "window": [
+      -132.35,
+      -66.23
+     ]
+    },
+    {
+     "pos": [
+      -23.99,
+      -0.03
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       -23.99,
+       -6.03
+      ],
+      [
+       -23.99,
+       5.97
+      ]
+     ],
+     "leg_top": -47.37,
+     "window": [
+      -132.35,
+      -66.23
+     ]
+    },
+    {
+     "pos": [
+      24.01,
+      -0.04
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       24.01,
+       -6.04
+      ],
+      [
+       24.01,
+       5.96
+      ]
+     ],
+     "leg_top": -47.36,
+     "window": [
+      -132.34,
+      -66.22
+     ]
+    },
+    {
+     "pos": [
+      72.01,
+      -0.05
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       72.01,
+       -6.05
+      ],
+      [
+       72.01,
+       5.95
+      ]
+     ],
+     "leg_top": -47.36,
+     "window": [
+      -132.34,
+      -66.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -159.99,
+     -10.72
+    ],
+    [
+     159.99,
+     -10.72
+    ],
+    [
+     159.99,
+     10.72
+    ],
+    [
+     -159.99,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 1,
+   "lamps": 24,
+   "objects": 593,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 166,
+    "CDamageController": 48,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 47,
+    "CEventTrigger": 30,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 40,
+    "CRigidObject": 202,
+    "CTimeTrigger": 12
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     -1267.9244,
+     1101.4163,
+     3177.0341
+    ],
+    "yaw": 57.176325
+   }
+  },
+  {
+   "from": "bridge_entrance_02",
+   "location": "locations/region_02/bridges/bridge_entrance_02",
+   "label": "Small concrete, 288 m (bridge_entrance_02)",
+   "type": "small concrete",
+   "span": 288.0,
+   "n": 6,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1098.78,
+   "cap_tops": [
+    -0.556,
+    -0.62
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -144.0,
+     -0.0,
+     0.0
+    ],
+    [
+     144.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.34,
+     144.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -72.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -72.0,
+       -6.0
+      ],
+      [
+       -72.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      -24.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -24.0,
+       -6.0
+      ],
+      [
+       -24.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      24.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       24.0,
+       -6.0
+      ],
+      [
+       24.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      72.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       72.0,
+       -6.0
+      ],
+      [
+       72.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -160.0,
+     -10.72
+    ],
+    [
+     160.0,
+     -10.72
+    ],
+    [
+     160.0,
+     10.72
+    ],
+    [
+     -160.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 1,
+   "lamps": 8,
+   "objects": 472,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 134,
+    "CDamageController": 40,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 30,
+    "CEventTrigger": 14,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 24,
+    "CRigidObject": 178,
+    "CTimeTrigger": 4
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     1065.7338,
+     1098.7787,
+     508.9788
+    ],
+    "yaw": 44.999888
+   }
+  },
+  {
+   "from": "bridge_transmitter_02",
+   "location": "locations/region_02/bridges/bridge_transmitter_02",
+   "label": "Small concrete, 288 m (bridge_transmitter_02)",
+   "type": "small concrete",
+   "span": 288.0,
+   "n": 6,
+   "deck_width": 18.32,
+   "half_width": 10.72,
+   "deck_y": 1074.7,
+   "cap_tops": [
+    -0.654,
+    -0.17
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -144.0,
+     0.0,
+     0.0
+    ],
+    [
+     144.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.34,
+     144.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -72.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -72.0,
+       -6.0
+      ],
+      [
+       -72.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      -24.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -24.0,
+       -6.0
+      ],
+      [
+       -24.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      24.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       24.0,
+       -6.0
+      ],
+      [
+       24.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      72.0,
+      0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       72.0,
+       -6.0
+      ],
+      [
+       72.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -160.0,
+     -10.72
+    ],
+    [
+     160.0,
+     -10.72
+    ],
+    [
+     160.0,
+     10.72
+    ],
+    [
+     -160.0,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 1,
+   "obstacle": 2,
+   "lamps": 8,
+   "objects": 483,
+   "classes": {
+    "CAIRoadObstacle": 2,
+    "CBridgeEnd": 2,
+    "CConstraint": 134,
+    "CDamageController": 40,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 32,
+    "CEventRepeater": 30,
+    "CEventTrigger": 14,
+    "CForcePulse": 9,
+    "CGraphScriptGameObject": 1,
+    "CHavokDestructionObject": 24,
+    "CRigidObject": 178,
+    "CTimeTrigger": 5
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     1172.037,
+     1074.7026,
+     4888.9221
+    ],
+    "yaw": -120.000055
+   }
+  },
+  {
+   "from": "26x23",
+   "location": "locations/world_locations/26x23/26x23",
+   "label": "Rail viaduct, 288 m (26x23)",
+   "type": "rail viaduct",
+   "span": 288.04,
+   "n": 6,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1439.06,
+   "cap_tops": [
+    -0.255,
+    -0.171
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -144.02,
+     0.0,
+     0.0
+    ],
+    [
+     144.02,
+     -0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.36,
+     144.02
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -72.03,
+      0.07
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -72.03,
+       -5.93
+      ],
+      [
+       -72.03,
+       6.07
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      -23.95,
+      0.05
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -23.95,
+       -5.95
+      ],
+      [
+       -23.95,
+       6.05
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      24.05,
+      0.04
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       24.05,
+       -5.96
+      ],
+      [
+       24.05,
+       6.04
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      72.05,
+      0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       72.05,
+       -5.97
+      ],
+      [
+       72.05,
+       6.03
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -160.02,
+     -10.72
+    ],
+    [
+     160.02,
+     -10.72
+    ],
+    [
+     160.02,
+     10.72
+    ],
+    [
+     -160.02,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 203,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 104,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 26,
+    "CEventTrigger": 6,
+    "CHavokDestructionObject": 24,
+    "CRigidObject": 23,
+    "CVehicleActionVolume": 5
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     -2688.4568,
+     1439.0556,
+     -4345.0217
+    ],
+    "yaw": -44.099937
+   }
+  },
+  {
+   "from": "43x25",
+   "location": "locations/world_locations/43x25/43x25",
+   "label": "Rail viaduct, 288 m (43x25)",
+   "type": "rail viaduct",
+   "span": 288.05,
+   "n": 6,
+   "deck_width": 8.7,
+   "half_width": 10.72,
+   "deck_y": 1385.52,
+   "cap_tops": [
+    -0.107,
+    -0.009
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -144.03,
+     0.0,
+     -0.0
+    ],
+    [
+     144.03,
+     -0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     115.37,
+     144.03
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -72.04,
+      -0.02
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -72.04,
+       -6.02
+      ],
+      [
+       -72.04,
+       5.98
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      -24.04,
+      -0.03
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -24.04,
+       -6.03
+      ],
+      [
+       -24.04,
+       5.97
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      23.96,
+      -0.04
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       23.96,
+       -6.04
+      ],
+      [
+       23.96,
+       5.96
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    },
+    {
+     "pos": [
+      72.04,
+      -0.06
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       72.04,
+       -6.06
+      ],
+      [
+       72.04,
+       5.94
+      ]
+     ],
+     "leg_top": -7.36,
+     "window": [
+      -92.34,
+      -26.22
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -160.03,
+     -10.72
+    ],
+    [
+     160.03,
+     -10.72
+    ],
+    [
+     160.03,
+     10.72
+    ],
+    [
+     -160.03,
+     10.72
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 0,
+   "objects": 204,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 104,
+    "CDynamicNavMeshCutter": 7,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEventRepeater": 27,
+    "CEventTrigger": 6,
+    "CHavokDestructionObject": 24,
+    "CRigidObject": 23,
+    "CVehicleActionVolume": 5
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     6165.6353,
+     1385.5186,
+     -3479.6996
+    ],
+    "yaw": 125.377135
+   }
+  },
+  {
+   "from": "dlc2_bridge_02",
+   "location": "dlc/mech_land_assault/locations/island/dlc2_bridges/dlc2_bridge_02",
+   "label": "Concrete viaduct, DLC2 (static), 300 m (dlc2_bridge_02)",
+   "type": "static concrete",
+   "span": 299.94,
+   "n": 0,
+   "deck_width": 27.2,
+   "half_width": 13.6,
+   "deck_y": 1117.89,
+   "cap_tops": [
+    0.219,
+    -0.411
+   ],
+   "cap_lens": [
+    6.0,
+    6.0
+   ],
+   "ends": [
+    [
+     -149.97,
+     -0.0,
+     0.0
+    ],
+    [
+     149.97,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     145.97,
+     149.97
+    ],
+    "depth": 172.9,
+    "cap": 6.0
+   },
+   "pillars": [],
+   "footprint": [
+    [
+     -165.97,
+     -13.6
+    ],
+    [
+     165.97,
+     -13.6
+    ],
+    [
+     165.97,
+     13.6
+    ],
+    [
+     -165.97,
+     13.6
+    ]
+   ],
+   "dlc": "mech_land_assault",
+   "persist": 0,
+   "obstacle": 0,
+   "lamps": 0,
+   "objects": 60,
+   "classes": {
+    "CBridgeEnd": 2,
+    "CStaticDecalObject": 58
+   },
+   "static": true,
+   "embedded": false,
+   "piers": [
+    {
+     "pos": [
+      -150.29,
+      -0.0
+     ],
+     "bottom": -4.25,
+     "length": 1.16
+    },
+    {
+     "pos": [
+      -124.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -124.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -124.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -124.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -124.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -124.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -122.07,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -120.19,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -120.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      -119.79,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -119.48,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -119.41,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -118.65,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -118.18,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -116.04,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -115.93,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.93,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.39,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -115.33,
+      -8.73
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.33,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -77.25,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -67.07,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -64.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -64.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -64.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -64.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -64.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -64.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -62.07,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -60.19,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -60.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      -59.79,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -59.48,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -59.41,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -58.65,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -58.18,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -56.04,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -55.93,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.93,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.61,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -55.39,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -55.33,
+      -8.73
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.33,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -4.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -4.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -4.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -2.07,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -0.19,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      0.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.52,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      1.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      1.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      3.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      4.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      4.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.67,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.1,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.32,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      55.69,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.9,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      55.91,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      56.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      57.93,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      59.81,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      60.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.52,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      61.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      61.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      63.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      64.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      64.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.67,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      102.75,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      112.93,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      115.1,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      115.32,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      115.69,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      115.9,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      115.91,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      116.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      117.93,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      119.81,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      120.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.52,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      121.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      121.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      123.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      124.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.39,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      124.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      124.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.67,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      149.65,
+      -0.0
+     ],
+     "bottom": -4.25,
+     "length": 1.16
+    }
+   ],
+   "source": {
+    "centre": [
+     -391.2963,
+     1117.8897,
+     -14108.269
+    ],
+    "yaw": -155.580591
+   }
+  },
+  {
+   "from": "dlc2_bridge_03",
+   "location": "dlc/mech_land_assault/locations/island/dlc2_bridges/dlc2_bridge_03",
+   "label": "Concrete viaduct, DLC2 (static), 300 m (dlc2_bridge_03)",
+   "type": "static concrete",
+   "span": 299.94,
+   "n": 0,
+   "deck_width": 27.2,
+   "half_width": 13.6,
+   "deck_y": 1099.33,
+   "cap_tops": [
+    -0.036,
+    -0.211
+   ],
+   "cap_lens": [
+    6.0,
+    6.0
+   ],
+   "ends": [
+    [
+     -149.97,
+     -0.0,
+     0.0
+    ],
+    [
+     149.97,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     145.97,
+     149.97
+    ],
+    "depth": 172.9,
+    "cap": 6.0
+   },
+   "pillars": [],
+   "footprint": [
+    [
+     -165.97,
+     -13.6
+    ],
+    [
+     165.97,
+     -13.6
+    ],
+    [
+     165.97,
+     13.6
+    ],
+    [
+     -165.97,
+     13.6
+    ]
+   ],
+   "dlc": "mech_land_assault",
+   "persist": 0,
+   "obstacle": 0,
+   "lamps": 0,
+   "objects": 60,
+   "classes": {
+    "CBridgeEnd": 2,
+    "CStaticDecalObject": 58
+   },
+   "static": true,
+   "embedded": false,
+   "piers": [
+    {
+     "pos": [
+      -150.29,
+      -0.01
+     ],
+     "bottom": -4.25,
+     "length": 1.16
+    },
+    {
+     "pos": [
+      -124.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -124.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -124.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -124.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -124.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -124.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -122.07,
+      12.96
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -120.19,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -120.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      -119.79,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -119.48,
+      -12.68
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -119.41,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -118.65,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -118.18,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -116.04,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -115.93,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.93,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.39,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -115.33,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.33,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -77.25,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -67.07,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -64.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -64.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -64.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -64.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -64.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -64.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -62.07,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -60.19,
+      -12.38
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -60.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      -59.79,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -59.48,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -59.41,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -58.65,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -58.18,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -56.04,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -55.93,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.93,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.61,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -55.39,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -55.33,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.33,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -4.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -4.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -4.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -2.07,
+      12.96
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -0.19,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      0.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.52,
+      -12.68
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      1.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      1.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      3.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      4.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      4.67,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.1,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.32,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      55.69,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.9,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      55.91,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      56.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      57.93,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      59.81,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      60.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.52,
+      -12.68
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      61.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      61.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      63.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      64.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      64.67,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      102.75,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      112.93,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      115.1,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      115.32,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      115.69,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      115.9,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      115.91,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      116.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      117.93,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      119.81,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      120.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.52,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      121.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      121.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      123.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      124.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.39,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      124.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      124.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.67,
+      -8.73
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      149.65,
+      -0.0
+     ],
+     "bottom": -4.25,
+     "length": 1.16
+    }
+   ],
+   "source": {
+    "centre": [
+     -462.5038,
+     1099.3262,
+     -14707.7998
+    ],
+    "yaw": 159.419473
+   }
+  },
+  {
+   "from": "dlc2_bridge_01",
+   "location": "dlc/mech_land_assault/locations/island/dlc2_bridges/dlc2_bridge_01",
+   "label": "Concrete viaduct, DLC2 (static), 300 m (dlc2_bridge_01)",
+   "type": "static concrete",
+   "span": 299.95,
+   "n": 0,
+   "deck_width": 27.2,
+   "half_width": 13.6,
+   "deck_y": 1115.11,
+   "cap_tops": [
+    0.046,
+    -0.139
+   ],
+   "cap_lens": [
+    6.0,
+    6.0
+   ],
+   "ends": [
+    [
+     -149.97,
+     -0.0,
+     0.0
+    ],
+    [
+     149.97,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     145.97,
+     149.97
+    ],
+    "depth": 172.9,
+    "cap": 6.0
+   },
+   "pillars": [],
+   "footprint": [
+    [
+     -165.97,
+     -13.6
+    ],
+    [
+     165.97,
+     -13.6
+    ],
+    [
+     165.97,
+     13.6
+    ],
+    [
+     -165.97,
+     13.6
+    ]
+   ],
+   "dlc": "mech_land_assault",
+   "persist": 0,
+   "obstacle": 0,
+   "lamps": 0,
+   "objects": 60,
+   "classes": {
+    "CBridgeEnd": 2,
+    "CStaticDecalObject": 58
+   },
+   "static": true,
+   "embedded": false,
+   "piers": [
+    {
+     "pos": [
+      -150.29,
+      -0.01
+     ],
+     "bottom": -4.25,
+     "length": 1.16
+    },
+    {
+     "pos": [
+      -124.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -124.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -124.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -124.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -124.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -124.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -122.07,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -120.19,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -120.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      -119.79,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -119.48,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -119.41,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -118.65,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -118.18,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -116.04,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -115.93,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.93,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.39,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -115.33,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -115.33,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -77.25,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -67.07,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -64.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -64.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -64.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -64.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -64.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -64.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -62.07,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -60.19,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -60.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      -59.79,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -59.48,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -59.41,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      -58.65,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -58.18,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -56.04,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -55.93,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.93,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.61,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      -55.39,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -55.33,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -55.33,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.9,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.68,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      -4.31,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -4.1,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -4.09,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      -4.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      -2.07,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      -0.19,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      0.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.52,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      0.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      1.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      1.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      3.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      4.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      4.67,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      4.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.1,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.32,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      55.69,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      55.9,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      55.91,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      56.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      57.93,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      59.81,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      60.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.52,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      60.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      61.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      61.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      63.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      64.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      64.67,
+      -8.73
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      64.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      102.75,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      112.93,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      115.1,
+      -3.45
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      115.32,
+      8.3
+     ],
+     "bottom": -29.41,
+     "length": 0.88
+    },
+    {
+     "pos": [
+      115.69,
+      -8.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      115.9,
+      -9.15
+     ],
+     "bottom": -8.93,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      115.91,
+      9.45
+     ],
+     "bottom": -8.77,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      116.0,
+      8.03
+     ],
+     "bottom": -25.29,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      117.93,
+      12.97
+     ],
+     "bottom": -33.4,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      119.81,
+      -12.37
+     ],
+     "bottom": -25.29,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.0,
+      0.01
+     ],
+     "bottom": -172.9,
+     "length": 60.01
+    },
+    {
+     "pos": [
+      120.21,
+      12.37
+     ],
+     "bottom": -25.32,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.52,
+      -12.67
+     ],
+     "bottom": -29.38,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      120.59,
+      12.74
+     ],
+     "bottom": -29.33,
+     "length": 8.22
+    },
+    {
+     "pos": [
+      121.35,
+      6.06
+     ],
+     "bottom": -8.91,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      121.82,
+      -12.75
+     ],
+     "bottom": -33.03,
+     "length": 5.2
+    },
+    {
+     "pos": [
+      123.96,
+      -0.41
+     ],
+     "bottom": -9.15,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      124.07,
+      -4.09
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.07,
+      8.02
+     ],
+     "bottom": -25.2,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.39,
+      -5.18
+     ],
+     "bottom": -0.23,
+     "length": 7.09
+    },
+    {
+     "pos": [
+      124.61,
+      -10.2
+     ],
+     "bottom": -29.2,
+     "length": 1.26
+    },
+    {
+     "pos": [
+      124.67,
+      3.38
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      124.67,
+      -8.74
+     ],
+     "bottom": -29.32,
+     "length": 0.63
+    },
+    {
+     "pos": [
+      149.65,
+      -0.0
+     ],
+     "bottom": -4.25,
+     "length": 1.16
+    }
+   ],
+   "source": {
+    "centre": [
+     907.0962,
+     1115.1089,
+     -13893.5117
+    ],
+    "yaw": -112.499975
+   }
+  },
+  {
+   "from": "53x49_bridge",
+   "location": "locations/world_locations/53x49/53x49_bridge",
+   "label": "Wide concrete, 336 m (53x49_bridge)",
+   "type": "wide concrete",
+   "span": 335.95,
+   "n": 7,
+   "deck_width": 24.4,
+   "half_width": 13.76,
+   "deck_y": 1166.43,
+   "cap_tops": [
+    0.073,
+    0.102
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -167.97,
+     0.0,
+     0.0
+    ],
+    [
+     167.97,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     139.31,
+     167.97
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -96.02,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -96.02,
+       -6.0
+      ],
+      [
+       -96.02,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    },
+    {
+     "pos": [
+      -48.02,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.02,
+       -6.0
+      ],
+      [
+       -48.02,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    },
+    {
+     "pos": [
+      -0.03,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -0.02,
+       -6.0
+      ],
+      [
+       -0.03,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    },
+    {
+     "pos": [
+      47.97,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       47.98,
+       -6.0
+      ],
+      [
+       47.98,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    },
+    {
+     "pos": [
+      95.98,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       95.98,
+       -6.0
+      ],
+      [
+       95.98,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -183.97,
+     -13.76
+    ],
+    [
+     183.97,
+     -13.76
+    ],
+    [
+     183.97,
+     13.76
+    ],
+    [
+     -183.97,
+     13.76
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 56,
+   "objects": 932,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 273,
+    "CDamageController": 112,
+    "CDynamicNavMeshCutter": 8,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 56,
+    "CEventRepeater": 55,
+    "CEventTrigger": 111,
+    "CHavokDestructionObject": 29,
+    "CRigidObject": 252,
+    "CTimeTrigger": 28
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     10978.8511,
+     1166.4264,
+     8666.4238
+    ],
+    "yaw": -146.375805
+   }
+  },
+  {
+   "from": "35x32",
+   "location": "locations/world_locations/35x32/35x32",
+   "label": "Wide concrete, 336 m (35x32)",
+   "type": "wide concrete",
+   "span": 336.0,
+   "n": 7,
+   "deck_width": 24.4,
+   "half_width": 13.76,
+   "deck_y": 1074.19,
+   "cap_tops": [
+    0.105,
+    0.309
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -168.0,
+     -0.0,
+     0.0
+    ],
+    [
+     168.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     139.34,
+     168.0
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -96.0,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -96.0,
+       -6.0
+      ],
+      [
+       -96.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    },
+    {
+     "pos": [
+      -48.0,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       -48.0,
+       -6.0
+      ],
+      [
+       -48.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    },
+    {
+     "pos": [
+      0.0,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       0.0,
+       -6.0
+      ],
+      [
+       0.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    },
+    {
+     "pos": [
+      48.0,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       48.0,
+       -6.0
+      ],
+      [
+       48.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    },
+    {
+     "pos": [
+      96.0,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       96.0,
+       -6.0
+      ],
+      [
+       96.0,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -184.0,
+     -13.76
+    ],
+    [
+     184.0,
+     -13.76
+    ],
+    [
+     184.0,
+     13.76
+    ],
+    [
+     -184.0,
+     13.76
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 1,
+   "lamps": 56,
+   "objects": 932,
+   "classes": {
+    "CAIRoadObstacle": 1,
+    "CBridgeEnd": 2,
+    "CConstraint": 273,
+    "CDamageController": 112,
+    "CDynamicNavMeshCutter": 8,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 56,
+    "CEventRepeater": 55,
+    "CEventTrigger": 111,
+    "CHavokDestructionObject": 29,
+    "CRigidObject": 252,
+    "CTimeTrigger": 28
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     1958.5028,
+     1074.1946,
+     -33.3208
+    ],
+    "yaw": -16.346429
+   }
+  },
+  {
+   "from": "50x47_bridge",
+   "location": "locations/world_locations/50x47/50x47_bridge",
+   "label": "Wide concrete, 384 m (50x47_bridge)",
+   "type": "wide concrete",
+   "span": 383.95,
+   "n": 8,
+   "deck_width": 24.4,
+   "half_width": 13.76,
+   "deck_y": 1158.14,
+   "cap_tops": [
+    0.175,
+    0.052
+   ],
+   "cap_lens": [
+    16.0,
+    16.0
+   ],
+   "ends": [
+    [
+     -191.97,
+     0.0,
+     0.0
+    ],
+    [
+     191.97,
+     -0.0,
+     -0.0
+    ]
+   ],
+   "abutment": {
+    "x": [
+     163.31,
+     191.97
+    ],
+    "depth": 75.08,
+    "cap": 16.0
+   },
+   "pillars": [
+    {
+     "pos": [
+      -119.98,
+      -0.0
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       -119.98,
+       -6.0
+      ],
+      [
+       -119.98,
+       6.0
+      ]
+     ],
+     "leg_top": -47.21,
+     "window": [
+      -132.19,
+      -66.07
+     ]
+    },
+    {
+     "pos": [
+      -71.98,
+      -0.0
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       -71.98,
+       -6.0
+      ],
+      [
+       -71.98,
+       6.0
+      ]
+     ],
+     "leg_top": -67.21,
+     "window": [
+      -152.19,
+      -86.07
+     ]
+    },
+    {
+     "pos": [
+      -23.98,
+      -0.0
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       -23.98,
+       -6.0
+      ],
+      [
+       -23.98,
+       6.0
+      ]
+     ],
+     "leg_top": -67.21,
+     "window": [
+      -152.19,
+      -86.07
+     ]
+    },
+    {
+     "pos": [
+      24.02,
+      -0.0
+     ],
+     "levels": 4,
+     "legs": [
+      [
+       24.02,
+       -6.0
+      ],
+      [
+       24.02,
+       6.0
+      ]
+     ],
+     "leg_top": -67.21,
+     "window": [
+      -152.19,
+      -86.07
+     ]
+    },
+    {
+     "pos": [
+      72.02,
+      -0.0
+     ],
+     "levels": 3,
+     "legs": [
+      [
+       72.02,
+       -6.0
+      ],
+      [
+       72.02,
+       6.0
+      ]
+     ],
+     "leg_top": -47.21,
+     "window": [
+      -132.19,
+      -66.07
+     ]
+    },
+    {
+     "pos": [
+      120.02,
+      -0.0
+     ],
+     "levels": 1,
+     "legs": [
+      [
+       120.02,
+       -6.0
+      ],
+      [
+       120.02,
+       6.0
+      ]
+     ],
+     "leg_top": -7.21,
+     "window": [
+      -92.19,
+      -26.07
+     ]
+    }
+   ],
+   "footprint": [
+    [
+     -207.97,
+     -13.76
+    ],
+    [
+     207.97,
+     -13.76
+    ],
+    [
+     207.97,
+     13.76
+    ],
+    [
+     -207.97,
+     13.76
+    ]
+   ],
+   "dlc": null,
+   "persist": 0,
+   "obstacle": 2,
+   "lamps": 84,
+   "objects": 1212,
+   "classes": {
+    "CAIRoadObstacle": 2,
+    "CBridgeEnd": 2,
+    "CConstraint": 364,
+    "CDamageController": 134,
+    "CDynamicNavMeshCutter": 9,
+    "CEffectLayerEmitter": 1,
+    "CEffectPointEmitter": 4,
+    "CEntityObject": 60,
+    "CEventRepeater": 90,
+    "CEventTrigger": 148,
+    "CHavokDestructionObject": 60,
+    "CRigidObject": 296,
+    "CTimeTrigger": 42
+   },
+   "static": false,
+   "embedded": false,
+   "piers": [],
+   "source": {
+    "centre": [
+     9690.3149,
+     1158.1352,
+     8273.8718
+    ],
+    "yaw": -78.747157
+   }
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+[package]
+name = "jc3-surface"
+description = "Surface kernel (RS-3): the per-quad loop of write_mesh apart from classes: texels, Newton displacement, normals, W slabs, fan quads."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+jc3-core.workspace = true
+# RS-5's Layout is what the loop reads (plan_adaptive / plan_grid decide the order, the groups, the atlas places and the fan bookkeeping), and its FanVertex is
+# the type fan_polygons hands it
+jc3-buffers = { path = "../buffers" }
+bytemuck.workspace = true

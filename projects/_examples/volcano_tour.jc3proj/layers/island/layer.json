@@ -1,0 +1,22 @@
+{
+  "id": "lyr_0074d7dfcc34",
+  "kind": "island",
+  "name": "volcano_isle",
+  "origin": [0, 12288],
+  "enabled": true,
+  "entities": "entities.json",
+  "terrain": {
+    "shape": {"preset": "volcano", "seed": 7},
+    "bake_res": 2049,
+    "shore": {"step": 1.0, "width": 0.35, "offset": 0.15},
+    "passes": [{"lods": [9], "grid": 24}, {"lods": [10, 11, 12], "grid": 16}]
+  },
+  "locations": {
+    "folder": "locations/world_locations/jc3mod_volcano_isle/",
+    "props": "island_props",
+    "statics": "island_statics",
+    "roads": "island_roads"
+  },
+  "landmarks": {"tag": "v1", "mode": "toc"},
+  "pda": {"curves": true}
+}

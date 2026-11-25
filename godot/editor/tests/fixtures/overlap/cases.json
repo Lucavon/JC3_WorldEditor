@@ -1,0 +1,17 @@
+{
+ "about": "UF-6 parity: the editor (core/border_overlap.gd) and the builder (tools/re/region_place.py overlap_area) must agree: an overlap is a place more than 1 m inside both borders.",
+ "cases": [
+  {"name": "apart", "overlap": false, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[200, 0], [300, 0], [300, 100], [200, 100]]},
+  {"name": "shared edge", "overlap": false, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[100, 0], [200, 0], [200, 100], [100, 100]]},
+  {"name": "shared edge, more points on one side", "overlap": false, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[100, 0], [200, 0], [200, 100], [100, 100], [100, 66], [100, 33]]},
+  {"name": "shared edge with 1 cm of noise", "overlap": false, "a": [[0, 0], [100, 0], [100.01, 50], [100, 100], [0, 100]], "b": [[100, 0], [200, 0], [200, 100], [100, 100], [99.99, 50]]},
+  {"name": "gap of 1 m", "overlap": false, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[101, 0], [200, 0], [200, 100], [101, 100]]},
+  {"name": "sliver 0.5 m wide", "overlap": false, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[99.5, 0], [200, 0], [200, 100], [99.5, 100]]},
+  {"name": "sliver 5 m wide", "overlap": true, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[95, 0], [200, 0], [200, 100], [95, 100]]},
+  {"name": "corner bites in", "overlap": true, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[80, 80], [200, 80], [200, 200], [80, 200]]},
+  {"name": "one inside the other", "overlap": true, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[40, 40], [60, 40], [60, 60], [40, 60]]},
+  {"name": "plus-shaped cross, no vertex inside", "overlap": true, "a": [[0, 40], [100, 40], [100, 60], [0, 60]], "b": [[40, 0], [60, 0], [60, 100], [40, 100]]},
+  {"name": "T-junction on an edge", "overlap": false, "a": [[0, 0], [200, 0], [200, 100], [0, 100]], "b": [[50, 100], [150, 100], [150, 200], [50, 200]]},
+  {"name": "touching at one point", "overlap": false, "a": [[0, 0], [100, 0], [100, 100], [0, 100]], "b": [[100, 100], [200, 100], [200, 200], [100, 200]]}
+ ]
+}

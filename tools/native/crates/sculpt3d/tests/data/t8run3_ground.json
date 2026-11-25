@@ -1,0 +1,18 @@
+{
+ "cols": 321,
+ "rows": 321,
+ "x0": -10304.0,
+ "z0": 6592.0,
+ "step": 2.0,
+ "north_up": 0,
+ "mesh": {
+  "budget": 2048,
+  "tol": 4.0,
+  "directions": "vertical",
+  "diagonal": "best",
+  "tan_from": 0.36397023426620234,
+  "tan_to": 0.7002075382097097,
+  "mode": "uniform"
+ },
+ "source": "build/s3d/g/preview/preview.json (s3d_test), cropped to patch 9_12_45 + 64 m"
+}

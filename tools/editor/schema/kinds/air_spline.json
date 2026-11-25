@@ -1,0 +1,11 @@
+{
+ "label": "Air traffic spline",
+ "tooltip": "A flight path for ambient planes (CAIAirTrafficSpline, flown by AIAirplaneFlyOnSpline): an open spline of control points at world altitude; the ambient air-traffic rules (civilian / military, low / high altitude) pick one of the splines and fly it. Lives in a global location of the project (global/<project>_air_traffic); vanilla's 42 are in global/airplane_paths (+5 / +2 in the DLC heat files). Whether a project's own splines are picked is not verified in-game.",
+ "transform": ["pos"], "stored_yaw": "applied",
+ "common": {"pos": {"label": "Origin", "show_axes": "xz", "links": ["area.rotate_border", "area.move_border"], "tooltip": "Where the border / line is anchored (x, z). Its points are relative to it; Rotate border / Move border turn or move the points."}},
+ "props": [
+  {"name": "points", "type": "list", "item_type": "vec3", "unit": "m", "tooltip": "Control points [x, y, z] in the entity's frame, 4 or more (vanilla 10-12, 300-1,000 m apart); y = world altitude (sea level is 1,024; vanilla low-altitude paths fly at 1,250-1,900, high-altitude at 2,200-3,000)."},
+  {"name": "altitude_type", "type": "enum", "optional": true, "default": "low", "options": [{"value": "low", "label": "low altitude"}, {"value": "high", "label": "high altitude"}], "tooltip": "Which rule class uses it (SAirTrafficSpline::EAltitudeType). Vanilla: low 37, high 12.", "vanilla": "CAIAirTrafficSpline.altitude_type", "vanilla_map": {"low": 0, "high": 1}},
+  {"name": "authority_only", "type": "bool", "optional": true, "default": false, "tooltip": "Military aircraft only (vanilla: 20 of 49 splines; the rest are commercial).", "vanilla": "CAIAirTrafficSpline.authority_only"}
+ ]
+}

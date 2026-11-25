@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Dune",
+ "category": "Hills",
+ "source": {
+  "type": "param",
+  "shape": "ellipse"
+ },
+ "size_m": [
+  140,
+  60
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": 9.0,
+  "profile": "sphere",
+  "feather_m": 40.0,
+  "edge": 1.0
+ }
+}

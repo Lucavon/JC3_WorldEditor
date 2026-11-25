@@ -1,0 +1,12 @@
+{
+  "label": "Prefab",
+  "tooltip": "An instance of a saved prefab: its parts stand below it as ordinary objects and follow the prefab when it changes. Move or turn the instance to move them all; change a part and only this copy changes (an override). Edit prefab changes every copy; Unpack makes the parts plain objects.",
+  "transform": ["pos", "yaw", "tilt", "roll"],
+  "props": [
+    {"name": "prefab", "type": "string", "label": "Prefab", "readonly": true, "tooltip": "The id of the prefab (its file in the project's prefabs folder)."},
+    {"name": "uid", "type": "string", "label": "Prefab uid", "readonly": true, "hidden": true, "tooltip": "The prefab's identity (two prefabs of one name differ by it)."},
+    {"name": "version", "type": "int", "label": "Version", "readonly": true, "tooltip": "The version of the prefab this copy shows. A newer one in your library offers Update in the Inspector."},
+    {"name": "overrides", "type": "dict", "label": "Overrides", "optional": true, "hidden": true, "advanced": true, "tooltip": "What this copy changes in its parts, {part: {field: value}}; written by the editor."},
+    {"name": "editing", "type": "bool", "label": "Editing the prefab", "optional": true, "hidden": true, "tooltip": "On while Edit prefab is open: the parts can be changed freely, Done saves them as the next version."}
+  ]
+}

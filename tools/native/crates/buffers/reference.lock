@@ -1,0 +1,107 @@
+{
+ "kernels": {
+  "buffers_adaptive": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_mesh_adaptive.py",
+     "functions": [],
+     "constants": [
+      "SPHERE_CODES",
+      "MAX_QUADS"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_mesh.py",
+     "constants": [
+      "XZ_PACK"
+     ],
+     "functions": []
+    },
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "dot3"
+     ],
+     "constants": [
+      "ATLAS_W",
+      "LIMIT_ATLAS_H",
+      "LIMIT_TEXELS",
+      "LIMIT_BUCKETS"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_edit.py",
+     "functions": [
+      "set_buffer"
+     ]
+    }
+   ],
+   "hash": "25bc72f2796b4131dc524171f55099beaea49e78"
+  },
+  "buffers_grid": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_gen.py",
+     "functions": [
+      "dot3"
+     ],
+     "constants": [
+      "ATLAS_W",
+      "PITCH",
+      "TILE",
+      "LIMIT_ATLAS_H",
+      "LIMIT_TEXELS",
+      "LIMIT_BUCKETS"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_mesh.py",
+     "constants": [
+      "XZ_PACK"
+     ],
+     "functions": []
+    },
+    {
+     "file": "tools/re/worldlayout.py",
+     "functions": [
+      "patch_origin",
+      "world_box"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_edit.py",
+     "functions": [
+      "set_buffer"
+     ]
+    }
+   ],
+   "hash": "12b786222b2b57d8ae17496f7c2715570f57e0ce"
+  },
+  "buffers_collision": {
+   "sources": [
+    {
+     "file": "tools/re/terrain_physics.py",
+     "functions": [
+      "Packfile.__init__",
+      "decode_child",
+      "_nibble_lo",
+      "_nibble_hi",
+      "_pad",
+      "build_packfile",
+      "build_tree"
+     ],
+     "constants": [
+      "INV226"
+     ]
+    },
+    {
+     "file": "tools/re/terrain_edit.py",
+     "functions": [
+      "set_buffer"
+     ]
+    }
+   ],
+   "hash": "65c00243e398e9b9ba9923a0de8e60b510289d17"
+  }
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "format": 1,
+ "class": "CRestartPoint",
+ "about": "region_place.py restart_points; template = the first normal SAB point of global/frontend_global.blo (R9_regions §2.5)",
+ "exposed": {
+  "restart_point_type": "restart_point.type",
+  "game_completed": "restart_point.game_completed"
+ },
+ "derived": {
+  "name": "the restart_point entity's name (was the template's main_character_start_pos)",
+  "name_hash": "hashlittle(name), as for every named object",
+  "interaction_context": "restart_point.start: none for stand (default), our own copy of the template's CInteractionContext next to the point for vanilla. Never the template's: SetupFrontendScene 0x140ac93f0 starts it on the player after a load and moves them to it (near Cauda; docs/revolution.md §6 Restart points)"
+ },
+ "constants": {
+  "enabled": "0 on all 27 vanilla SAB points; not tested by LocateSABposition (R9_regions §2.5)",
+  "E4498BBF": "settlement id string: 0 / absent for save points (only settlement restart points carry one; R9_regions §2.5)"
+ }
+}

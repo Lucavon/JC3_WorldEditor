@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Round pad (helipad)",
+ "category": "Pads",
+ "source": {
+  "type": "param",
+  "shape": "ellipse"
+ },
+ "size_m": [
+  36,
+  36
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "level",
+  "target": "median",
+  "profile": "smooth",
+  "feather_m": 8.0,
+  "edge": 0.0
+ }
+}

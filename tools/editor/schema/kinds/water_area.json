@@ -1,0 +1,14 @@
+{
+ "label": "Wave area (sea state)",
+ "tooltip": "Ocean wave strength in an area, written into the game's ocean map textures/water/water_mod.ddsc (32 m pixels) and its CPU copies: R scales the WaveWorks waves, G the Gerstner shore swell. Without areas the build derives both from the water depth like vanilla (open sea R 255, beach shallows R 54 G ~225 at 20-40 m deep). A calm lagoon, a surf beach or a storm coast is an area with its own values. Weather still scales the whole ocean on top. Later areas win where they overlap. Needs a game restart to show.",
+ "transform": ["pos", "yaw"],
+ "props": [
+  {"name": "shape", "type": "enum", "default": "circle", "options": [{"value": "circle", "label": "circle (radius)"}, {"value": "box", "label": "box (size, yaw)"}, {"value": "polygon", "label": "polygon (points)"}], "tooltip": "Outline in the entity's frame: a circle round pos, a box centred on pos (turned by yaw), or a polygon of points."},
+  {"name": "radius", "type": "float", "unit": "m", "optional": true, "min": 32, "tooltip": "Circle radius (the map has 32 m pixels)."},
+  {"name": "size", "type": "vec2", "unit": "m", "optional": true, "tooltip": "Box width (x) and depth (z)."},
+  {"name": "points", "no_self_cross": true, "type": "list", "item_type": "vec3", "unit": "m", "optional": true, "tooltip": "Polygon corners [x, y, z] in the entity's frame (y unused), at least 3."},
+  {"name": "waves", "hard_max": 1, "limit": "it is a share of the ocean map's 8-bit maximum", "type": "float", "optional": true, "min": 0, "max": 1, "slider": [0, 1], "tooltip": "WaveWorks wave scale as a share of the map's maximum (R / 255): 1 = open ocean (vanilla beyond ~160 m depth), 0.7 at 80-160 m, 0.36 at 20-40 m, 0.21 in the 0-2 m shallows; 0 = flat water. Absent = keep the depth-derived value."},
+  {"name": "swell", "hard_max": 1, "limit": "it is a share of the ocean map's 8-bit maximum", "type": "float", "optional": true, "min": 0, "max": 1, "slider": [0, 1], "tooltip": "Gerstner shore swell (G / 255): vanilla peaks at ~0.88 over 20-40 m depth and is ~0 beyond 640 m and on land; 0 = no rolling shore waves. Absent = keep the depth-derived value."},
+  {"name": "blend", "type": "float", "unit": "m", "default": 0, "min": 0, "tooltip": "Fade from the border inwards over this many metres (0 = a hard edge at the 32 m pixel grid)."}
+ ]
+}

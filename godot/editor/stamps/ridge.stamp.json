@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Ridge",
+ "category": "Hills",
+ "source": {
+  "type": "param",
+  "shape": "ellipse"
+ },
+ "size_m": [
+  320,
+  90
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": 30.0,
+  "profile": "smooth",
+  "feather_m": 45.0,
+  "edge": 1.0
+ }
+}

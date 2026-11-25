@@ -1,0 +1,42 @@
+{
+ "about": "R3-r2: the HUD warnings a province can show when the player enters it (CProvince fow_warning_text): the game's own English text (tools/editor/game_texts.py --hud), the string key as detail.",
+ "options": [
+  {
+   "value": "none",
+   "label": "None",
+   "detail": "no fog-of-war warning"
+  },
+  {
+   "value": "hud_warning_fow",
+   "label": "Cima Leon: Defenses active! Avoid the Airstrike FOW!",
+   "detail": "hud_warning_fow (global/region_1_global.stringlookup)",
+   "keywords": [
+    "hud_warning_fow"
+   ]
+  },
+  {
+   "value": "hud_warning_fow_region_2",
+   "label": "Corda Dracon: Defenses active! Get clear of the EMP Cannon!",
+   "detail": "hud_warning_fow_region_2 (global/region_2_global.stringlookup)",
+   "keywords": [
+    "hud_warning_fow_region_2"
+   ]
+  },
+  {
+   "value": "hud_warning_fow_region_3",
+   "label": "Falco Maxime: Defenses active! Incoming Bavarium nuke!",
+   "detail": "hud_warning_fow_region_3 (global/region_3_global.stringlookup)",
+   "keywords": [
+    "hud_warning_fow_region_3"
+   ]
+  },
+  {
+   "value": "hud_warning_fow_region_4",
+   "label": "eDEN Airship: Defenses active! Get clear of the Mining Cannon!",
+   "detail": "hud_warning_fow_region_4 (ui/ui_localization.stringlookup)",
+   "keywords": [
+    "hud_warning_fow_region_4"
+   ]
+  }
+ ]
+}

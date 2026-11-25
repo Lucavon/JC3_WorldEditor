@@ -1,0 +1,16 @@
+[package]
+name = "jc3-core"
+description = "What every kernel shares: .npy maps, the H sampler, noise, numpy-exact sum and min/max, lower_envelope, UCRT math, seam types, seam dumps."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+zlib = ["dep:flate2", "dep:libz-sys"]
+
+[dependencies]
+bytemuck.workspace = true
+memmap2.workspace = true
+serde_json.workspace = true
+flate2 = { workspace = true, optional = true }
+libz-sys = { workspace = true, optional = true }

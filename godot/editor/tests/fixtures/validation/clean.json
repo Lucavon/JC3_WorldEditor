@@ -1,0 +1,151 @@
+{
+ "about": "A valid region with two provinces and a settlement: no schema rule fires.",
+ "layers": [
+  {
+   "layer": {
+    "id": "lay_a",
+    "kind": "island",
+    "name": "Fixture isle",
+    "origin": [
+     -4096,
+     0
+    ],
+    "terrain": {
+     "shape": {
+      "kind": "ellipse"
+     }
+    }
+   },
+   "entities": [
+    {
+     "id": "ent_reg",
+     "kind": "region",
+     "name": "isle",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "Isle",
+      "province": "isle_p",
+      "province_label": "Isle"
+     }
+    },
+    {
+     "id": "ent_p1",
+     "kind": "province",
+     "name": "p1",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        0.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        0.0
+       ],
+       [
+        200.0,
+        0,
+        200.0
+       ],
+       [
+        0.0,
+        0,
+        200.0
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_p2",
+     "kind": "province",
+     "name": "p2",
+     "parent": "ent_reg",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "points": [
+       [
+        300.0,
+        0,
+        0.0
+       ],
+       [
+        500.0,
+        0,
+        0.0
+       ],
+       [
+        500.0,
+        0,
+        200.0
+       ],
+       [
+        300.0,
+        0,
+        200.0
+       ]
+      ]
+     }
+    },
+    {
+     "id": "ent_s",
+     "kind": "settlement",
+     "name": "s",
+     "parent": "lay_a",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "props": {
+      "label": "S",
+      "type": 13,
+      "points": [
+       [
+        20.0,
+        0,
+        20.0
+       ],
+       [
+        120.0,
+        0,
+        20.0
+       ],
+       [
+        120.0,
+        0,
+        120.0
+       ],
+       [
+        20.0,
+        0,
+        120.0
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "expect": []
+}

@@ -1,0 +1,17 @@
+{
+ "label": "Audio zone (ambient sound)",
+ "tooltip": "Ambient sound bed of an area (needs the island layer's terrain.audio = auto). The game sums world audio sample points baked into every LOD 9 terrain patch round the listener and plays the loops of the strongest 3 zones (climate/audio_layers.worldaudioinfo_xmlc). With terrain.audio auto each point takes the zone of its ground material (beach sand, forest, mountain, pavement ... sea below the waterline); inside this outline every point takes this zone instead, or is removed with 'none' (silence). Later zones win where they overlap. Only the 19 vanilla zones exist (their sounds are in the game's banks). Changes the terrain patches (LOD 9) under the outline.",
+ "transform": ["pos", "yaw"],
+ "rules": [
+  {"id": "audio_zone.needs_terrain_audio", "severity": "error", "field": "", "when": {"layer_prop_is_not": {"terrain.audio": "auto"}},
+   "fixes": ["layer.set_terrain_audio_auto"],
+   "text": "An audio zone only works while its layer's terrain audio is auto (the zones replace the sound picked from the ground materials)."}
+ ],
+ "props": [
+  {"name": "shape", "type": "enum", "default": "circle", "options": [{"value": "circle", "label": "circle (radius)"}, {"value": "box", "label": "box (size, yaw)"}, {"value": "polygon", "label": "polygon (points)"}], "tooltip": "Outline in the entity's frame: a circle round pos, a box centred on pos (turned by yaw), or a polygon of points."},
+  {"name": "radius", "type": "float", "unit": "m", "optional": true, "min": 6, "tooltip": "Circle radius (samples are 6 m apart on land, 16 m at sea)."},
+  {"name": "size", "type": "vec2", "unit": "m", "optional": true, "tooltip": "Box width (x) and depth (z)."},
+  {"name": "points", "no_self_cross": true, "type": "list", "item_type": "vec3", "unit": "m", "optional": true, "tooltip": "Polygon corners [x, y, z] in the entity's frame (y unused), at least 3."},
+  {"name": "zone", "type": "enum", "default": "mountain", "options": [{"value": "none", "label": "none (silence)"}, {"value": "sea", "label": "sea (surf, 320 m reach)"}, {"value": "pavement", "label": "pavement"}, {"value": "beach_sand", "label": "beach_sand"}, {"value": "cliff", "label": "cliff"}, {"value": "mountain", "label": "mountain (wind)"}, {"value": "grass", "label": "grass"}, {"value": "shrub", "label": "shrub"}, {"value": "forest_leaf", "label": "forest_leaf"}, {"value": "forest_conifer", "label": "forest_conifer"}, {"value": "pastoral_hayfield", "label": "pastoral_hayfield"}, {"value": "pastoral_sunflower", "label": "pastoral_sunflower"}, {"value": "meadow", "label": "meadow"}, {"value": "snow", "label": "snow"}, {"value": "bavarium", "label": "bavarium"}, {"value": "snow_forest", "label": "snow_forest"}, {"value": "volcano", "label": "volcano"}, {"value": "forest_dead", "label": "forest_dead"}, {"value": "lake", "label": "lake"}, {"value": "vineyard", "label": "vineyard"}], "tooltip": "The ambient loop inside the outline (vanilla index = ZoneIndex 0-18). Reach (MaxDistance) differs per zone: sea 320 m, volcano 100, forests 80, beach / shrub / bavarium / lake 75, grass / meadow 70, sunflower / snow forest 60, pavement / mountain / hayfield / vineyard 40, snow 32, cliff 20."}
+ ]
+}

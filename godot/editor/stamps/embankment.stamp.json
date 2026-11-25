@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "Embankment",
+ "category": "Roads",
+ "source": {
+  "type": "param",
+  "shape": "rect"
+ },
+ "size_m": [
+  100,
+  16
+ ],
+ "interpret": "silhouette",
+ "defaults": {
+  "mode": "add",
+  "amount_m": 3.0,
+  "profile": "smooth",
+  "feather_m": 8.0,
+  "edge": 0.5
+ }
+}

@@ -1,0 +1,50 @@
+{
+ "about": "What a player sees of jc3mod.ini in the installer's overview and the editor's Setup check (tools/setup/ini_plan.py). One entry per section of mod/jc3mod.ini; tools/setup/test_ini.py fails when the two disagree. when: live = read while the game runs, restart = read once at game start. switch = the section's main on/off key. gate = on when the key is missing (0 is a kill switch). recommended = changes offered ticked on the settings page; offer = true: made once, where the player has not decided yet (tools/setup/ini_plan.py _recommended). toggles = more on/off keys worth showing. fields = other values worth showing. readonly = shown, never offered for change.",
+ "groups": [
+  {"id": "editor", "title": "Editor features", "summary": "What the map editor needs in the game. Leave these on."},
+  {"id": "extras", "title": "Extras", "summary": "Optional additions to the game. All off unless you switch them on."},
+  {"id": "world", "title": "World size", "summary": "Set by the editor for projects with a bigger world."},
+  {"id": "advanced", "title": "Advanced and diagnostics", "summary": "For mod developers. Off, and safe to ignore."}
+ ],
+ "sections": {
+  "dropzone": {"group": "editor", "title": "Mods win over DLC files", "summary": "Needed by every editor project: without it no project location loads (water, buildings, props, regions).", "when": "restart", "switch": "over_dlc"},
+  "editor_link": {"group": "editor", "title": "Editor link", "summary": "The live connection between the editor and the running game. The editor switches it on itself when you press Play.", "when": "live", "switch": "enabled"},
+  "level_design": {"group": "editor", "title": "Level design mode", "summary": "A fly camera in the game with the HUD, spawns, clock and weather held, for placing things.", "when": "live", "switch": "enabled", "gate": true, "fields": ["speed", "mouse_sensitivity", "boost"]},
+  "live_terrain": {"group": "editor", "title": "Live terrain", "summary": "Sculpting and painting in the editor shows in the running game at once.", "when": "live", "switch": "enabled", "gate": true, "toggles": ["apply"]},
+  "live_roads": {"group": "editor", "title": "Live roads", "summary": "Road edits, their traffic graph and junctions follow in the running game.", "when": "live", "switch": "enabled", "gate": true, "toggles": ["set", "graph", "junctions"]},
+  "live_veg": {"group": "editor", "title": "Live trees and plants", "summary": "Trees and plants give way to a road while you edit it.", "when": "live", "switch": "enabled", "gate": true, "toggles": ["apply"]},
+  "live_locations": {"group": "editor", "title": "Live objects", "summary": "Objects placed in the editor load into the running game.", "when": "live", "switch": "enabled", "gate": true, "toggles": ["add"]},
+  "settle_live": {"group": "editor", "title": "Live settlements", "summary": "Settlements, outposts, provinces and regions change in the running game.", "when": "live", "switch": "enabled", "gate": true},
+  "house_live": {"group": "editor", "title": "Live buildings", "summary": "Moving a building in the editor moves it in the running game.", "when": "live", "switch": "enabled", "gate": true},
+  "place_tool": {"group": "editor", "title": "Place objects in the game", "summary": "In level design mode, a key opens the object selector: pick a model or prefab and click to place it, scatter it with a brush, or pick up and move what is placed. Needs the editor link.", "when": "live", "switch": "enabled", "fields": ["key"]},
+  "sculpt3d": {"group": "editor", "title": "3D sculpting in the game", "summary": "In level design mode, a key turns on sculpting: tunnels, caves and overhangs, add, dig, smooth and more, with undo. Needs live 3D terrain below.", "when": "live", "switch": "enabled", "fields": ["key"]},
+  "sculpt3d_live": {"group": "editor", "title": "Live 3D terrain", "summary": "Shows a sculpted patch's new shape (tunnels, overhangs) in the running game at once. 3D sculpting needs it.", "when": "live", "switch": "enabled"},
+  "ui_hd": {"group": "editor", "title": "Sharp in-game panels", "summary": "Draws the in-game tools' panels and text at full resolution. Leave it on.", "when": "live", "switch": "enabled", "gate": true, "fields": ["scale"]},
+
+  "fast_start": {"group": "extras", "title": "Faster game start", "summary": "Skip the intro video, the logo screens, or start offline.", "when": "restart", "switch": null, "toggles": ["skip_intro", "skip_logos", "offline"]},
+  "waves": {"group": "extras", "title": "Bigger ocean waves", "summary": "Taller and longer waves. Changes how the sea looks and how boats ride.", "when": "live", "switch": "enabled", "fields": ["wind_speed_scale", "amplitude_scale"]},
+  "coords": {"group": "extras", "title": "Coordinates on screen", "summary": "Shows the player's position and the terrain patch under them. A key toggles it.", "when": "live", "switch": "enabled", "fields": ["key"]},
+  "teleport": {"group": "extras", "title": "Teleport hotkeys", "summary": "Up to four keys that take the player to fixed positions.", "when": "live", "switch": "enabled", "fields": ["mode"]},
+  "npc_spawn": {"group": "extras", "title": "NPC spawn hotkeys", "summary": "Number-pad keys that spawn a rebel, a civilian or a soldier in front of the player.", "when": "live", "switch": "enabled"},
+  "world_edge": {"group": "extras", "title": "No death at the edge of the world", "summary": "Characters and vehicles survive past the map's edge.", "when": "live", "switch": "enabled"},
+  "no_water_fog": {"group": "extras", "title": "No fog under water", "summary": "Keeps the ground and props under water visible.", "when": "live", "switch": "enabled"},
+  "craters": {"group": "extras", "title": "Explosion craters", "summary": "Explosions leave temporary craters in the ground.", "when": "live", "switch": "enabled"},
+  "fkeys": {"group": "extras", "title": "Macro pad keys (F13 to F24)", "summary": "Extra keys for HUD off, god mode, time of day, weather and teleports.", "when": "live", "switch": "enabled"},
+
+  "world_size": {"group": "world", "title": "A world bigger than 32 km", "summary": "The editor sets these values for a project that needs them, such as Europe. Changing them by hand breaks the terrain.", "when": "restart", "switch": "enabled", "readonly": true, "fields": ["size", "origin_x", "origin_z"]},
+
+  "mods": {"group": "advanced", "title": "Extra archive folders", "summary": "Mounts packaged mods (folders with game0.tab and game0.arc) ahead of the game's archives.", "when": "restart", "switch": "enabled", "fields": ["paths"]},
+  "harness": {"group": "advanced", "title": "Remote control for test tools", "summary": "A local pipe that takes commands such as teleport and screenshot.", "when": "live", "switch": "enabled"},
+  "hot_reload": {"group": "advanced", "title": "Terrain reload key", "summary": "A key that reloads every loaded terrain patch from disk.", "when": "live", "switch": "enabled", "fields": ["key"]},
+  "location_reload": {"group": "advanced", "title": "Location reload key", "summary": "A key that reloads placed objects from disk.", "when": "live", "switch": "enabled", "fields": ["key"]},
+  "file_log": {"group": "advanced", "title": "File log", "summary": "Logs every file the game opens whose path matches a filter.", "when": "live", "switch": "enabled", "fields": ["filter"]},
+  "horizon": {"group": "advanced", "title": "Terrain shadow test keys", "summary": "Keys that log and change the strength of the baked terrain shadows.", "when": "live", "switch": "enabled"},
+  "terrain_diag": {"group": "advanced", "title": "Terrain shader tests", "summary": "Debug switches for terrain materials and shaders.", "when": "restart", "switch": null, "toggles": ["fixed_projection"], "fields": ["shader_dir"]}
+ },
+ "recommended": [
+  {"section": "dropzone", "key": "over_dlc", "value": "1", "why": "With 0, files that a DLC also ships win over the editor's: no project location loads (no water, buildings, props or regions)."},
+  {"section": "sculpt3d", "key": "enabled", "value": "1", "offer": true, "title": "Switch on 3D sculpting in the game", "why": "Tunnels, caves and overhangs with the mouse while you fly in level design mode (key B). Works together with live 3D terrain."},
+  {"section": "sculpt3d_live", "key": "enabled", "value": "1", "offer": true, "title": "Switch on live 3D terrain", "why": "Shows a sculpted tunnel or overhang in the running game at once. 3D sculpting needs it."},
+  {"section": "place_tool", "key": "enabled", "value": "1", "offer": true, "title": "Switch on placing objects in the game", "why": "Pick a model or prefab in the game (key O in level design mode) and click to place it, or paint it with the scatter brush."}
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "format": 1,
+ "class": "CDayCycle",
+ "about": "child of the restart point (region_place.py restart_points); the other fields are the template's and stay on the lint's to-do list",
+ "exposed": {
+  "set_day_time@restartpoint": "restart_point.time_of_day"
+ }
+}

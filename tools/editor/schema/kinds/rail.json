@@ -1,0 +1,19 @@
+{
+ "label": "Rail track (closed loop)",
+ "tooltip": "Monorail loop: CRoadObjects in global/rails.blo, rail graph edges (own component), one CTrainRoute + route per entry of routes; any number of rails per project; terrain corridor (bed cut/fill, bare ground, no trees). r6_track.py / r6_build.py.",
+ "transform": ["pos"], "stored_yaw": "applied",
+ "common": {"pos": {"label": "Origin", "show_axes": "xz", "links": ["area.rotate_border", "area.move_border"], "tooltip": "Where the border / line is anchored (x, z). Its points are relative to it; Rotate border / Move border turn or move the points."}},
+ "props": [
+  {"name": "points", "type": "list", "item_type": "vec3", "unit": "m", "tooltip": "Closed loop of Catmull-Rom control points [x, y, z] in the entity's frame; y = world track height (not ground-relative)."},
+  {"name": "segments", "hard_min": 1, "limit": "a line needs at least one segment", "type": "int", "min": 1, "default": 4, "tooltip": "CRoadObjects / graph edges the loop is split into.", "slider": [1, 16]},
+  {"name": "half_width", "type": "float", "unit": "m", "tooltip": "Half width of the track."},
+  {"name": "shoulder", "type": "float", "unit": "m", "tooltip": "Bank width outside the strip (grows with cut/fill depth)."},
+  {"name": "bed", "type": "float", "unit": "m", "optional": true, "default": 0.05, "tooltip": "Terrain this far under the spline.", "advanced": true},
+  {"name": "ground_material", "type": "enum", "default": "asphalt", "options": [{"value": "asphalt", "label": "asphalt (track bed like vanilla roads)"}, {"value": "rock", "label": "bare rock"}], "tooltip": "Terrain material under the track bed, seen from afar where the rail mesh has not streamed in: asphalt (terrain material 276 up to corridor.half + 0.5 m, soft edge) or the bare rock of the cut. Projects built before this property existed (hm_island) keep bare rock until it is set."},
+ {"name": "corridor", "type": "dict", "optional": true, "tooltip": "{half: bare-ground half width (default half_width + 1), clear: no-tree half width (default half_width + shoulder), asphalt: half width of the asphalt track bed (default half + 0.5; 0 = none), ramp: width of its linear material edge (default 5.33 m)}.", "advanced": true},
+  {"name": "trains", "type": "int", "default": 3, "tooltip": "number_of_trains on the route (vanilla routes: about 20). 0 = no train route at all (a bare track): a CTrainRoute with 0 trains divides by zero and crashes the game, so none is written.", "vanilla": "CTrainRoute.number_of_trains", "min": 0, "slider": [0, 30]},
+  {"name": "spawn_tags", "type": "string", "optional": true, "tooltip": "Vehicle set of the trains (CTrainRoute.spawn_tags; the spawn factory picks engines and wagons by these tags). Absent = vanilla's: 'train,military,notwide' on the forward route, 'train,military' on a reversed one. A route in `routes` can carry its own.", "vanilla": "CTrainRoute.spawn_tags"},
+  {"name": "no_events", "type": "bool", "default": false, "tooltip": "Empty the route's receive events so no vanilla script can switch its ambient trains off.", "advanced": true},
+  {"name": "routes", "type": "list", "item_type": "dict", "optional": true, "tooltip": "Train routes on this track (an entry with trains 0 is dropped: no CTrainRoute), each a CTrainRoute + looping route: [{trains, reverse, no_events, spawn_tags}]. reverse = vanilla's reversed route (Region3TrainRouteReversed: edges backwards, spawn tags train,military). Absent = one forward route of `trains` / `no_events` (vanilla rail: one forward + one reversed route, 20 trains each).", "advanced": true}
+ ]
+}

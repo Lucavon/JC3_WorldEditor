@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "avadf"
+version = "0.1.0"
+description = "Reader/writer for Avalanche Data Format (ADF v4) files from Just Cause 3"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+avadf = "avadf.cli:main"
+
+[tool.setuptools]
+packages = ["avadf"]
