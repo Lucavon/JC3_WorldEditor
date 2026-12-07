@@ -98,6 +98,14 @@ pub struct MeshIn<'a> {
     /// writer's height-field displacement and normals (an adaptive control mesh lies up to metres off the ground between its vertices; the
     /// bake's texels bring the surface back onto it). None: displacement 0 there.
     pub ground: Option<&'a dyn GroundTexels>,
+    /// The file's material texels (world x, z per `MaterialDuplex` texel, 2 x n, and its word, n), or empty: each material texel of a quad
+    /// takes the nearest file texel's whole word (A / B and weights, `jc3_core::matwords`, as the bake's vanilla fill), so a re-meshed patch keeps
+    /// the ground's look. Empty: the nearest corner's material (`mat`), one per 2 x 2 block of a tile: squares the size of half a quad.
+    pub old_xz: &'a [f64],
+    pub old_word: &'a [u32],
+    /// Per vertex, or empty: 1 = its material is the caller's on purpose (rock under a ceiling / on a cut wall): texels nearest to it keep
+    /// `mat` even with `old_word` given.
+    pub bare: &'a [u8],
 }
 
 #[derive(Clone, Debug, Default)]
@@ -379,6 +387,16 @@ impl Solved {
     }
 }
 
+/// A tile point (u, v in 0..1 from corner 00) on the triangle the engine draws it with: (triangle map id, weights on corners 00, 10, 01, 11).
+/// u >= v: (00, 11, 10), id 1; else (00, 01, 11), id 0.
+fn tile_weights(u: f64, v: f64) -> (u8, [f64; 4]) {
+    if u >= v {
+        (1, [1.0 - u, u - v, 0.0, v])
+    } else {
+        (0, [1.0 - v, 0.0, v - u, u])
+    }
+}
+
 /// `np.clip(v, 0, 65535)` then the u16 (NaN -> 0).
 fn clip_u16(v: f64) -> u16 {
     if v.is_nan() {
@@ -405,6 +423,9 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
     }
     if !m.mat.is_empty() && m.mat.len() != nv {
         return Err(bad("material length"));
+    }
+    if (!m.bare.is_empty() && m.bare.len() != nv) || m.old_xz.len() != 2 * m.old_word.len() {
+        return Err(bad("bare / old material texel length"));
     }
     if m.quads.iter().chain(m.tris.iter()).any(|&i| i as usize >= nv) {
         return Err(bad("an index is out of range"));
@@ -742,6 +763,8 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
     let blank_normal = u32::from_le_bytes([128, 255, 128, NORMAL_ALPHA]);
     out.normal = vec![blank_normal; aw * ah];
     let mat_of = |i: u32| if m.mat.is_empty() { m.default_mat } else { m.mat[src[i as usize]] };
+    let bare_of = |i: u32| !m.bare.is_empty() && m.bare[src[i as usize]] != 0;
+    let words = jc3_core::matwords::NearestWords::new(m.old_xz, m.old_word);
     let duplex = |mat: u32| 0xdu32 | (mat & 1023) << 4 | 7 << 14 | 1023 << 17;
     out.material = vec![duplex(m.default_mat); mw * mh];
     out.color = vec![u32::from_le_bytes([115, 115, 115, 255]); mw * mh];
@@ -927,13 +950,7 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
         let dn = q.map(|i| dq[i as usize]);
         for tt in 0..if solved[k].is_some() { 0 } else { n } {
             for ss in 0..n {
-                let (u, v) = (ss as f64 / sg as f64, tt as f64 / sg as f64);
-                let (id, w) = if u >= v {
-                    // (00, 11, 10): 00 (0,0), 11 (1,1), 10 (1,0)
-                    (1u8, [1.0 - u, u - v, 0.0, v]) // weights on 00, 10, 01, 11
-                } else {
-                    (0u8, [1.0 - v, 0.0, v - u, u])
-                };
+                let (id, w) = tile_weights(ss as f64 / sg as f64, tt as f64 / sg as f64);
                 let mut nn = [0.0; 3];
                 for cidx in 0..4 {
                     for a in 0..3 {
@@ -947,8 +964,10 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
                 out.normal[at] = u32::from_le_bytes([enc(nn[0]), enc(nn[1]), enc(nn[2]), NORMAL_ALPHA]);
             }
         }
-        // material: per half-resolution texel of the tile, the nearest corner's material
+        // material: per half-resolution texel of the tile, the file's nearest texel word at the texel's X / Z (bilinear over the corners);
+        // the nearest corner's material where the caller set it on purpose (bare) or no file texels are given
         let mats = q.map(mat_of);
+        let bares = q.map(bare_of);
         for mt in t0 / 2..=(t0 + sg) / 2 {
             for ms in s0 / 2..=(s0 + sg) / 2 {
                 let (u, v) = (((2 * ms) as f64 - s0 as f64) / sg as f64, ((2 * mt) as f64 - t0 as f64) / sg as f64);
@@ -958,7 +977,17 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
                     (false, true) => 2,
                     (true, true) => 3,
                 };
-                out.material[mt * mw + ms] = duplex(mats[cidx]);
+                let word = if words.is_empty() || bares[cidx] {
+                    None
+                } else {
+                    // the texel's point on the triangle the engine draws it on (a single triangle's quad repeats a corner: bilinear
+                    // weights would put its texels off the triangle and draw saw teeth along material borders)
+                    let (_, w) = tile_weights(u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
+                    let x = (0..4).map(|j| w[j] * c[j][0]).sum::<f64>() + m.ox;
+                    let z = (0..4).map(|j| w[j] * c[j][2]).sum::<f64>() + m.oz;
+                    words.nearest(x, z)
+                };
+                out.material[mt * mw + ms] = word.unwrap_or_else(|| duplex(mats[cidx]));
             }
         }
         if want_col {
@@ -1090,7 +1119,46 @@ mod tests {
     }
 
     fn mesh<'a>(pos: &'a [f32], quads: &'a [u32], tris: &'a [u32]) -> MeshIn<'a> {
-        MeshIn { lod: 9, px: 0, pz: 0, ox: 0.0, oz: 0.0, bbox_xz: [-64.0, -64.0, 576.0, 576.0], pos, nrm: &[], mat: &[], default_mat: 5, quads, tris, template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &[], quad_solid: &[], solve: None, ground: None }
+        MeshIn { lod: 9, px: 0, pz: 0, ox: 0.0, oz: 0.0, bbox_xz: [-64.0, -64.0, 576.0, 576.0], pos, nrm: &[], mat: &[], default_mat: 5, quads, tris, template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &[], quad_solid: &[], solve: None, ground: None, old_xz: &[], old_word: &[], bare: &[] }
+    }
+
+    #[test]
+    fn material_texels_follow_the_file_not_the_corners() {
+        // 2026-12-07: a live swap showed the ground in squares: every 2 x 2 material texels of a tile took the nearest corner's material.
+        // The file's texels (a 2 m checker of words, X stripes of 4 m) must come through texel by texel; a bare (rock) corner keeps its own.
+        let (pos, quads) = grid(8, 64.0, |_, _| 100.0);
+        let (mut xz, mut word) = (Vec::new(), Vec::new());
+        for j in 0..256 {
+            for i in 0..256 {
+                let (x, z) = (i as f64 * 2.0 + 1.0, j as f64 * 2.0 + 1.0);
+                xz.extend_from_slice(&[x, z]);
+                word.push(0xd | (if (i / 2) % 2 == 0 { 210 } else { 1009 }) << 4 | 5 << 14 | 16 << 17 | 2 << 27);
+            }
+        }
+        let mut mi = mesh(&pos, &quads, &[]);
+        let plain = convert(&mi).unwrap();
+        let distinct = |m: &[u32]| m.iter().collect::<std::collections::HashSet<_>>().len();
+        assert_eq!(distinct(&plain.material), 1); // the default material everywhere: the old behaviour
+        mi.old_xz = &xz;
+        mi.old_word = &word;
+        let o = convert(&mi).unwrap();
+        // each tile's material texels alternate with the file's stripes (both words, B and weights kept), not one per corner
+        let a = o.material.iter().filter(|&&w| (w >> 4) & 1023 == 210).count();
+        let b = o.material.iter().filter(|&&w| (w >> 4) & 1023 == 1009).count();
+        assert!(a > 100 && b > 100, "210: {a}, 1009: {b}");
+        assert!(o.material.iter().filter(|&&w| (w >> 4) & 1023 == 210 || (w >> 4) & 1023 == 1009).all(|&w| (w >> 17) & 1023 == 16 && (w >> 27) & 7 == 2));
+        // bare corners keep the caller's material
+        let nv = pos.len() / 3;
+        let mats = vec![77u32; nv];
+        let bare = vec![1u8; nv];
+        mi.mat = &mats;
+        mi.bare = &bare;
+        let r = convert(&mi).unwrap();
+        assert!(r.material.iter().all(|&w| matches!((w >> 4) & 1023, 77 | 5))); // 5: the atlas gaps' default
+        assert!(r.material.iter().any(|&w| (w >> 4) & 1023 == 77));
+        // lengths are checked
+        mi.old_word = &word[..10];
+        assert!(convert(&mi).is_err());
     }
 
     #[test]

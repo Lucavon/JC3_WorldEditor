@@ -133,7 +133,7 @@ fn mixed_tile_edges_close_live_and_baked() {
     let solve = |bb: &[V3], dd: &[V3]| -> Result<SolveOut, jc3_core::KernelError> { Ok(jc3_core::solid::solve(&v, &h, bb, dd)) };
     let a = convert(&MeshIn {
         lod: 9, px, pz, ox, oz, bbox_xz: [ox, oz, ox + 512.0, oz + 512.0], pos: &pos, nrm: &nrm, mat: &[], default_mat: 5, quads: &quads, tris: &[],
-        template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &tiles, quad_solid: &solid, solve: Some(&solve), ground: None,
+        template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &tiles, quad_solid: &solid, solve: Some(&solve), ground: None, old_xz: &[], old_word: &[], bare: &[],
     })
     .unwrap();
     let rec = |r: usize, j: usize| u32::from_le_bytes(a.vertices[8 * (4 * r + j)..8 * (4 * r + j) + 4].try_into().unwrap());

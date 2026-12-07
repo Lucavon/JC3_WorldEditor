@@ -216,15 +216,24 @@ class Fake(unittest.TestCase):
         folder = os.path.join(self.root, "Start Menu", "JC3 Map Editor")
         desk = os.path.join(self.root, "Desktop")
         os.makedirs(desk)
-        d = self.install(self.payload("1.0.0", {"tools/a.py": "a\n"}), setup_exe=exe, start_menu=folder, desktop=desk)
+        d = self.install(self.payload("1.0.0", {"tools/a.py": "a\n", "godot/editor/icon.ico": "ico\n"}), setup_exe=exe, start_menu=folder, desktop=desk)
         self.assertEqual(os.listdir(desk), ["JC3 Map Editor.lnk"])
         self.assertEqual(len(d["start_menu"]), 3)
-        ps = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:JC3_LNK); $s.TargetPath + '|' + $s.Arguments")
+        ps = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:JC3_LNK); $s.TargetPath + '|' + $s.Arguments + '|' + $s.IconLocation")
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True,
                            env=dict(os.environ, JC3_LNK=os.path.join(desk, "JC3 Map Editor.lnk")))
-        target, _, args = r.stdout.strip().partition("|")
+        target, args, icon = r.stdout.strip().split("|")
         self.assertEqual((os.path.normcase(target), args), (os.path.normcase(os.path.join(self.ws, "setup", "JC3MapEditor-Setup.exe")), "--start-editor"),
                          "the desktop shortcut runs the kept setup program's --start-editor")
+        self.assertEqual(os.path.normcase(icon), os.path.normcase(os.path.join(self.ws, "godot", "editor", "icon.ico") + ",0"),
+                         "the editor's shortcuts show the editor's own icon")
+        lnk = os.path.join(self.root, "no_icon.lnk")
+        os.remove(os.path.join(self.ws, "godot", "editor", "icon.ico"))
+        install.editor_shortcut(lnk, self.ws, exe)
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True, env=dict(os.environ, JC3_LNK=lnk))
+        self.assertEqual(os.path.normcase(r.stdout.strip().split("|")[2]), os.path.normcase(os.path.join(self.ws, "godot", install.doctor.GODOT[0]) + ",0"),
+                         "without its icon (an older payload) the shortcut shows Godot's")
+        os.remove(lnk)
         install.uninstall(self.game, is_running=nobody_runs)
         self.assertTrue(os.path.isdir(desk) and not os.listdir(desk), "the desktop shortcut goes, the (now empty) desktop folder stays")
 

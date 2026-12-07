@@ -443,8 +443,8 @@ def check_network(hm, sites, cvs, nets, classes, spans=None, material=None, only
             keep = jindex.mask(D, T.rendered_half_width(cv))
             if cv.get("structures"):
                 keep &= ~bridge_stretch(cv, D)     # C4: the deck, its end caps and their approaches (no road rules there)
-            if cv.get("bores"):
-                keep &= ~T.in_bore(cv, D)          # RD-11: a bore's floor is the 3D sculpt's (the ground over it stays), not the heightmap's
+            if T.has_bores(cv):
+                keep &= ~T.in_bore(cv, D)          # RD-11: a bore's floor is the 3D sculpt's (the ground over it stays), not the heightmap's (also a follow road's caves)
             e, w = check_terrain(hm, cv, D, name, keep, Others(lines, i), spans)
             own = list(e)
             errors += e

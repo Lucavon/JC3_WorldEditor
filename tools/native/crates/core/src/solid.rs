@@ -191,7 +191,9 @@ pub const APPROX: f64 = 4.0;
 /// another sheet (an overhang's top seen from the floor under it, the back of thin rock): taking it made S3D-G's fins and plates. Was 12.
 pub const REACH: f64 = 4.0;
 /// A crossing is the texel's own surface only if the field's normal there points along the texel's direction at least this much (cosine): a
-/// surface seen edge-on or from behind is another sheet. The texel then stays on its control quad (a miss, smooth), not on a spike.
+/// surface seen edge-on or from behind is another sheet. The texel then stays on its control quad (a miss, smooth), not on a spike. Not on ground no
+/// stroke changed (`Solid::changed` false at the crossing): there the surface is the height field, one sheet, which the plain texels reach at any slope;
+/// a vertical texel of a sculpt quad on a slope over 73 deg stayed flat 0.2 m under it there, and the check (plain ground: 0.05 m) failed the build.
 pub const FACING: f64 = 0.3;
 const STEP: f64 = 0.25;
 
@@ -271,7 +273,7 @@ pub fn solve(s: &dyn Solid, g: &dyn Ground, b: &[V3], dv: &[V3]) -> (Vec<f64>, V
                 let q = at(d);
                 let nq = normal(s, g, q, 0.25);
                 let vl = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-                if vl > 0.0 && (nq[0] * v[0] + nq[1] * v[1] + nq[2] * v[2]) / vl < FACING {
+                if vl > 0.0 && (nq[0] * v[0] + nq[1] * v[1] + nq[2] * v[2]) / vl < FACING && s.changed(q[0], q[2], q[0], q[2]) {
                     // another sheet's surface: the texel stays on its control quad, as a miss does
                     rs[i] = resid_far(s, g, p);
                     ns[i] = normal(s, g, p, 0.25);

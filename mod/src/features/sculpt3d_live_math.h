@@ -13,7 +13,7 @@
 namespace jc3mod::sculpt3d_live_math {
 
 // --- jc3_patchmesh.dll C ABI (tools/native/crates/patchmesh/src/capi.rs; keep in step, PM_ABI) ----------------------------------------
-constexpr uint32_t kPmAbi = 5;
+constexpr uint32_t kPmAbi = 6;
 struct PmIn {
     uint32_t abi;
     int32_t lod, px, pz;
@@ -41,6 +41,12 @@ struct PmIn {
     // ABI 4: the ground quads' texels (null: displacement 0 there), user = solve_user
     int32_t (*ground_fn)(void* user, uint32_t op, uint64_t n, uint64_t ntiles, const uint64_t* tile_off, double ox, double oz, const double* a,
                          const double* b, double* out);
+    // ABI 6: the file's material texels (2 x n_old world x, z and n_old duplex words; null = none: one material per corner, squares) and
+    // per vertex 1 = keep its own material (rock), or null
+    const double* old_xz;
+    const uint32_t* old_word;
+    uint64_t n_old;
+    const uint8_t* bare;
 };
 struct PmOut {
     uint32_t abi, index_size, nindices, nrecords, npositions, nquads, ntris, nbuckets;
@@ -77,7 +83,7 @@ struct PmOut {
     double ground_ms;
     uint32_t colour_only, colour_texels;  // ABI 5: LOD 10+ coloured from the kernel's colour grid: build it without a material
 };
-static_assert(sizeof(PmIn) == 0xd8, "PmIn layout");
+static_assert(sizeof(PmIn) == 0xf8, "PmIn layout");
 static_assert(offsetof(PmOut, bbox) == 0x68 && offsetof(PmOut, owner) == 0x100 && sizeof(PmOut) == 0x140, "PmOut layout");
 
 // --- STerrainStreamPatchDataInternal (0x560; final PDB, TerrainPatchDataInside 0x1410f8190) ---------------------------------------------
@@ -395,6 +401,68 @@ inline int PlantVerdict(const std::vector<ColumnMesh::Hit>& hits, double y_old, 
     if (d <= keep_tol) return kPlantKeep;
     const double y24 = std::round(best->y * 4096.0);
     return y24 < 0 || y24 >= 16777216.0 ? kPlantRemove : static_cast<int>(y24);
+}
+
+// Every MaterialDuplex texel the patch's triangles cover: its world X / Z (barycentric over the triangle's control vertices in atlas texel
+// space; the texel displacement, mostly along Y, is left out) and its word. Records: u32 position index, u16 u, u16 v with u = (s + 0.5) / aw.
+inline void TexelWords(const uint8_t* idx, uint32_t isz, int ni, const uint8_t* rec, int nr, const std::vector<float>& vx,
+                       const std::vector<float>& vz, uint32_t aw, uint32_t ah,
+                       const std::vector<uint32_t>& dup, uint32_t mw, uint32_t mh, std::vector<double>* txz, std::vector<uint32_t>* tword) {
+    std::vector<uint8_t> seen(dup.size(), 0);
+    const size_t np = std::min(vx.size(), vz.size());
+    auto index = [&](int k) -> uint32_t {
+        if (isz == 4) {
+            uint32_t v;
+            memcpy(&v, idx + 4ull * k, 4);
+            return v;
+        }
+        uint16_t v;
+        memcpy(&v, idx + 2ull * k, 2);
+        return v;
+    };
+    for (int k = 0; k + 2 < ni; k += 3) {
+        double s[3], t[3], x[3], z[3];
+        bool ok = true;
+        for (int j = 0; j < 3 && ok; ++j) {
+            const uint32_t r = index(k + j);
+            if (r >= static_cast<uint32_t>(nr)) {
+                ok = false;
+                break;
+            }
+            uint32_t pi;
+            uint16_t uv[2];
+            memcpy(&pi, rec + 8ull * r, 4);
+            memcpy(uv, rec + 8ull * r + 4, 4);
+            if (pi >= np) {
+                ok = false;
+                break;
+            }
+            s[j] = uv[0] * static_cast<double>(aw) / 65536.0 - 0.5, t[j] = uv[1] * static_cast<double>(ah) / 65536.0 - 0.5;
+            x[j] = vx[pi], z[j] = vz[pi];
+        }
+        if (!ok) continue;
+        const double area = (s[1] - s[0]) * (t[2] - t[0]) - (s[2] - s[0]) * (t[1] - t[0]);
+        if (std::fabs(area) < 1e-9) continue;  // a sliver's zero-area half in atlas space
+        const double lo_s = std::min({s[0], s[1], s[2]}), hi_s = std::max({s[0], s[1], s[2]});
+        const double lo_t = std::min({t[0], t[1], t[2]}), hi_t = std::max({t[0], t[1], t[2]});
+        const int ms0 = std::max(0, static_cast<int>(std::ceil((lo_s - 0.01) / 2))), ms1 = std::min<int>(mw - 1, static_cast<int>(std::floor((hi_s + 0.01) / 2)));
+        const int mt0 = std::max(0, static_cast<int>(std::ceil((lo_t - 0.01) / 2))), mt1 = std::min<int>(mh - 1, static_cast<int>(std::floor((hi_t + 0.01) / 2)));
+        for (int mt = mt0; mt <= mt1; ++mt)
+            for (int ms = ms0; ms <= ms1; ++ms) {
+                const size_t at = static_cast<size_t>(mt) * mw + ms;
+                if (seen[at]) continue;
+                const double ps = 2.0 * ms, pt = 2.0 * mt;
+                const double w1 = ((ps - s[0]) * (t[2] - t[0]) - (s[2] - s[0]) * (pt - t[0])) / area;
+                const double w2 = ((s[1] - s[0]) * (pt - t[0]) - (ps - s[0]) * (t[1] - t[0])) / area;
+                const double w0 = 1.0 - w1 - w2;
+                constexpr double e = -1e-3;
+                if (w0 < e || w1 < e || w2 < e) continue;
+                seen[at] = 1;
+                txz->push_back(w0 * x[0] + w1 * x[1] + w2 * x[2]);
+                txz->push_back(w0 * z[0] + w1 * z[1] + w2 * z[2]);
+                tword->push_back(dup[at]);
+            }
+    }
 }
 
 }  // namespace jc3mod::sculpt3d_live_math

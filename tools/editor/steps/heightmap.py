@@ -79,6 +79,14 @@ def curves(b):
                 if gm != "rock":
                     cv["ground_material"] = gm
             cs.append((f, cv, b.d("heightmap", "%s.curve.json" % f["name"])))
+        text = sculpt3d_text(b)
+        if text:                                          # a terrain-following road the layer's 3D sculpt reaches follows its floors (a bore
+            import sculpt3d_surface                       # floor, not the hill over it): the log's digest in its spec, so a stroke there
+            for f, cv, _ in cs:                           # makes the settle follow it again (curves-only, RL-8)
+                if cv["kind"] == "road" and cv.get("terrain") == "follow":
+                    key = sculpt3d_surface.follow_key(cv["points"], text)
+                    if key:
+                        cv["sculpt3d"] = key
         from . import bridges                             # B1 / C4: curves that cross a bridge deck are laid on it
         sts = bridges.structures(b)
         if sts:
@@ -112,6 +120,19 @@ def curves(b):
                         to["point"] = new
         b.shared["curves"] = cs
     return b.shared["curves"]
+
+
+def sculpt3d_text(b):
+    """The layer's own 3D sculpt log as text ("" when it has none or it is off: steps/sculpt3d.log_path), read once per build."""
+    if "sculpt3d_text" not in b.shared:
+        from . import sculpt3d
+        p = sculpt3d.log_path(b)
+        text = ""
+        if p:
+            with open(p, encoding="utf-8") as fh:
+                text = fh.read()
+        b.shared["sculpt3d_text"] = text
+    return b.shared["sculpt3d_text"]
 
 
 def tunnels(b):
@@ -464,9 +485,12 @@ def plan(b):
                                 "--hm-range", b.hm_range] + (["--shore", ",".join("%g" % v for v in hspec["shore"])] if shore else []) +
                   ext_args + (["--sculpt", sdir] if sdir else []))
         if any(cv.get("terrain") == "follow" for _, cv, _ in cvs):
-            # terrain-following roads (vanilla beach roads / tracks): their points onto the ground before the bake
+            # terrain-following roads (vanilla beach roads / tracks): their points onto the ground before the bake; through the layer's
+            # 3D sculpt where it reaches them (`sculpt3d` in their spec: a tunnel's floor, sculpt3d_surface)
+            from . import sculpt3d
+            s3 = ["--sculpt3d", sculpt3d.log_path(b)] if any(cv.get("sculpt3d") for _, cv, _ in cvs) else []
             b.run("heightmap", ["r6_track.py", "follow", pads] + curve_args +
-                  ["--cell", cell_arg], log="r6_follow")
+                  ["--cell", cell_arg] + s3, log="r6_follow")
         if os.path.exists(tunnels(b)):
             os.remove(tunnels(b))
         if any(cv["kind"] == "road" for _, cv, _ in cvs):

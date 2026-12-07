@@ -259,7 +259,10 @@ class PmIn(ctypes.Structure):
                 # ABI 3: the bake's tiles / sculpt flags per quad and the texel solve (None here: displacement 0)
                 ("quad_tiles", ctypes.c_void_p), ("quad_solid", ctypes.c_void_p), ("solve_fn", ctypes.c_void_p), ("solve_user", ctypes.c_void_p),
                 # ABI 4: the ground quads' texels (None here: displacement 0)
-                ("ground_fn", ctypes.c_void_p)]
+                ("ground_fn", ctypes.c_void_p),
+                # ABI 6: the file's material texels (world x, z + duplex word) and per-vertex keep-my-material flags (None here: one per corner)
+                ("old_xz", ctypes.c_void_p), ("old_word", ctypes.c_void_p), ("n_old", ctypes.c_uint64), ("bare", ctypes.c_void_p)]
+assert ctypes.sizeof(PmIn) == 0xf8, "PmIn layout (capi.rs / sculpt3d_live_math.h)"
 
 
 class PmOut(ctypes.Structure):
@@ -294,7 +297,7 @@ def check(a):
         t = np.ascontiguousarray(r["tris"], np.uint32)
         mat = np.ascontiguousarray(r["mat"], np.uint32) if r["mat"] is not None else None
         nrm = np.ascontiguousarray(r["nrm"], np.float32) if r["nrm"] is not None else None
-        i = PmIn(5, r["lod"], r["px"], r["pz"], ox, oz, (ctypes.c_double * 4)(ox - 64, oz - 64, ox + size + 64, oz + size + 64),
+        i = PmIn(6, r["lod"], r["px"], r["pz"], ox, oz, (ctypes.c_double * 4)(ox - 64, oz - 64, ox + size + 64, oz + size + 64),
                  pos.ctypes.data, nrm.ctypes.data if nrm is not None else None, mat.ctypes.data if mat is not None else None, len(pos),
                  q.ctypes.data if len(q) else None, len(q), t.ctypes.data if len(t) else None, len(t), 0,
                  ctypes.cast(tbuf, ctypes.c_void_p) if r["lod"] == 9 else None, len(tpl) if r["lod"] == 9 else 0, 0.0)

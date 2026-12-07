@@ -358,6 +358,8 @@ bool Convert(const PatchMesh& m, uint32_t default_mat, uint32_t sides, Prepared*
     in.quad_tiles = m.quad_tiles, in.quad_solid = m.quad_solid;
     in.solve_fn = m.solve, in.solve_user = m.solve_user;
     in.ground_fn = m.ground;
+    if (m.old_xz && m.old_word && m.n_old) in.old_xz = m.old_xz, in.old_word = m.old_word, in.n_old = m.n_old;
+    in.bare = m.bare;
     sm::PmOut* o = nullptr;
     const int32_t rc = pm.convert(&in, &o);
     if (rc != 0 || !o) {
@@ -413,6 +415,9 @@ PatchMesh View(const OwnedPatchMesh& o) {
     m.tris = o.tris.empty() ? nullptr : o.tris.data(), m.ntris = static_cast<uint32_t>(o.tris.size() / 3);
     m.quad_tiles = o.quad_tiles.empty() ? nullptr : o.quad_tiles.data();
     m.quad_solid = o.quad_solid.empty() ? nullptr : o.quad_solid.data();
+    if (o.old_xz && o.old_word && !o.old_word->empty() && o.old_xz->size() == 2 * o.old_word->size())
+        m.old_xz = o.old_xz->data(), m.old_word = o.old_word->data(), m.n_old = o.old_word->size();
+    m.bare = o.bare.size() == m.nverts && m.nverts ? o.bare.data() : nullptr;
     if (o.solve) {
         m.solve_user = o.solve.get();
         if (o.solve->has_fn) m.solve = &MemoSolve;
@@ -1522,16 +1527,23 @@ void EnsureTicks() {
     });
 }
 
-// The loaded patch's own materials, per control vertex (the MaterialDuplex texel under each vertex record, material A), captured once per
-// patch from the file's version (forgotten by `s3d revert`). A mesh without materials gets, per new vertex, the material of the nearest old
-// vertex in X / Z, so a swap keeps the ground's look instead of one material over 512 m. LOD 10+ free their CPU material: dominant only.
+// The loaded patch's own materials, captured once per patch from the file's version (forgotten by `s3d revert`):
+// - per control vertex (the MaterialDuplex texel under each vertex record, material A): a mesh without materials gets, per new vertex, the
+//   material of the nearest old vertex in X / Z (the vertex's own material: rock rules, plants, LOD 10 children);
+// - per MaterialDuplex texel its world X / Z and whole word (txz / tword): the converter gives each material texel of the new mesh the nearest
+//   file texel's word (jc3_core::matwords, as the bake's vanilla fill). Per vertex alone, every 2 x 2 material texels of a tile took one corner's
+//   material A: the live patch showed the ground in squares until the settle (user report 2026-12-07).
+// LOD 10+ free their CPU material: dominant only.
 struct OldMat {
     uint32_t dominant = 0;
     uint32_t rock = 0;  // the material of its steep ground (SteepMaterial), 0 = none
     std::vector<float> x, y, z;
     std::vector<uint32_t> mat;
     std::map<std::pair<int, int>, std::vector<uint32_t>> grid;  // 32 m cells -> vertices
+    std::shared_ptr<std::vector<double>> txz = std::make_shared<std::vector<double>>();      // 2 per texel, world
+    std::shared_ptr<std::vector<uint32_t>> tword = std::make_shared<std::vector<uint32_t>>();  // its duplex word
 };
+
 std::map<std::tuple<int, int, int>, std::shared_ptr<const OldMat>> g_old_mat;
 constexpr float kMatCell = 32.0f;
 
@@ -1603,6 +1615,13 @@ bool CaptureOldMat(const PatchObjects& o, int lod, int px, int pz, OldMat* om) {
             for (int i = 0; i < np; ++i)
                 om->grid[{static_cast<int>(floorf(om->x[i] / kMatCell)), static_cast<int>(floorf(om->z[i] / kMatCell))}].push_back(static_cast<uint32_t>(i));
             om->rock = sm::SteepMaterial(om->x, om->y, om->z, om->mat);
+            const int ni = Rd<int>(d, sm::pd::kNumIndices);
+            const uint32_t isz = Rd<uint8_t>(d, sm::pd::kIndexTypeSize);
+            if (ni > 0 && ni < 12000000 && (isz == 2 || isz == 4)) {
+                std::vector<uint8_t> idx(static_cast<size_t>(ni) * isz);
+                if (SafeRead(Ptr(d, sm::pd::kIndices), idx.data(), idx.size()))
+                    sm::TexelWords(idx.data(), isz, ni, rec.data(), nr, om->x, om->z, aw, ah, dup, mw, mh, om->txz.get(), om->tword.get());
+            }
             return true;
     }
 }
@@ -1623,6 +1642,8 @@ std::shared_ptr<const OldMat> ChildMaterials(int lod, int px, int pz) {
             om->y.insert(om->y.end(), c->y.begin(), c->y.end());
             om->z.insert(om->z.end(), c->z.begin(), c->z.end());
             om->mat.insert(om->mat.end(), c->mat.begin(), c->mat.end());
+            om->txz->insert(om->txz->end(), c->txz->begin(), c->txz->end());
+            om->tword->insert(om->tword->end(), c->tword->begin(), c->tword->end());
             for (const auto& [cell, vs] : c->grid)
                 for (uint32_t i : vs) om->grid[cell].push_back(base + i);
             if (!om->rock) om->rock = c->rock;  // a material index (uint32_t, the child's SteepMaterial), copied by value: nothing points into the child
@@ -1788,7 +1809,8 @@ void EnsureVegWorker() {
 
 // Per vertex: under a ceiling of this mesh, or with a normal y < 0.7 (the builder's rock class) (vertex normal from the mesh's own normals, else the
 // area-weighted faces) -> the rock material.
-void RockMaterials(const PatchMesh& m, uint32_t rock, std::vector<uint32_t>* mat) {
+void RockMaterials(const PatchMesh& m, uint32_t rock, std::vector<uint32_t>* mat, std::vector<uint8_t>* bare) {
+    bare->assign(m.nverts, 0);
     const auto sq = world_size::WorldSquare();
     sm::ColumnMesh cm;
     cm.Build(m.pos, m.nverts, m.quads, m.nquads, m.tris, m.ntris, lm::PatchMin(m.px, 9, sq.origin_x), lm::PatchMin(m.pz, 9, sq.origin_z), 512.0);
@@ -1818,7 +1840,7 @@ void RockMaterials(const PatchMesh& m, uint32_t rock, std::vector<uint32_t>* mat
             cm.Hits(m.pos[3ull * v], m.pos[3ull * v + 2], &hits);
             r = sm::UnderRock(hits, m.pos[3ull * v + 1]);
         }
-        if (r) (*mat)[v] = rock;
+        if (r) (*mat)[v] = rock, (*bare)[v] = 1;
     }
 }
 
@@ -1839,7 +1861,9 @@ std::shared_ptr<Prepared> WithFileMaterials(const PatchObjects& o, const std::sh
     own->mat = CarryMaterials(*om, own->pos.data(), static_cast<uint32_t>(own->pos.size() / 3));
     const int rc = config::Get().sculpt3d_live.rock_mat;
     const uint32_t rock = rc > 0 ? static_cast<uint32_t>(rc) : rc == 0 ? om->rock : 0;
-    if (rock) RockMaterials(View(*own), rock, &own->mat);
+    own->old_xz = om->txz, own->old_word = om->tword;
+    own->bare.clear();
+    if (rock) RockMaterials(View(*own), rock, &own->mat, &own->bare);
     auto q = std::make_shared<Prepared>();
     q->src = own;
     std::string why;
@@ -1876,6 +1900,9 @@ SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
         if (m.nkeep) return *err = "keep_quads is not supported yet (send the whole patch mesh)", 0;
         PatchMesh mm = m;
         std::vector<uint32_t> carried;
+        std::vector<uint8_t> bare;
+        std::shared_ptr<const std::vector<double>> old_xz;
+        std::shared_ptr<const std::vector<uint32_t>> old_word;
         uint32_t dm = 0;
         if (!m.mat) {
             const auto om = m.lod >= 10 ? ChildMaterials(m.lod, m.px, m.pz) : OldMaterials(m.lod, m.px, m.pz);
@@ -1884,7 +1911,12 @@ SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
             // sculpted rock (under a ceiling, steep) takes the rock material: no grass grows in a bore or on a cut wall
             const int rc = config::Get().sculpt3d_live.rock_mat;
             const uint32_t rock = rc > 0 ? static_cast<uint32_t>(rc) : rc == 0 ? om->rock : 0;
-            if (rock && !carried.empty() && m.lod == 9) RockMaterials(m, rock, &carried);
+            if (rock && !carried.empty() && m.lod == 9) RockMaterials(m, rock, &carried, &bare);
+            if (!carried.empty() && !om->tword->empty()) {  // texel by texel from the file (no squares); rock vertices keep theirs
+                old_xz = om->txz, old_word = om->tword;
+                mm.old_xz = old_xz->data(), mm.old_word = old_word->data(), mm.n_old = old_word->size();
+                mm.bare = bare.size() == m.nverts ? bare.data() : nullptr;
+            }
         }
         auto own = std::make_shared<OwnedPatchMesh>();
         own->lod = mm.lod, own->px = mm.px, own->pz = mm.pz;
@@ -1895,6 +1927,8 @@ SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
         if (mm.tris) own->tris.assign(mm.tris, mm.tris + 3ull * mm.ntris);
         if (mm.quad_tiles) own->quad_tiles.assign(mm.quad_tiles, mm.quad_tiles + mm.nquads);
         if (mm.quad_solid) own->quad_solid.assign(mm.quad_solid, mm.quad_solid + mm.nquads);
+        own->old_xz = old_xz, own->old_word = old_word;
+        if (mm.bare) own->bare.assign(mm.bare, mm.bare + mm.nverts);
         if (mm.solve || mm.ground) {
             own->solve = std::make_shared<SolveMemo>();
             own->solve->fn = mm.solve, own->solve->gfn = mm.ground, own->solve->user = mm.solve_user;

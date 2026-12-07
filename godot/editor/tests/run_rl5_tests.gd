@@ -173,6 +173,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await test_extension_gesture()
 	await test_feed()
+	await test_sculpt_log()
 	await test_states()
 	await test_lag()
 	await test_release()
@@ -1043,6 +1044,31 @@ func test_extension_gesture() -> void:
 
 # --- the feed ----------------------------------------------------------------------------------
 
+## A terrain-following road through a 3D-sculpted tunnel follows the bore floor (tools/re/sculpt3d_surface.py): every roads request carries the layer's
+## 3D sculpt log as the editor holds it now (`sculpt3d`: a file in the live folder, written again only when the log changed; "" = no stroke).
+func test_sculpt_log() -> void:
+	print("RL-5: the 3D sculpt log goes with the roads request")
+	await fresh()
+	check(str(lr._request("ent_island", [], true).get("sculpt3d", "x")) == "", "no 3D sculpt: the request names no log")
+	var st := Sculpt3dStore.new()
+	st.layer = "ent_island"
+	doc.sculpt3d["ent_island"] = st
+	st.records = [{"n": 1, "tool": "tunnel", "r": 4.0, "dabs": [[0.0, 10.0, 0.0, 1.0, 0.0, 0.0]]},
+		{"n": 2, "tool": "dig", "r": 3.0, "dabs": [[50.0, 12.0, 0.0, 0.0, 1.0, 0.0]]}]
+	var p1 := str(lr._request("ent_island", [], true).get("sculpt3d", ""))
+	check(p1 != "" and FileAccess.file_exists(p1), "the log is written for the worker (%s)" % p1)
+	check(FileAccess.get_file_as_string(p1) == Sculpt3dStore.text_of(st.records), "the file holds the editor's records, one line each")
+	check(str(lr._request("ent_island", [], false).get("sculpt3d", "")) == p1, "an unchanged log is not written again")
+	st.records.append({"n": 3, "tool": "add", "r": 2.0, "dabs": [[80.0, 12.0, 0.0, 0.0, 1.0, 0.0]]})
+	var p2 := str(lr._request("ent_island", [], true).get("sculpt3d", ""))
+	check(p2 != p1 and FileAccess.file_exists(p2) and not FileAccess.file_exists(p1), "a new stroke: a new file, the old one goes")
+	check(FileAccess.get_file_as_string(p2).count("
+") == 3, "with all three strokes")
+	st.records.clear()
+	check(str(lr._request("ent_island", [], true).get("sculpt3d", "x")) == "", "every stroke undone: no log")
+	doc.sculpt3d.erase("ent_island")
+
+
 func test_feed() -> void:
 	print("RL-5: dragging a road point")
 	await fresh()
@@ -1531,6 +1557,21 @@ func test_release() -> void:
 	await step(10)
 	check(got == [[true, ""]] and not lr._bound, "a worker process that is gone holds nothing: the build goes")
 	w_release_reply = {}
+	print("  a settle's build binds the road layer first, even with nothing bound (user report 2026-12-07)")
+	got.clear()
+	await fresh()
+	check(not lr._bound and lr.prebind_layer() != "", "nothing bound, the project has a live road layer: " + lr.prebind_layer())
+	lr.release(cb)
+	check(got == [[true, ""]] and wk.ops("roads_release").is_empty(), "Play / Build (no settle): still nothing asked")
+	got.clear()
+	lt.settling = true
+	lr.release(cb)
+	await step(10)
+	var rq: Array = wk.ops("roads_release")
+	check(got == [[true, ""]] and rq.size() == 1 and rq[0].has("bind") and str(rq[0]["bind"]["layer"]) == lr.prebind_layer()
+		and str(rq[0]["bind"]["build"]) == EditorContext.build_dir_of(ctx.doc.meta.get("project", {})),
+		"a settle: `roads_release` names the build and layer to bind before the build removes its manifest: " + str(rq))
+	lt.settling = false
 
 	print("  the wire: a `reset` with tiles:true (every sync sends one) is not a tile list")
 	var rw := LiveTerrainWorker.wire({"op": "reset", "tiles": true})

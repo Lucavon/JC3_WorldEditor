@@ -255,7 +255,10 @@ def check_layer(proj, layer, entities=None, material=False, tmp=None):
     try:
         with contextlib.redirect_stdout(io.StringIO()):
             if any(cv.get("terrain") == "follow" for cv in cvs):
-                r6_track.follow_curves(hm, cvs, labels)
+                from steps import heightmap
+                text = heightmap.sculpt3d_text(b) if any(cv.get("sculpt3d") for cv in cvs) else ""
+                import sculpt3d_surface               # (a follow road through the layer's 3D sculpt: its floors, as the build)
+                r6_track.follow_curves(hm, cvs, labels, sculpt=sculpt3d_surface.Surfaces(hm, text) if text else None)
             nets, classes = r6_track.resolve(cvs)
             if any(cv["kind"] == "road" for cv in cvs):
                 strokes = r6_track.bore_curves(hm, cvs, nets)     # RD-11: the build's bores (the ground over them is not checked)

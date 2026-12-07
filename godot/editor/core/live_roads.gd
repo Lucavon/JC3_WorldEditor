@@ -143,6 +143,8 @@ var held_reload: Dictionary = {}  ## R2a: game path -> why the worker wants that
 var _build_snap: Dictionary = {}  # RoadCheck.hashes(doc) when the last build began (LiveTerrain.begin_build): what its files hold
 var _warmed: Dictionary = {}  # road id -> true (its patches were asked for since the last sync)
 var _round: Dictionary = {}  # the final round in flight: {reply, layer, ids, seeds, t0}
+var _s3d_logs: Dictionary = {}  # layer id -> {"key": the log's stroke numbers' hash, "path": the file the worker reads} (_sculpt_log)
+var _s3d_serial := 0
 
 
 func _init() -> void:
@@ -419,7 +421,32 @@ func entities_of(layer: String) -> Array:
 func _request(layer: String, ids: Array, preview: bool) -> Dictionary:
 	_bound = true  # (the worker binds the build with this request: from now on it maps the ground files until it is released or reset)
 	return {"op": "roads", "out": lt.out_path(), "build": EditorContext.build_dir_of(ctx.doc.meta.get("project", {})), "layer": layer,
-		"preview": preview, "changed": ids, "entities": entities_of(layer)}
+		"preview": preview, "changed": ids, "entities": entities_of(layer), "sculpt3d": _sculpt_log(layer)}
+
+
+## The layer's 3D sculpt log as the editor holds it now (strokes not saved yet included) in a file of the live folder, for the worker: a
+## terrain-following road through a sculpted tunnel follows the bore floor (tools/re/sculpt3d_surface.py). "" = the layer has no stroke. The
+## file is written again only when the log changed (its records are only ever appended or removed: their numbers say which they are).
+func _sculpt_log(layer: String) -> String:
+	var st = ctx.doc.sculpt3d.get(layer) if ctx.doc != null else null
+	if st == null or (st as Sculpt3dStore).records.is_empty():
+		return ""
+	var recs: Array = (st as Sculpt3dStore).records
+	var key := hash(recs.map(func(r: Dictionary) -> int: return Sculpt3dStore.n_of(r)))
+	var c: Dictionary = _s3d_logs.get(layer, {})
+	if not c.is_empty() and int(c["key"]) == key and FileAccess.file_exists(str(c["path"])):
+		return str(c["path"])
+	_s3d_serial += 1
+	var path := lt.out_path().path_join("s3d_roads_%d.jsonl" % _s3d_serial)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_string(Sculpt3dStore.text_of(recs))
+	f.close()
+	if not c.is_empty() and FileAccess.file_exists(str(c["path"])):
+		DirAccess.remove_absolute(str(c["path"]))
+	_s3d_logs[layer] = {"key": key, "path": path}
+	return path
 
 
 func _send(layer: String, preview: bool, now: int) -> void:
@@ -838,16 +865,43 @@ func ask_held(build_dir: String, done: Callable) -> void:
 ## replace a file another one maps, so the settle's (or Play's, or Build's) own build would fail. `roads_release` keeps the sculpt tiles and the live
 ## curves; from now on it touches no file until `roads_rebind` (sent when the build is over, tick -> _hold_over) or the sync's `reset`. `done(ok, why)` once the worker answered; an old worker (it does
 ## not know the op) cannot let go and the build is refused with the reason: `reset` would drop the stored sculpt. A worker process that is gone holds nothing.
+## A settle's build also binds the road layer first when nothing is bound yet (`bind`, prebind_layer): the build removes the folder's manifest.json, and the worker
+## binds only the build the game holds. Without it, a road edit that cancels the settle (decision #4) had no binding to answer with: every edit said
+## "applies at the next settle" until a settle got through (user report 2026-12-07: terrain edited, the settle began, live roads stopped).
 func release(done: Callable) -> void:
-	if lt == null or lt.worker == null or not _bound:
+	var layer := prebind_layer() if lt != null and lt.settling else ""
+	if lt == null or ((lt.worker == null or not _bound) and layer == ""):
 		done.call(true, "")  # nothing is bound: nothing is mapped
 		return
-	lt.worker.request({"op": "roads_release"}, _on_released.bind(done))
+	var req := {"op": "roads_release"}
+	if layer != "":
+		req["bind"] = {"build": EditorContext.build_dir_of(ctx.doc.meta.get("project", {})), "layer": layer}
+		SessionLog.trace("roads", "the settle's build begins: the worker binds layer %s first (an edit that cancels the settle goes live)" % layer)
+	lt.ensure_worker()
+	lt.worker.request(req, _on_released.bind(done))
+
+
+## The island layer a settle's build binds first ("" = none): the selected road's, else the first live island layer with a road (document order). Only while
+## live roads can work (a game linked, Live terrain on): the bind is for the edits made while that build runs.
+func prebind_layer() -> String:
+	if not _possible() or ctx == null or ctx.doc == null:
+		return ""
+	var sel := _handles_target()
+	if sel != "":
+		return _layer_of(sel)
+	for e: Entity in ctx.doc.entities.values():
+		if e.kind == "road":
+			var l := _layer_of(e.id)
+			if l != "":
+				return l
+	return ""
 
 
 func _on_released(r: Dictionary, done: Callable) -> void:
 	var text := str(r.get("error", ""))
 	if r.get("ok", false) or "stopped answering" in text or "cannot start python" in text:
+		if r.has("bound"):
+			SessionLog.trace("roads", "worker bound the roads before the build" if r["bound"] == null else "worker could not bind the roads before the build: %s" % str(r["bound"]).left(160))
 		_bound = false
 		_released = r.get("ok", false)  # a worker that is gone holds nothing and needs no rebind
 		done.call(true, "")

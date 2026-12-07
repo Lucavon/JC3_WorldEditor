@@ -74,7 +74,7 @@ fn check_patch(v: &Volume, h: &HeightSampler<'_>, cm: &ControlMesh) {
         ($s:expr, $g:expr) => {
             MeshIn {
                 lod: lod as u8, px, pz, ox, oz, bbox_xz: [ox, oz, ox + size, oz + size], pos: &pos, nrm: &nrm, mat: &[], default_mat: 5, quads: &quads, tris: &[],
-                template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &tiles, quad_solid: &solid, solve: $s, ground: $g,
+                template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &tiles, quad_solid: &solid, solve: $s, ground: $g, old_xz: &[], old_word: &[], bare: &[],
             }
         };
     }
@@ -220,6 +220,10 @@ fn check_patch(v: &Volume, h: &HeightSampler<'_>, cm: &ControlMesh) {
             solve_fn: Some(std::mem::transmute::<_, jc3_patchmesh::capi::PmSolveFn>(jc3_sculpt3d::capi::s3d_solve_texels as unsafe extern "C" fn(_, _, _, _, _, _, _) -> _)),
             solve_user: v as *const Volume as *mut std::ffi::c_void,
             ground_fn: Some(std::mem::transmute::<_, jc3_patchmesh::capi::PmGroundFn>(jc3_sculpt3d::capi::s3d_ground_texels as unsafe extern "C" fn(_, _, _, _, _, _, _, _, _, _) -> _)),
+            old_xz: std::ptr::null(),
+            old_word: std::ptr::null(),
+            n_old: 0,
+            bare: std::ptr::null(),
         };
         let mut o: *mut PmOut = std::ptr::null_mut();
         let t = Instant::now();

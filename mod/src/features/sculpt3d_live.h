@@ -51,6 +51,13 @@ struct PatchMesh {
     using GroundFn = int32_t (*)(void* user, uint32_t op, uint64_t n, uint64_t ntiles, const uint64_t* tile_off, double ox, double oz, const double* a,
                                  const double* b, double* out);
     GroundFn ground = nullptr;
+    // The file's material texels (world x, z per MaterialDuplex texel and its word): each material texel of the new mesh takes the nearest
+    // one's word, so a swapped patch keeps the ground's look (without them: one material per control vertex, which draws squares). bare:
+    // per vertex 1 = its `mat` is meant (rock in a bore, on a cut wall) and wins there. Null = none.
+    const double* old_xz = nullptr;
+    const uint32_t* old_word = nullptr;
+    uint64_t n_old = 0;
+    const uint8_t* bare = nullptr;
 };
 
 using SwapTicket = uint64_t;  // 0 = refused at submit
@@ -83,6 +90,9 @@ struct OwnedPatchMesh {
     std::vector<uint32_t> mat, quads, tris;
     std::vector<uint8_t> quad_tiles, quad_solid;
     std::shared_ptr<SolveMemo> solve;  // the texel solve's result (see PatchMesh::solve), null = none
+    std::shared_ptr<const std::vector<double>> old_xz;  // PatchMesh::old_xz / old_word (shared with the patch's capture), null = none
+    std::shared_ptr<const std::vector<uint32_t>> old_word;
+    std::vector<uint8_t> bare;
 };
 bool ReadPatch(int lod, int px, int pz, OwnedPatchMesh* out, std::string* err);
 

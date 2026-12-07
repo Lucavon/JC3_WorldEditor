@@ -67,6 +67,10 @@ constexpr uintptr_t kAbilityEntry = 0x140c74c00;             // char* (handler +
 constexpr uintptr_t kSpawnSystemPtr = 0x142f18998;           // CSpawnSystem*
 constexpr uintptr_t kDespawnPool = 0x140f004b0;              // int (CSpawnSystem*, const char* pool, bool force)
 constexpr uintptr_t kGetVehicle = 0x1407d5d90;               // boost::shared_ptr<CVehicle> CCharacter::GetVehicle() const
+// bool CCharacter::IsUsingParachute / IsUsingWingsuit / IsInAttachedToParachute() const (final PDB; state bits SB_IS_PARACHUTING,
+// SB_IS_WINGSUIT, SB_IN_ATTACHED_TO_PARACHUTE). The flycam pauses Rico where he is: a deployed parachute or wingsuit would stay
+// open in the air (its model is an attachment, not hidden by `invisible`), so he is reset to neutral first, like in a vehicle.
+constexpr uintptr_t kIsUsingParachute = 0x14075f550, kIsUsingWingsuit = 0x14075f630, kIsInAttachedToParachute = 0x14075f7c0;
 constexpr uintptr_t kInputDeviceManager = 0x142e2b6f8;       // CInputDeviceManager*; HWND at +0x68
 constexpr uintptr_t kUIManager = 0x142e2b700;                // CUIManager*
 // bool CUIManager::AnyActiveUITakesInput(): an active UI (state 2) of input priority >= 100 in the static UI list (0x140f1b900):
@@ -109,6 +113,8 @@ constexpr float kFollowBehind = 4.0f, kFollowBelow = 2.0f, kFollowSlack = 1.0f;
 constexpr float kLandAbove = 1.0f, kLandHoldAboveGround = 3.0f;
 constexpr ULONGLONG kLandTimeoutMs = 40000, kVehicleExitMs = 2000;
 
+// kExitVehicle: Rico is reset to neutral (an instant teleport where he is) before the fly camera takes him: out of a vehicle, a
+// parachute or the wingsuit.
 enum Phase { kIdle = 0, kExitVehicle, kFlying, kLanding };
 const char* const kPhaseNames[] = {"idle", "exit_vehicle", "flying", "landing"};
 
@@ -244,6 +250,33 @@ bool InVehicle(const uint8_t* ch) {
         return false;
     }
     return in;
+}
+
+// Rico's vehicle / air gear (bits): what the flycam resets him out of before it pauses him.
+enum Gear : int { kGearVehicle = 1, kGearParachute = 2, kGearWingsuit = 4, kGearHungParachute = 8 };
+
+int AirGear(const uint8_t* ch) {
+    int g = 0;
+    __try {
+        using Pred = bool (*)(const void*);
+        if (reinterpret_cast<Pred>(ExeAddress(kIsUsingParachute))(ch)) g |= kGearParachute;
+        if (reinterpret_cast<Pred>(ExeAddress(kIsUsingWingsuit))(ch)) g |= kGearWingsuit;
+        if (reinterpret_cast<Pred>(ExeAddress(kIsInAttachedToParachute))(ch)) g |= kGearHungParachute;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+    return g;
+}
+
+int Gear(const uint8_t* ch) { return (InVehicle(ch) ? kGearVehicle : 0) | AirGear(ch); }
+
+std::string GearNames(int g) {
+    std::string s;
+    const char* const names[] = {"vehicle", "parachute", "wingsuit", "hung_parachute"};
+    for (int i = 0; i < 4; ++i) {
+        if (g & (1 << i)) s += std::string(s.empty() ? "" : "+") + names[i];
+    }
+    return s;
 }
 
 // Collision layer 1 for the player's physics body. False when it could not be read (no body in the world).
@@ -838,6 +871,7 @@ struct Landing {
 } g_land;
 
 ULONGLONG g_exitStart = 0;
+std::atomic<int> g_gear{0};  // Rico's gear at the last game-thread look (status)
 bool g_exitRequested = false;
 
 // A teleport redirected while landing (RedirectTeleport, game thread): the landing restarts at this X/Z. Under g_poseLock.
@@ -947,13 +981,16 @@ void PreSimFly(uint32_t frame) {
         case kIdle:
             if (!want) break;
             if (uint8_t* ch = LocalCharacter()) {
-                if (InVehicle(ch)) {  // GR-10: leave the vehicle first (TeleportPlayerInstant resets the character to neutral)
+                // GR-10: leave the vehicle first; also close a parachute / wingsuit (TeleportPlayerInstant resets the character to neutral)
+                const int gear = Gear(ch);
+                g_gear = gear;
+                if (gear) {
                     float p[3];
                     if (coords::PlayerPosition(p)) {
                         teleport::RequestTo(p[0], p[1], p[2], 0.0f, 1);
                         g_exitStart = GetTickCount64();
                         g_phase = kExitVehicle;
-                        LOG("level_design: flycam waits for Rico to leave his vehicle");
+                        LOG("level_design: flycam waits for Rico to leave his %s", GearNames(gear).c_str());
                         break;
                     }
                 }
@@ -962,9 +999,12 @@ void PreSimFly(uint32_t frame) {
             break;
         case kExitVehicle: {
             uint8_t* ch = LocalCharacter();
+            const int gear = ch ? Gear(ch) : 0;
+            g_gear = gear;
             if (!want) {
                 g_phase = kIdle;
-            } else if (!ch || !InVehicle(ch) || GetTickCount64() - g_exitStart > kVehicleExitMs) {
+            } else if (!gear || GetTickCount64() - g_exitStart > kVehicleExitMs) {
+                if (gear) LOG("level_design: Rico still has his %s after %llu ms; flycam on anyway", GearNames(gear).c_str(), kVehicleExitMs);
                 BeginFly();
             }
             break;
@@ -974,6 +1014,9 @@ void PreSimFly(uint32_t frame) {
                 BeginLanding();
             } else {
                 Reassert(frame);
+                if (frame % 30 == 0) {
+                    if (const uint8_t* ch = LocalCharacter()) g_gear = Gear(ch);
+                }
             }
             break;
         case kLanding:
@@ -1274,14 +1317,15 @@ bool Marker(float pos[3], float* radius) {
 namespace {
 
 std::string ReportLocked() {  // g_m held
-    char b[800];
+    char b[1000];
     int n = snprintf(b, sizeof b, "{\"on\":%s,\"enabled\":%s,\"caps\":{", g_on ? "true" : "false",
                      config::GateOn(config::Gate::kLevelDesign) ? "true" : "false");
     for (int i = 0; i < ld::kCapCount; ++i) {
         n += snprintf(b + n, sizeof b - n, "%s\"%s\":%d", i ? "," : "", ld::CapName(i), g_caps[i] ? 1 : 0);
     }
-    n += snprintf(b + n, sizeof b - n, "},\"input\":\"%s\",\"render_up_y\":%.2f,\"flycam\":{\"speed\":%.1f,\"phase\":\"%s\"",
-                  ld_select::MouseMode() ? "mouse" : "fly", g_renderUpY.load(), g_speed, kPhaseNames[g_phase.load()]);
+    n += snprintf(b + n, sizeof b - n, "},\"input\":\"%s\",\"render_up_y\":%.2f,\"flycam\":{\"speed\":%.1f,\"phase\":\"%s\",\"gear\":\"%s\"",
+                  ld_select::MouseMode() ? "mouse" : "fly", g_renderUpY.load(), g_speed, kPhaseNames[g_phase.load()],
+                  GearNames(g_gear.load()).c_str());
     AcquireSRWLockShared(&g_poseLock);
     if (g_poseValid && g_phase.load() == kFlying) {
         n += snprintf(b + n, sizeof b - n, ",\"pos\":[%.2f,%.2f,%.2f],\"yaw\":%.1f,\"pitch\":%.1f,\"fov\":%.1f", g_pose.pos[0], g_pose.pos[1],

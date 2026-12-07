@@ -674,12 +674,17 @@ def bore_stroke(bore, D, k0, k1, cv):
             "road": cv.get("name"), "dabs": dabs}
 
 
+def has_bores(cv):
+    """Does the curve have stretches under rock: RD-11 bores, or caves (a terrain-following road through the layer's own 3D sculpt)?"""
+    return bool(cv.get("bores") or cv.get("caves"))
+
+
 def in_bore(cv, D, inset=0.0):
-    """True where a dense sample (x, _, z) of the curve lies in one of its bores: its nearest point on the bore's line is more than `inset` m
+    """True where a dense sample (x, _, z) of the curve lies in one of its bores (or caves): its nearest point on the bore's line is more than `inset` m
     from either end of it and lies within the road's strip + 2 m (the same test for any sampling of the curve, as on_structure's)."""
     m = np.zeros(len(D), bool)
     w = curve_half_width(cv) + 2.0
-    for bo in cv.get("bores") or []:
+    for bo in (cv.get("bores") or []) + (cv.get("caves") or []):     # (caves: a follow road under the layer's own 3D sculpt, sculpt3d_surface)
         L = np.asarray(bo["line"], float)[:, [0, 2]]
         if len(L) < 2:
             continue
@@ -1810,16 +1815,32 @@ def grade_limited(P, y, max_grade, closed, iters=400):
 def cmd_follow(hm_path, curves, opts):
     """Terrain-following roads onto the ground: control points every FOLLOW_STEP m (follow_points), y = median height within
     FOLLOW_SAMPLE m; the bake then only smooths their strip to the spline. Junction point indices that refer to such a road
-    (its own `at`, other roads' `to.point`) are remapped. Pass every curve of the build; the files are rewritten in place."""
+    (its own `at`, other roads' `to.point`) are remapped. Pass every curve of the build; the files are rewritten in place.
+    --sculpt3d LOG: the layer's 3D sculpt (its op log): a road through a sculpted tunnel follows the bore floor (follow_curves)."""
     hm = HM(hm_path, cell_origin(opts))
     cvs = [json.load(open(cp)) for cp in curves]
-    for k in follow_curves(hm, cvs, curves):
+    for k in follow_curves(hm, cvs, curves, sculpt=sculpt_surfaces(hm, opts.get("--sculpt3d"))):
         json.dump(cvs[k], open(curves[k], "w"))
 
 
-def follow_curves(hm, cvs, labels=None):
+def sculpt_surfaces(hm, log):
+    """sculpt3d_surface.Surfaces of the op log file `log` over the ground `hm`, or None (no file, or no stroke in it)."""
+    if not log or not os.path.isfile(log):
+        return None
+    with open(log, encoding="utf-8") as fh:
+        text = fh.read()
+    if not text.strip():
+        return None
+    import sculpt3d_surface
+    return sculpt3d_surface.Surfaces(hm, text)
+
+
+def follow_curves(hm, cvs, labels=None, sculpt=None):
     """cmd_follow on curve dicts (changed in place) and a ground `hm`: the indices of the curves that changed (points or junction
-    indices). labels: what the log line names per curve (the paths; default the names)."""
+    indices). labels: what the log line names per curve (the paths; default the names). sculpt: a sculpt3d_surface.Surfaces of the
+    layer's 3D sculpt over `hm` (None: the 2D ground only): a road whose points a stroke reaches takes the floors of the sculpted
+    columns (a bore floor rather than the hill over it), and its stretches under rock become `"caves"` (in_bore: no bake, corridor or
+    rule there); a road no stroke reaches is unchanged."""
     ang = np.linspace(0, 2 * np.pi, 8, endpoint=False)
     labels = labels or [cv.get("name") for cv in cvs]
     maps = {}
@@ -1830,14 +1851,23 @@ def follow_curves(hm, cvs, labels=None):
         xs = P[:, 0][:, None] + np.r_[0, FOLLOW_SAMPLE * np.cos(ang)][None]
         zs = P[:, 2][:, None] + np.r_[0, FOLLOW_SAMPLE * np.sin(ang)][None]
         ground = np.median(hm(xs, zs), axis=1)
+        floors = False
+        if sculpt is not None:
+            ground, floors = sculpt.ground(P, xs, zs, ground, FOLLOW_MAX_GRADE)
         P[:, 1] = grade_limited(P, ground, FOLLOW_MAX_GRADE, curve_closed(cv))
         off = np.abs(P[:, 1] - ground)
         P[:, 1] = np.round(P[:, 1], 3)
         maps[cv.get("name")] = (idx, len(cv["points"]))
+        caves = sculpt.caves(np.round(P, 3), curve_closed(cv)) if floors else []
         print(f"{cp}: {len(cv['points'])} -> {len(P)} points, on the ground" +
               (f"; {int((off > 0.05).sum())} points graded to <= {100 * FOLLOW_MAX_GRADE:.0f} % (up to {off.max():.1f} m "
-               f"cut / fill)" if (off > 0.05).any() else ""))
+               f"cut / fill)" if (off > 0.05).any() else "") +
+              (f"; {len(caves)} stretch(es) under the 3D sculpt's rock" if caves else ""))
         cv["points"] = np.round(P, 3).tolist()
+        if caves:
+            cv["caves"] = caves
+        else:
+            cv.pop("caves", None)
 
     def remap(name, at):
         if name not in maps or not isinstance(at, int) or isinstance(at, bool):
@@ -1919,7 +1949,7 @@ def curve_corridors(cvs, nets, labels, opts, which=None, log=True):
         cor = cv.get("corridor", {})
         D = corridor_line(cv, net)
         pieces = [D]
-        if cv.get("structures") or cv.get("bores"):
+        if cv.get("structures") or has_bores(cv):
             # C4: the corridor stops at the bridge deck ends: one open piece per stretch off the decks, each there and back
             # again (the closed-centre-line rule above), so nothing is cleared, bedded or painted across the gap. RD-11: nor over a
             # bore (the ground over it keeps its trees and materials; the bore itself is the sculpt's)

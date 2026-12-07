@@ -8,6 +8,7 @@ pub mod crt;
 pub mod envelope;
 pub mod error;
 pub mod fold;
+pub mod matwords;
 pub mod noise;
 pub mod npmath;
 pub mod npy;

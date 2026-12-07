@@ -1280,36 +1280,8 @@ pub(crate) fn run(w: &Worker, a: &VFillIn, gap: f64, step_aim: Option<f64>) -> R
     }
     let nhh = new_ah / 2;
     // materials of the fill: the old surface's nearest word, bare on the sculpt's new faces and under rock
-    let mut grid: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
-    const G: f64 = 4.0;
-    for i in 0..a.n_mat as usize {
-        grid.entry(((mat_xz[2 * i] / G).floor() as i64, (mat_xz[2 * i + 1] / G).floor() as i64)).or_default().push(i as u32);
-    }
-    let nearest = |x: f64, z: f64| -> Option<u32> {
-        let (cx, cz) = ((x / G).floor() as i64, (z / G).floor() as i64);
-        let mut best: Option<(f64, u32)> = None;
-        for r in 0..24i64 {
-            for dx in -r..=r {
-                for dz in -r..=r {
-                    if dx.abs() != r && dz.abs() != r {
-                        continue;
-                    }
-                    for &i in grid.get(&(cx + dx, cz + dz)).map_or(&[][..], |v| &v[..]) {
-                        let d = (mat_xz[2 * i as usize] - x).powi(2) + (mat_xz[2 * i as usize + 1] - z).powi(2);
-                        if best.is_none_or(|b| d < b.0) {
-                            best = Some((d, i));
-                        }
-                    }
-                }
-            }
-            if let Some(b) = best {
-                if b.0.sqrt() <= r as f64 * G {
-                    return Some(mat_word[b.1 as usize]);
-                }
-            }
-        }
-        best.map(|b| mat_word[b.1 as usize])
-    };
+    let words = jc3_core::matwords::NearestWords::new(mat_xz, mat_word);
+    let nearest = |x: f64, z: f64| words.nearest(x, z);
     let mut o_dup: Vec<u32> = duplex.to_vec();
     o_dup.resize(hw * nhh, a.bare);
     let mut o_col: Vec<u32> = color.to_vec();

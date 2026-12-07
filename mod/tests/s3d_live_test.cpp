@@ -163,6 +163,35 @@ static void TestRock() {
     CHECK(sm::SteepMaterial({}, {}, {}, {}) == 0);
 }
 
+// The file's material texels for the live converter (2026-12-07 squares): one 17-texel tile over a 64 m quad in a 32 x 32 atlas gives the 9 x 9
+// MaterialDuplex texels it covers, each at its world X / Z (4 m per atlas texel) with its own word; the gap texels are not taken.
+static void TestTexelWords() {
+    const std::vector<float> vx = {100, 164, 100, 164}, vz = {200, 200, 264, 264};  // 00, 10, 01, 11
+    const uint32_t aw = 32, ah = 32, mw = 16, mh = 16;
+    std::vector<uint8_t> rec(8 * 4);
+    const int st[4][2] = {{0, 0}, {16, 0}, {0, 16}, {16, 16}};
+    for (uint32_t r = 0; r < 4; ++r) {
+        const uint16_t u = static_cast<uint16_t>((st[r][0] + 0.5) * 65536.0 / aw), v = static_cast<uint16_t>((st[r][1] + 0.5) * 65536.0 / ah);
+        memcpy(&rec[8 * r], &r, 4);
+        memcpy(&rec[8 * r + 4], &u, 2);
+        memcpy(&rec[8 * r + 6], &v, 2);
+    }
+    const uint16_t idx[6] = {0, 2, 3, 0, 3, 1};
+    std::vector<uint32_t> dup(mw * mh);
+    for (uint32_t t = 0; t < mh; ++t)
+        for (uint32_t s = 0; s < mw; ++s) dup[t * mw + s] = s + 100 * t;
+    std::vector<double> txz;
+    std::vector<uint32_t> tw;
+    sm::TexelWords(reinterpret_cast<const uint8_t*>(idx), 2, 6, rec.data(), 4, vx, vz, aw, ah, dup, mw, mh, &txz, &tw);
+    CHECK(tw.size() == 81 && txz.size() == 162);
+    bool all = true;
+    for (size_t i = 0; i < tw.size(); ++i) {
+        const uint32_t ms = tw[i] % 100, mt = tw[i] / 100;
+        all &= ms <= 8 && mt <= 8 && std::fabs(txz[2 * i] - (100 + 8.0 * ms)) < 0.01 && std::fabs(txz[2 * i + 1] - (200 + 8.0 * mt)) < 0.01;
+    }
+    CHECK(all);
+}
+
 int main() {
     TestRock();
     TestLift();
@@ -172,6 +201,7 @@ int main() {
     TestOrigin();
     TestBodiesAndRetire();
     TestSsdfAndMaterial();
+    TestTexelWords();
     if (g_fail) {
         std::printf("s3d_live_test: %d failure(s)\n", g_fail);
         return 1;

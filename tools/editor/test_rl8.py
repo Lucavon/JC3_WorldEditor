@@ -420,6 +420,65 @@ class CancelledBuild(unittest.TestCase):
         shutil.rmtree(root, ignore_errors=True)
 
 
+    def test_prebind_before_the_settle(self):
+        """User report 2026-12-07: terrain edited (no road op since the last settle, so no road binding), the settle's build began and an edit
+        cancelled it: every road edit then answered "no manifest.json" until a settle got through. The settle's `roads_release` now carries
+        "bind": the worker binds the layer before the build removes the manifest, and the edit after the cancelled build is the same as before
+        it, byte for byte. Control: the same release without "bind" still cannot answer (the binding rules are unchanged)."""
+        import lt_live
+        import test_rl23 as t
+        root = os.path.join(SCRATCH, "test_prebind")
+        pdir = copy_island(root)
+        out = os.path.join(root, "fast")
+        env = dict(os.environ, OPENBLAS_NUM_THREADS="1", PYTHONIOENCODING="utf-8")
+        r = subprocess.run([sys.executable, os.path.join(HERE, "build.py"), "build", pdir, "--out", out, "--no-lint"], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", cwd=WS, env=env)
+        self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
+        layer, ents = t.lines_of(out)
+        road = next(e for e in ents if e["kind"] == "road")
+        moved = copy.deepcopy(ents)
+        P = next(e for e in moved if e["id"] == road["id"])["props"]["points"]
+        P[10] = [P[10][0] + 20.0, P[10][1], P[10][2]]
+        ref, pre, ctl = (lt_live.Worker([os.path.join(out, "out")], True, 64) for _ in range(3))
+
+        def edit(w, tag):
+            rep = t.op(w, out, layer, moved, [road["id"]], 2, os.path.join(root, tag))
+            files = [open(p["path"], "rb").read() for p in rep["payloads"]] + ([open(rep["pieces"], "rb").read()] if rep["pieces"] else [])
+            return rep, [(p["x"], p["z"]) for p in rep["payloads"]], files
+        want = edit(ref, "ref")
+        self.assertIsNone(want[0]["settle"])
+        self.assertTrue(want[1] and want[2], "the edit makes ground payloads and pieces")
+        self.assertIsNone(pre.roads)                          # nothing bound: the user only sculpted since the last settle
+        rep = pre.roads_release({"build": out, "layer": layer})
+        self.assertTrue(rep["ok"])
+        self.assertIn("bound", rep)
+        self.assertIsNone(rep["bound"])
+        self.assertIsNotNone(pre.roads, "bound by the release")
+        self.assertNotIn("bound", ctl.roads_release())       # the old op: no bind
+        os.remove(os.path.join(out, "manifest.json"))         # build.py's first act
+        e2 = copy.deepcopy(read_entities(pdir))
+        Q = line(e2, "jc3mod_islet_road")["props"]["points"]
+        Q[20] = [Q[20][0] + 6.0, Q[20][1], Q[20][2] - 4.0]
+        e0 = read_entities(pdir)
+        write_entities(pdir, e2)
+        rc, text = build(pdir, out)                           # the settle's build, then "cancelled"
+        self.assertNotIn("WinError", text)
+        self.assertFalse(os.path.exists(os.path.join(out, "manifest.json")))
+        pre.roads_rebind()
+        ctl.roads_rebind()
+        got = edit(pre, "pre")
+        self.assertIsNone(got[0]["settle"], "the prebound worker answers the edit after the cancelled build")
+        self.assertEqual(got[1], want[1])
+        self.assertTrue(got[2] == want[2], "the payloads and pieces of the edit before the build, byte for byte")
+        self.assertIn("no manifest.json", str(edit(ctl, "ctl")[0]["settle"]), "control: unbound, it waits for a settle")
+        for w in (ref, pre, ctl):
+            w.forget()
+        import gc
+        gc.collect()
+        write_entities(pdir, e0)
+        shutil.rmtree(root, ignore_errors=True)
+
+
 class Diff(unittest.TestCase):
     """r6_track.curve_diff (RL review #6: the one "what changed" of the re-bake, the live worker and the road rules) against whole answers:
     every node a whole bake changes lies in its windows (so in its blocks, any size); every point whose terrain_sites corridor answer

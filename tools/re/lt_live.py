@@ -21,7 +21,8 @@ Usage (from workspace/):
             named, with the paint tiles in D/paint/<id>/<i>_<j>.png (lt_ground.py: the build's math, BUILD_DIR's saved LOD 9 pass);
             one material-only payload (`material_duplex`, no bbox) per changed patch; reply like `delta`.
         {"op": "roads", "stroke": N, "out": DIR, "build": BUILD_DIR, "layer": ID, "preview": bool, "changed": [entity ids],
-         "entities": [the layer's road / rail entities as the editor holds them]}
+         "entities": [the layer's road / rail entities as the editor holds them], "sculpt3d": PATH (optional: the layer's 3D sculpt log as
+         the editor holds it; a terrain-following road through a sculpted tunnel follows the bore floor, sculpt3d_surface; absent = the saved log)}
             RL-3 (docs/research/RL_roads_live.md §3.5a): the edited roads live. Preview: the changed road objects only (an RLP1 piece file for
             `rl set`). Final: also the ground: the corridor bake of the windows the old and the new corridors reach, from pads.npy + the live
             sculpt, composed into the TOTAL tiles (bake - heightmap.npy; the plain sculpt delta where no corridor reaches) -> LTP1 payloads,
@@ -41,9 +42,11 @@ Usage (from workspace/):
             the `warm` op (one per request), and edits nothing; it also plans the binding's junctions at those roads' nodes now
             ("warm_junctions": roads planned; RL-9: the first final op of the road does not wait for them). Every reply carries "material_pending": true when a final op moved a
             corridor whose material no `roads_material` op has made yet (RL-4).
-        {"op": "roads_release"}
+        {"op": "roads_release" [, "bind": {"build": BUILD_DIR, "layer": ID}]}
             RL-3 / RL-8: close every map of the build's files (the bound layer's pads.npy / heightmap.npy, the LOD 9 run's height field and
             the native patch worker holding it): Windows refuses to replace a mapped file, so the editor sends it before every build.
+            "bind" (a settle's build): bind that road layer first if it is not bound (the build removes manifest.json, and only a binding made
+            before it answers road edits that cancel the settle, decision #4); its reply then has "bound": null or why it could not.
             Reply {"ok", "released": [paths that were mapped]}. From then on the worker opens no file of the build or the dropzone (the
             build replaces the first, the install the second) until `roads_rebind` or `reset`: `roads` / `roads_material` / `roads_graph`
             answer "settle": RELEASED (and "released": true) and keep their pending work, `delta` / `paint` / `resend` / `warm` answer
@@ -461,6 +464,7 @@ class Worker:
         self.live_paint = lt_ground.KEEP   # the paint spec of the last `paint` op (None: nothing painted); the build's until then
         self.released = False        # review #1: between `roads_release` and `roads_rebind` / `reset` (a build replaces the files)
         self.road_key = None         # (build, layer) of the road binding the editor made (a `roads` op); `delta` binds it again
+        self.owed = set()            # TOTAL tiles a bind recomposed that no payload carried yet (a `roads_release` "bind"): the next bind returns them
         self.base = None             # (build, manifest hash) the TOTAL tiles were composed against (rl5 §8.4: an install of another hash
                                      # holds them, so they are forgotten, not composed again)
         self.veg_files = {}          # RL-10: (stream LOD, hx, hz) -> (source, stamp, lt_ground.instance_blocks) of the file the game loaded
@@ -632,7 +636,7 @@ class Worker:
             if r.released:
                 r.open_files()
             self.road_key = (bd, r.layer["id"])
-            return r, set()
+            return r, self.take_owed()
         why, h = build_state(bd, self.roots[0] if self.roots else None)
         if why is not None:
             if self.roads is not None and self.roads.build == bd:
@@ -659,13 +663,18 @@ class Worker:
         elif r.released:
             r.open_files()
         self.road_key = (bd, r.layer["id"])
-        return r, extra
+        return r, extra | self.take_owed()
+
+    def take_owed(self):
+        owed, self.owed = self.owed, set()
+        return owed
 
     def forget(self):
         """The game's files were rebuilt and installed with the live edits (a sync's `reset` "tiles", or an install the binding found): forget
         the TOTAL tiles, the binding (its live roads are the build's now) and what the game holds of each patch beyond its file."""
         self.tiles.clear()
         self.sculpt.clear()
+        self.owed.clear()
         self.sculpt_v += 1
         if self.roads is not None:
             self.roads.release()
@@ -684,12 +693,26 @@ class Worker:
             return None
         return r if self.base is None or self.base == (r.build, r.hash) else None   # (decision #4: no manifest needed, a build may be running)
 
-    def roads_release(self):
+    def roads_release(self, bind=None):
         """`roads_release` op: close the maps a build could not replace (the LOD 9 run's height field and the native patch worker holding it, the
         veg rule's runs) and open no file until `roads_rebind` / `reset` (review #1); the sculpt tiles, the live curve set, the live corridors and
         the decoded graph stay. The road binding keeps its pads.npy / heightmap.npy maps (decision #4): they are shared (sharedfile), so the build
-        replaces the files under them, and when the build is cancelled the binding still holds the installed ground the game shows."""
+        replaces the files under them, and when the build is cancelled the binding still holds the installed ground the game shows.
+        `bind` {"build", "layer"} (a settle's build): bind that road layer first when it is not bound. The build removes manifest.json at its
+        start, and a binding can only be made while the folder is the build the game holds: without this, an edit that cancels the settle
+        (decision #4) found no binding to answer with, and every road edit waited for the next settle that got through. Tiles the bind
+        recomposes are owed to the next payloads (`owed`). Reply "bound": null (bound) or why not."""
         import gc
+        bound = None
+        if bind and not self.released:
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):     # (the builder's tools print; stdout is the reply channel)
+                    _, extra = self.bind(os.path.abspath(bind["build"]), bind.get("layer"))
+                self.owed |= extra
+            except Settle as e:
+                bound = str(e)
+            except SystemExit as e:                          # (a builder tool's refusal must not end the resident worker)
+                bound = "the build's tools refuse the roads as they are: %s" % e
         for bd in {g.build_dir for g in (self.ground, *self.veg_grounds.values()) if g is not None} | ({self.roads.build} if self.roads else set()):
             self.held_heightmap(bd)                           # (the last moment the folder is the build the game holds)
         released = []                                         # (decision #4: the road binding keeps its maps: sharedfile lets the build
@@ -698,7 +721,10 @@ class Worker:
         released += self.veg_release()
         self.released = True
         gc.collect()                                          # (a map closes when its last view is gone)
-        return {"ok": True, "released": sorted(set(released))}
+        rep = {"ok": True, "released": sorted(set(released))}
+        if bind:
+            rep["bound"] = bound
+        return rep
 
     def roads_rebind(self):
         """`roads_rebind` op (review #1): the build job chain ended; the next op binds by the binding rules."""
@@ -1567,6 +1593,8 @@ class LiveRoads:
         self.graph_off = None     # why the graph cannot follow live any more (until the next bind): the settle writes it
         self.seq = 0
         self.ground_v = None
+        self._surf = None         # (key, sculpt3d_surface.Surfaces) of the follow roads' 3D sculpt (surfaces())
+        self._s3d_text = None     # ((path, mtime, size), text) of the last log file the editor sent
         t0 = time.perf_counter()
         self.index(self.cvs, self.nets, commit=True)
         import road_rules
@@ -1623,6 +1651,9 @@ class LiveRoads:
             held.append(self.h_path)
         self.hm = self.h = self._ground = None
         self.ground_v = None
+        if self._surf is not None:                            # (it reads the ground it was made on)
+            self._surf[1].close()
+            self._surf = None
         return held
 
     # -- what the build's code says about entities
@@ -1680,6 +1711,37 @@ class LiveRoads:
             self.ground_v = self.w.sculpt_v
             self._ground = self.hm.with_nodes(self.overlay(self.hm.a, self.w.sculpt)) if self.w.sculpt else self.hm
         return self._ground
+
+    def surfaces(self, path, b, cvs):
+        """sculpt3d_surface.Surfaces of the layer's 3D sculpt over the live ground (None: no stroke), for the follow roads among `cvs`: the log the
+        editor sends (`sculpt3d`: its strokes now, saved or not), else the project's saved log (an older editor). Their spec's `sculpt3d` key is
+        made from that same log (steps/heightmap.curves' rule). Kept while the log and the ground are the same (the kernel's replay: about 0.5 s
+        for 46 strokes)."""
+        import sculpt3d_surface
+        if path:
+            st = os.stat(path)
+            if self._s3d_text is None or self._s3d_text[0] != (path, st.st_mtime_ns, st.st_size):
+                with open(path, encoding="utf-8") as fh:
+                    self._s3d_text = ((path, st.st_mtime_ns, st.st_size), fh.read())
+            text = self._s3d_text[1]
+        else:
+            from steps import heightmap
+            text = heightmap.sculpt3d_text(b)
+        for cv in cvs:
+            if cv.get("kind") == "road" and cv.get("terrain") == "follow":
+                key = sculpt3d_surface.follow_key(cv["points"], text)
+                if key:
+                    cv["sculpt3d"] = key
+                else:
+                    cv.pop("sculpt3d", None)
+        if not text.strip():
+            return None
+        k = (sculpt3d_surface.digest(text), self.ground_v, id(self._ground))
+        if self._surf is None or self._surf[0] != k:
+            if self._surf is not None:
+                self._surf[1].close()
+            self._surf = (k, sculpt3d_surface.Surfaces(self.ground(), text))
+        return self._surf[1]
 
     def live_nodes(self):
         """The heightmap the game shows now, as nodes: heightmap.npy plus the TOTAL tiles."""
@@ -2199,7 +2261,7 @@ class LiveRoads:
                 new[k]["bores"] = self.cvs[k]["bores"]        # RD-11: bored by the build (r6_track bores); an edited road is cut live, the settle bores it again
         ground = self.ground()
         if any(r6_track.curve_follows(cv) for cv in new):
-            r6_track.follow_curves(ground, new)
+            r6_track.follow_curves(ground, new, sculpt=self.surfaces(req.get("sculpt3d"), b, new))
         try:
             nets, classes = r6_track.resolve(new)
         except SystemExit as e:
@@ -2491,7 +2553,7 @@ def serve(w):
                     raise ValueError("roads needs an out folder and the build folder")
                 rep = w.roads_op(req)
             elif op == "roads_release":
-                rep = w.roads_release()
+                rep = w.roads_release(req.get("bind"))
             elif op == "roads_rebind":
                 rep = w.roads_rebind()
             elif op == "roads_held":

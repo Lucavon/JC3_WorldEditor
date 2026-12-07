@@ -383,7 +383,8 @@ def editor_shortcut(lnk, ws, setup_exe):
     """The "JC3 Map Editor" shortcut: the kept setup program's `--start-editor` (no console window: it runs godot/editor/start_editor.cmd hidden and
     says in a window what is missing, if anything), else the cmd itself (minimized: a console shows in the taskbar while Godot imports)."""
     editor = os.path.join(ws, "godot", "editor", "start_editor.cmd")
-    icon = os.path.join(ws, "godot", doctor.GODOT[0]) + ",0"
+    icon = os.path.join(ws, "godot", "editor", "icon.ico")  # the editor's own icon (tools/release/make_icon.py); Godot's when a payload lacks it
+    icon = (icon if os.path.isfile(icon) else os.path.join(ws, "godot", doctor.GODOT[0])) + ",0"
     if setup_exe and os.path.isfile(setup_exe):
         make_shortcut(lnk, setup_exe, "--start-editor", os.path.dirname(editor), icon)
     else:

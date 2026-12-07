@@ -7,7 +7,9 @@ use std::ffi::c_void;
 use std::cell::RefCell;
 use std::panic::{self, AssertUnwindSafe};
 
-pub const PM_ABI: u32 = 5;
+pub const PM_ABI: u32 = 6;
+// The C++ mirror asserts the same size (sculpt3d_live_math.h).
+const _: () = assert!(std::mem::size_of::<PmIn>() == 0xf8);
 
 /// The texel solve over the sculpt volume (the kernel's `s3d_solve_texels`, `user` = its volume): `n` texels, `b` / `dv` 3 x n world bases and
 /// directions in; `d` n, `nrm` 3 x n, `res` n out. 0 = ok.
@@ -88,6 +90,12 @@ pub struct PmIn {
     pub solve_user: *mut c_void,
     /// ABI 4: the ground quads' texels (null: displacement 0 there), user = `solve_user`.
     pub ground_fn: Option<PmGroundFn>,
+    /// ABI 6: `MeshIn::old_xz` / `old_word` (the file's material texels: 2 x n_old world x, z and n_old words; null / 0 = none) and
+    /// `MeshIn::bare` (nverts, or null).
+    pub old_xz: *const f64,
+    pub old_word: *const u32,
+    pub n_old: u64,
+    pub bare: *const u8,
 }
 
 /// Pointers stay valid until `pm_free`. Element layouts: see `PatchArrays`.
@@ -216,6 +224,9 @@ pub unsafe extern "C" fn pm_convert(inp: *const PmIn, out: *mut *mut PmOut) -> i
             quad_solid: slice(i.quad_solid, if i.quad_solid.is_null() { 0 } else { i.nquads as usize }),
             solve: if i.solve_fn.is_some() { Some(&solve_c) } else { None },
             ground: cg.as_ref().map(|g| g as &dyn crate::GroundTexels),
+            old_xz: slice(i.old_xz, if i.old_xz.is_null() || i.old_word.is_null() { 0 } else { 2 * i.n_old as usize }),
+            old_word: slice(i.old_word, if i.old_xz.is_null() || i.old_word.is_null() { 0 } else { i.n_old as usize }),
+            bare: slice(i.bare, if i.bare.is_null() { 0 } else { nv }),
         };
         let a = convert(&m).map_err(|e| (e.code(), format!("{e:?}")))?;
         let a = Box::into_raw(Box::new(a));
