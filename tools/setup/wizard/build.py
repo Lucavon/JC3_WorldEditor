@@ -6,11 +6,15 @@
   python tools/setup/wizard/build.py --test           also build and run the locator tests (build/wizard/wizard_tests.exe)
 
 The compiler is .NET Framework 4's csc.exe (C# 5): keep the sources to that language level. The exe uses only .NET Framework 4.6
-APIs, which every Windows 10 and 11 has. The payload is embedded as a .NET resource named payload.zip.
+APIs, which every Windows 10 and 11 has. The payload is embedded as a .NET resource named payload.zip. The exe's name, version (the
+payload's version.json) and icon are what Explorer shows; a program without them also looks suspicious to virus scanners.
 """
+import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +26,8 @@ REFS = ["System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.F
         "System.IO.Compression.FileSystem.dll", "System.Web.Extensions.dll"]
 SOURCES = ["Program.cs", "WizardForm.cs", "Pages.cs", "Pages2.cs", "Engine.cs", "Toggles.cs", "Uninstall.cs", "Licenses.cs", "Controls.cs", "Theme.cs",
            "FolderPicker.cs", "Trace.cs", "Locators.cs", "Vdf.cs", "Payload.cs"]
+ICON = os.path.join(WS, "godot", "editor", "icon.ico")                 # tools/release/make_icon.py
+PRODUCT, COMPANY = "JC3 Map Editor", "The JC3 Map Editor contributors"  # the names in LICENSE
 TEST_SOURCES = ["Locators.cs", "Vdf.cs"]          # the window-free part, plus tests/LocatorTests.cs
 
 sys.path.insert(0, os.path.join(WS, "tools", "release"))
@@ -42,10 +48,21 @@ def dev_payload():
     """A payload with only version.json, so the wizard starts and its locators run without a release."""
     path = os.path.join(OUT, "payload_dev.zip")
     info = zipfile.ZipInfo("tools/release/version.json", date_time=(2020, 1, 1, 0, 0, 0))
-    import json
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(info, json.dumps(versioninfo.build(when="dev"), indent=1))
     return path
+
+
+def assembly_info(payload):
+    """The C# attributes that become the exe's version information, with the version of the payload's version.json."""
+    with zipfile.ZipFile(payload) as z:
+        version = json.loads(z.read("tools/release/version.json"))["version"]
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+    number = ".".join(m.groups() if m else ("0", "0", "0")) + ".0"      # "dev" has no number
+    rows = [("Title", PRODUCT + " Setup"), ("Description", "Installs, updates and removes the JC3 Map Editor, an unofficial fan tool for Just Cause 3"),
+            ("Product", PRODUCT), ("Company", COMPANY), ("Copyright", "Copyright (c) " + COMPANY + ", MIT License"),
+            ("Version", number), ("FileVersion", number), ("InformationalVersion", version)]
+    return "using System.Reflection;\n" + "".join("[assembly: Assembly%s(%s)]\n" % (k, json.dumps(v)) for k, v in rows)
 
 
 def build(payload=None, out=None):
@@ -53,8 +70,12 @@ def build(payload=None, out=None):
     out = out or os.path.join(OUT, "JC3MapEditor-Setup.exe")
     payload = payload or dev_payload()
     src = os.path.join(HERE, "src")
-    csc(["/target:winexe", "/out:" + out, "/win32manifest:" + os.path.join(src, "app.manifest"), "/resource:%s,payload.zip" % payload]
-        + [os.path.join(src, s) for s in SOURCES])
+    with tempfile.TemporaryDirectory(prefix="jc3_wizard_") as tmp:
+        info = os.path.join(tmp, "AssemblyInfo.cs")
+        with open(info, "w", encoding="utf-8") as f:
+            f.write(assembly_info(payload))
+        csc(["/target:winexe", "/out:" + out, "/win32manifest:" + os.path.join(src, "app.manifest"), "/win32icon:" + ICON,
+             "/resource:%s,payload.zip" % payload, info] + [os.path.join(src, s) for s in SOURCES])
     return out
 
 

@@ -61,6 +61,22 @@ class Wizard(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-2000:])
         self.assertRegex(r.stdout, r"\d+ checks, 0 failed")
 
+    def test_the_exe_says_what_it_is(self):
+        """Name, publisher, version and icon in the exe's properties, with the version of the payload."""
+        import zipfile
+        payload = os.path.join(self.dir, "p123.zip")
+        with zipfile.ZipFile(payload, "w") as z:
+            z.writestr("tools/release/version.json", '{"version": "1.2.3"}')
+        exe = wizard.build(payload, os.path.join(self.dir, "s123.exe"))
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "$v = (Get-Item -LiteralPath $env:JC3_EXE).VersionInfo; $v.ProductName; $v.CompanyName; $v.FileDescription; $v.FileVersion; $v.ProductVersion"],
+                           capture_output=True, text=True, errors="replace", timeout=60, env=dict(os.environ, JC3_EXE=exe))
+        self.assertEqual(r.stdout.split("\n")[:5], ["JC3 Map Editor", "The JC3 Map Editor contributors", "JC3 Map Editor Setup", "1.2.3.0", "1.2.3"], r.stderr)
+        with open(wizard.ICON, "rb") as f, open(exe, "rb") as g:
+            ico, data = f.read(), g.read()
+        size, offset = (int.from_bytes(ico[6 + k:10 + k], "little") for k in (8, 12))      # the first picture of the .ico
+        self.assertIn(ico[offset:offset + size], data)
+
     def test_payload_and_release(self):
         self.assertEqual(self.run_exe("--payload").split(), ["tools/release/version.json"])
 
