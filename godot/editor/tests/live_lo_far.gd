@@ -4,7 +4,7 @@ extends SceneTree
 ## (`place pick` + `place at`) puts a container 1.5 km and 2.9 km from island_props' built box: LiveSpawn asks live_ee.py --where (title + row),
 ## the add waits (pending), LiveSpawn sends `world locbox`, island_props streams in there and the copy is created. Then a light and a fire
 ## effect entity are added in the document next to the island's yard (night shot). No window, no input.
-##   ..\Godot_v4.7.2-stable_win64.exe --headless --path . -s res://tests/live_lo_far.gd -- --project=<copy of the installed project> --out=<dir>
+##   ..\Godot_v4.8-stable_win64.exe --headless --path . -s res://tests/live_lo_far.gd -- --project=<copy of the installed project> --out=<dir>
 ## Prints "LOF PASS|FAIL <step>: <detail>"; exit 1 on a fail.
 
 const MODEL := "models/jc_environments/structures/industrial/cargo_container_a/cargo_container_a_full.lod"

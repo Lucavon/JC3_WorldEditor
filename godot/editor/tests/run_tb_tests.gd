@@ -1,7 +1,7 @@
 extends SceneTree
 ## TB tests: gap 7 of build/reports/stamp-gap-research.md, Tools > Make all thumbnails (ui/model_thumb_batch.gd): the command, the refusal without the model catalogue, the job on a
 ## thread with its progress card and result message (a stand-in command; the real batch renders thousands of previews), a failing command is an error card, and the Tools menu item.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_tb_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_tb_tests.gd
 ## Writes nothing.
 
 var fails := 0

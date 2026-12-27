@@ -1,7 +1,7 @@
 extends SceneTree
 ## V1 tests: the Brush tab's Vegetation channel (ui/panels/vegetation_options.gd, SurfaceChannel.vegetation_of / painted_area,
 ## the shared layer list). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_v1_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_v1_tests.gd
 ## Exit code 0 = all passed. Writes only build/v1b_test/ (a copy of hm_island's project files). The map is driven through
 ## MapView._gui_input with real mouse / key events; the panel's widgets through their signals.
 

@@ -3,7 +3,7 @@ extends SceneTree
 ## independent feather, rotation), the library (built-ins, import of an SVG / image / 16-bit PNG, drawn shape), and the placement
 ## session through the real map events (ghost follows, click drops, drag moves, handle scales, Enter commits as one undo step, Esc takes
 ## the ghost back, frozen refuses, the sculpt store fires `changed` for the live terrain path). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_st_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_st_tests.gd
 ## Exit code 0 = all passed. Writes only build/st_test/.
 
 var fails := 0

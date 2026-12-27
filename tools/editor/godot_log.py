@@ -9,7 +9,7 @@ elsewhere and leaves that folder alone: EVERY tool that starts Godot on the edit
 
 The file is `build/logs/<name>__godot.log` (the engine rotates a run's own earlier file to `<name>__godot<time>.log` and keeps five of those). The double underscore keeps the
 engine's clean-up from reaching a neighbour: it removes files that START WITH the log's base name, so `b1` and `b1c` must not be a prefix of each other.
-By hand (a one-off headless run): `Godot_v4.7.2-stable_win64_console.exe --headless --path godot/editor --log-file <ABSOLUTE>/build/logs/mine__godot.log -s res://tests/run_x_tests.gd`;
+By hand (a one-off headless run): `Godot_v4.8-stable_win64_console.exe --headless --path godot/editor --log-file <ABSOLUTE>/build/logs/mine__godot.log -s res://tests/run_x_tests.gd`;
 the path must be absolute (a relative one is read under user://, and Godot then cannot create it).
 The editor's own session is logged by the editor itself (godot/editor/core/session_log.gd, user://logs/session-*.log), which no run of the project can rotate away.
 """

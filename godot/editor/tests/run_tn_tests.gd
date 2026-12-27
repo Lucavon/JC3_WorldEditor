@@ -2,7 +2,7 @@ extends SceneTree
 ## TN tests (RD-11 / S3D-E): road tunnels in the editor. The road check's answer carries the bores (RoadCheck.bores; merged keeps the roads a window did not look
 ## at), the Road tunnels map layer draws them (refused ones red, from the build's "tunnel refused here" issue), the road's Inspector has the Tunnels row (hidden for a
 ## road that follows the ground) and the Tunnels section (what the build does, or why not, and Turn tunnels off). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_tn_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_tn_tests.gd
 
 var fails := 0
 var checks := 0

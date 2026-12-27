@@ -1,7 +1,7 @@
 extends SceneTree
 ## M1 tests: the Ground brush (core/channels/surface_channel.gd, ui/panels/ground_options.gd, the paint overlay in
 ## ui/map/layers/brush_layer.gd, TileStroke over several stores). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_m1_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_m1_tests.gd
 ## Exit code 0 = all passed. Writes only build/m1b_test/ (a copy of hm_island's project files). The map is driven through
 ## MapView._gui_input with real mouse / key events.
 

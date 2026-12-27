@@ -50,7 +50,6 @@ import hashlib
 import json
 import math
 import os
-import pickle
 import re
 import struct
 import sys
@@ -63,6 +62,7 @@ from asset_names import aaf_decompress  # noqa: E402
 from asset_bundles import sarc_entries  # noqa: E402
 from asset_closure import Store, TEX_RX, cache_load as _cache_load, cache_save as _cache_save, sources_key  # noqa: E402
 from asset_test import sarc_write  # noqa: E402
+import plaincache  # noqa: E402
 import propfile  # noqa: E402
 import rtpc  # noqa: E402
 
@@ -1433,14 +1433,8 @@ def build(spec_path, out, index_from=None):
         lkey = hashlib.sha1(json.dumps([_code_key(), hm_sha, name, folder, spec.get("cell"), spec.get("template"), bname, objs, sset],
                                        sort_keys=True, default=str).encode()).hexdigest()
         cpath = os.path.join(loc_cache, bname + ".pkl")
-        hit = None
-        if os.path.exists(cpath):
-            try:
-                with open(cpath, "rb") as f:
-                    hit = pickle.load(f)
-            except (OSError, EOFError, pickle.UnpicklingError):
-                hit = None
-        if hit is not None and hit.get("key") == lkey:
+        hit = plaincache.load(cpath)
+        if isinstance(hit, dict) and hit.get("key") == lkey and {f.replace("\\", "/") for f in hit["files"]} <= {loc + e for e in (".nl", ".bl", ".bl.toc")}:
             for rel, data in hit["files"].items():
                 dst = os.path.join(out, rel)
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -1801,11 +1795,7 @@ def build(spec_path, out, index_from=None):
             index["children"][HX(loc)] = e
             for w in stream_warnings(loc, e):
                 print("  warning: " + w)
-        os.makedirs(loc_cache, exist_ok=True)
-        with open(cpath + ".tmp", "wb") as f:
-            pickle.dump({"key": lkey, "files": written, "index": index["children"][HX(loc)], "cut": cut[cut0:], "chaos": chaos}, f,
-                        protocol=pickle.HIGHEST_PROTOCOL)
-        os.replace(cpath + ".tmp", cpath)
+        plaincache.save(cpath, {"key": lkey, "files": written, "index": index["children"][HX(loc)], "cut": cut[cut0:], "chaos": chaos})
         chaos_all.extend(chaos)
     os.makedirs(os.path.dirname(idx_path), exist_ok=True)
     open(idx_path, "wb").write(propfile.write_node(index))

@@ -1,0 +1,31 @@
+{
+ "about": "What a project may put where it names a file or a folder (docs/editor-project-format.md, Names and paths). Read by tools/editor/project_paths.py and godot/editor/core/project_paths.gd, so the rules exist once. A project can come from anyone: nothing in it may name a place outside its own folder, the build folder or the game files a build makes. segment = one part of a path (a regular expression, upper and lower case alike): no separators, no characters Windows refuses, no device names, no dot or space at the end (so never . or ..).",
+ "segment": "(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:[./]|(?![\\s\\S])))[^\\x00-\\x1f<>:\"/\\\\|?*]{0,199}[^\\x00-\\x1f<>:\"/\\\\|?*. ]",
+ "rules": {
+  "name": "must be a plain name: no \\ / : * ? \" < > | in it and no dot at the end",
+  "names": "must be a list of plain folder names",
+  "json": "must be a plain file name that ends in .json",
+  "relative": "must be a path inside the game files: no .. and no drive",
+  "build": "must be a folder inside build/"
+ },
+ "project": {"name": "name", "layers": "names", "build.out": "build", "build.index": "relative"},
+ "layer": {"id": "name", "entities": "json", "locations.folder": "relative?", "locations.*": "name?", "landmarks.tag": "name?"},
+ "entity": {"id": "name"},
+ "built": {"props.location": "relative?"},
+ "built_names": ["building", "bridge", "landmark", "rail", "road", "sea_lane"],
+ "examples": {
+  "name": {
+   "good": ["hm_island", "ent_000015faf4f8", "Schöne Insel 2", "v1.2", "console", "a..b"],
+   "bad": ["", ".", "..", "../x", "a/b", "a\\b", "C:x", "x.", "x ", "x\n", "nul", "CON.txt", "com1", "a*b", "a\u0001b", 5, null]
+  },
+  "json": {"good": ["entities.json", "E.JSON"], "bad": ["entities.cmd", "../entities.json", ".json/..", "entities.json ", "a/entities.json"]},
+  "relative": {
+   "good": ["dlc/w901_scorpiongun/w901_scorpiongun_world.bin", "locations/world_locations/jc3mod_island/", "global/jc3mod_regions", "x"],
+   "bad": ["", "/x", "//server/share/x", "\\\\server\\share", "..", "../x", "a/../../x", "a/..", "C:/x", "a//b", "a\\..\\b", "a/nul/b"]
+  },
+  "build": {
+   "good": ["build/hm_island", "build\\hm_island", "build/s3d/x/build", "build/x/", "Build/x"],
+   "bad": ["", "build", "build/", "build/..", "build/../projects/x.jc3proj", "projects/x.jc3proj/b", "../build/x", "C:/build/x", "/build/x", "buildx/y", "build//x"]
+  }
+ }
+}

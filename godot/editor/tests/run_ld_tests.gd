@@ -1,7 +1,7 @@
 extends SceneTree
 ## LD-b tests: level design button / capabilities, camera drag + goto, middle double click, S3 cursor. A fake link records the exact
 ## command lines (nothing talks to a game). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_ld_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_ld_tests.gd
 
 var fails := 0
 var checks := 0

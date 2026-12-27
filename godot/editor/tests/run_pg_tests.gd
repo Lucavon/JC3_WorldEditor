@@ -1,7 +1,7 @@
 extends SceneTree
 ## PG tests: Play puts the player on the ground. Link answer (`ground X Z`, ray / ghf) + the python probe (baked / source / lod9 / ghf)
 ## are merged by PlayFlow.choose_ground; over vanilla land the player is never sent "200 m up with --float". Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pg_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pg_tests.gd
 ## Exit code 0 = all passed. No process is started, no game is touched.
 
 var fails := 0

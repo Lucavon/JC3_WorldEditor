@@ -52,7 +52,7 @@ SUMMARY = re.compile(r"(\d+) checks?, (\d+) failed(?:, (\d+) skipped)?")
 
 
 def godot_exe() -> Path:
-    for name in ("Godot_v4.7.2-stable_win64_console.exe", "Godot_v4.7.2-stable_win64.exe"):
+    for name in ("Godot_v4.8-stable_win64_console.exe", "Godot_v4.8-stable_win64.exe"):
         p = WORKSPACE / "godot" / name
         if p.exists():
             if "console" in name:  # S3D-E 2026-11-16: the console launcher answered "CreateProcess failed, error 193" for hours while the real exe ran fine (stdout redirects work): use the real one then

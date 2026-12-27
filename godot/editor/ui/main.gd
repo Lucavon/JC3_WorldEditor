@@ -32,6 +32,7 @@ func _ready() -> void:
 	save_path = Engine.get_meta(BuildPlay.OPEN_META, loader.default_path())  # Project > Open/New reloads the scene with this set
 	var wanted := save_path
 	doc = loader.load_project(save_path) if save_path != "" else null
+	var refused: String = loader.why
 	get_tree().set_auto_accept_quit(false)  # U1: closing the window asks first when there are unsaved changes (_notification)
 	if doc == null:
 		if save_path != "":
@@ -77,6 +78,8 @@ func _ready() -> void:
 		build_play.show_start.call_deferred()  # no project to open: a start screen (New / Open / Recent)
 		if wanted != "" and not JC3ProjLoader.format_status(wanted).is_empty():
 			build_play.request_open.call_deferred(wanted)  # UP-5: the last project is in another format (after an update): offer to convert it
+		elif refused != "":
+			ctx.messages.post(Messages.ERROR, "Cannot open %s: %s" % [wanted.get_file().get_basename(), refused])
 
 
 ## The one EditorContext: document, the single game link and runner, the shortcut table, project paths.
@@ -700,7 +703,7 @@ func _save() -> void:
 		ctx.messages.post(Messages.INFO, "Saved %s" % save_path)
 		_save_thumb()
 	else:
-		ctx.messages.post(Messages.ERROR, "Save failed: %s" % error_string(err))
+		ctx.messages.post(Messages.ERROR, "Save failed: %s" % (loader.why if loader.why != "" else error_string(err)))
 
 
 ## UI-12: the map as saved becomes the project's picture on the start screen (windowed only: headless has no pixels).

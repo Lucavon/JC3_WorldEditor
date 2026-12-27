@@ -53,7 +53,7 @@ namespace Jc3Setup
             r.Version = "test";
             r.AppId = "225540";
             r.ExeTimestamp = 1468490780;
-            r.GodotFiles = new string[] { "Godot_v4.7.2-stable_win64.exe", "Godot_v4.7.2-stable_win64_console.exe" };
+            r.GodotFiles = new string[] { "Godot_v4.8-stable_win64.exe", "Godot_v4.8-stable_win64_console.exe" };
             r.MinPython = new int[] { 3, 13 };
             return r;
         }
@@ -140,7 +140,7 @@ namespace Jc3Setup
             Put(Path.Combine(dir, rel.GodotFiles[1]), "godot:" + rel.GodotFiles[1]);
             Check(Locators.CheckGodotFolder(dir, rel).Found, "both files: found");
             Check(Locators.AcceptGodot(Path.Combine(dir, rel.GodotFiles[0]), rel).Found, "pointing at one exe takes its folder");
-            string zip = Path.Combine(root, "Godot_v4.7.2-stable_win64.exe.zip");
+            string zip = Path.Combine(root, "Godot_v4.8-stable_win64.exe.zip");
             Zip(zip, "", rel.GodotFiles);
             Check(Locators.AcceptGodot(zip, rel).Found, "the zip as it is downloaded");
             Zip(zip, "some folder/", rel.GodotFiles);

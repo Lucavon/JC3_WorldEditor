@@ -2,7 +2,7 @@ extends SceneTree
 ## PG2 tests: ONE rule for "where Play puts me" (PlayFlow.target_of / BuildPlay.play_target): a curve at the point nearest the map view
 ## centre looking along it, an area at its centroid, a point entity in front of it facing it, nothing selected = the middle of the map view;
 ## the log pane opens at a third of the map and the map re-centres on the target; a new project is framed on its whole island.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pg2_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pg2_tests.gd
 
 var fails := 0
 var checks := 0

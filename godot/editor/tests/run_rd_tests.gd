@@ -2,7 +2,7 @@ extends SceneTree
 ## RD tests: RD-7 of docs/work-plans/europe-roads.md, the editor side of the road network: roads in the Earth import (File > Import Earth data: a Roads box, re-import by
 ## the earth_roads tag, a hand-drawn road never touched), the road layer (boxes built once, culled before any point list, one toggle that also stops picking), and the
 ## road check on a window (changed lines only, merged into the last answer; a real window check through road_window.py on a 2 x 2-cell fixture).
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_rd_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_rd_tests.gd
 ## Writes only build/rd_test/ and build/road_check/.
 
 var fails := 0

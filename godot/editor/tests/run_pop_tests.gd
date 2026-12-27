@@ -2,7 +2,7 @@ extends SceneTree
 ## POP / I-FIT / curves tests: finishing a road or placing something only selects (no floating property window), the Inspector never needs more
 ## than a 340 px dock (vec rows stack their label above, drop-downs and slider give way), and the curve helpers live once in core/curves.gd.
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pop_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pop_tests.gd
 
 var fails := 0
 var checks := 0

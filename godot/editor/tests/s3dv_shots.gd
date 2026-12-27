@@ -1,7 +1,7 @@
 extends SceneTree
 ## S3D-V shots (windowed, not a suite): the 3D view on a copy of the S3D test project, saved to build/s3d/v/shots/*.png.
 ## Run (from workspace/godot/editor, JC3_LINK_FILE pointing at a stub):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --path . -s res://tests/s3dv_shots.gd --log-file <abs path> -- [project dir]
+##   ..\Godot_v4.8-stable_win64_console.exe --path . -s res://tests/s3dv_shots.gd --log-file <abs path> -- [project dir]
 ## Views: the island from above, a road with objects, the selection, side by side with the map, the window at 1280x720.
 
 var out := ""

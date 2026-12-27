@@ -2,7 +2,7 @@ extends SceneTree
 ## SP tests: the parking lot on the map (Parking = a port of population_place.lot_slots) against the builder's own slot table
 ## (tests/fixtures/sp_lot_slots.json, written by tools/editor/test_sp.py), the car rectangle, the Inspector summary, the palette entry.
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_sp_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_sp_tests.gd
 
 var fails := 0
 var checks := 0

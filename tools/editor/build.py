@@ -81,6 +81,7 @@ import dropzone  # noqa: E402
 import mergeinstall  # noqa: E402
 import objects_map  # noqa: E402
 import priority  # noqa: E402
+import project_paths  # noqa: E402
 import sync_plan  # noqa: E402
 from dropzone import load_manifest  # noqa: E402,F401
 
@@ -307,7 +308,10 @@ def cmd_build(argv):
         vanilla_tables.ensure()                  # schema/vanilla/ (property window, leak lint) is generated, not in git
     except (SystemExit, Exception) as e:         # a build does not need the tables itself: warn, go on
         print("vanilla tables not available: %s" % (e,))
-    proj = jp.Project(pos[0])
+    try:
+        proj = jp.Project(pos[0])
+    except project_paths.ProjectRefused as e:
+        sys.exit("project refused: %s" % e)
     err = jp.validate(proj)
     if err:
         sys.exit("project invalid:\n  " + "\n  ".join(err))

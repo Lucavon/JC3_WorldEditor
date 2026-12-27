@@ -42,7 +42,7 @@ func reload() -> void:
 ## The listing row of a prefab file ({} when it is not one).
 static func read_item(path: String) -> Dictionary:
 	var d: Variant = JsonIn.parse(FileAccess.get_file_as_string(path))
-	if not (d is Dictionary) or int(d.get("format", 0)) != 1 or not (d.get("entities") is Array) or str(d.get("id", "")) == "":
+	if not (d is Dictionary) or int(d.get("format", 0)) != 1 or not (d.get("entities") is Array) or not ProjectPaths.fits(d.get("id"), "name"):  # the id is part of file names
 		return {}
 	var req: Dictionary = d.get("requires", {}) if d.get("requires") is Dictionary else {}
 	return {"id": str(d["id"]), "uid": str(d.get("uid", "")), "name": str(d.get("name", d["id"])), "category": str(d.get("category", "My prefabs")),

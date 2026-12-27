@@ -1,7 +1,7 @@
 extends SceneTree
 ## SB tests (gz-scale-build): the `scale` property of props and statics in the editor: schema field, inspector row (vec3 that also shows a
 ## stored single number), map footprint. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_sb_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_sb_tests.gd
 ## Exit code 0 = all passed. Writes nothing.
 
 var fails := 0

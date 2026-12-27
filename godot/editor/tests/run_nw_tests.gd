@@ -2,7 +2,7 @@ extends SceneTree
 ## NW tests: File > New Earth project... (W5 item 4 of build/reports/earth-dialog.md): the window choice (World greyed with its reason, Europe, a custom area on the map
 ## or on a place found by name), the picker, the job's arguments, and ONE real project made the way the editor makes it (a single cell, below-normal priority),
 ## opened by the loader and imported into with the Earth dialog. Never the whole window (a 4.3 GB file).
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_nw_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_nw_tests.gd
 ## Writes only build/nw_test/.
 
 var fails := 0

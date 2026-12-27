@@ -1,7 +1,7 @@
 extends SceneTree
 ## L1d tests (own file: run_tests.gd is shared): GameLink against a stub TCP server written in GDScript, camera-follow framing and
 ## rate limit, map overlay data. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_l1d_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_l1d_tests.gd
 ## Exit code 0 = all passed. Writes only build/l1d_test/ (workspace-relative). Never touches the game or the real link file.
 
 const TOKEN := "tok123"

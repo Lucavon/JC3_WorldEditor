@@ -33,7 +33,7 @@ APP_ID = "225540"                    # Just Cause 3 on Steam (tools/game.py APP_
 EXE_TIMESTAMP = 1468490780           # the PE link time of the one exe the DLL supports (mod/src/code_patch.h kExeTimestamp; a test compares)
 MIN_PYTHON = (3, 13)                 # what every tool has been run on; lower it only after the suites pass there
 MIN_NUMPY = (2, 0)                   # tools/re/native.py reads numpy._core
-GODOT = ("Godot_v4.7.2-stable_win64.exe", "Godot_v4.7.2-stable_win64_console.exe")      # the names start_editor.cmd starts
+GODOT = ("Godot_v4.8-stable_win64.exe", "Godot_v4.8-stable_win64_console.exe")      # the names start_editor.cmd starts
 LAUNCH_OPTIONS = "--vfs-fs dropzone --vfs-archive patch_win64 --vfs-archive archives_win64 --vfs-fs ."
 GAME_DATA_GB = 5                     # what setup_vanilla.py writes (docs/setup.md)
 LONG_PATH = 110                      # a game folder longer than this leaves little of MAX_PATH for build files
@@ -207,12 +207,12 @@ def check_workspace(ctx):
     gdir = os.path.join(ctx.ws, "godot")
     missing = [n for n in GODOT if not os.path.isfile(os.path.join(gdir, n))]
     if missing:
-        out.append(row("workspace.godot", "Workspace", "Godot 4.7.2", "bad", "not in %s: %s" % (gdir, ", ".join(missing)),
-                       "Download Godot 4.7.2 (standard, Windows 64-bit) from godotengine.org and put its two exe files there", "godot"))
+        out.append(row("workspace.godot", "Workspace", "Godot 4.8", "bad", "not in %s: %s" % (gdir, ", ".join(missing)),
+                       "Download Godot 4.8 (standard, Windows 64-bit) from godotengine.org and put its two exe files there", "godot"))
     else:
         want = v.get("godot_sha256") or {}
         bad = [] if ctx.quick else [n for n in GODOT if want.get(n) and sha(os.path.join(gdir, n), "sha256") != want[n]]
-        out.append(row("workspace.godot", "Workspace", "Godot 4.7.2", "warn" if bad else "ok",
+        out.append(row("workspace.godot", "Workspace", "Godot 4.8", "warn" if bad else "ok",
                        "%s differ from the official files" % ", ".join(bad) if bad else "both files are in workspace\\godot",
                        "Replace them with the official download" if bad else "", "godot" if bad else ""))
     return out

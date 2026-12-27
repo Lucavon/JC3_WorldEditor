@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 import make_release as mr  # noqa: E402
 
 AUTHOR = "JC3 Map Editor contributors <contributors@jc3-map-editor.invalid>"
-TRAILER = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+TRAILER = "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 
 
 def gates(dest, assets_db=None):

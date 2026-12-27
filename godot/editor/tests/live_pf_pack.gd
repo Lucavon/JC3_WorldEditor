@@ -2,7 +2,7 @@ extends SceneTree
 ## Live check of shareable prefab libraries against a RUNNING game (S3D-F / orchestrator only; [editor_link] + [place_tool] enabled=1, the s3d profile with jc3mod_live).
 ## Imports build/s3d/f/packs/yard_set_v1.jc3prefabs through the editor's own import action (PrefabActions), places a prefab from the IN-GAME selector with REAL
 ## input (build/s3d/p/realinput.py), places the second one through the hook, then imports version 2 and reads the message. From workspace/godot/editor:
-##   Godot_v4.7.2-stable_win64.exe --headless --path . --log-file <ABS> -s res://tests/live_pf_pack.gd -- --project=<COPY of s3d_test.jc3proj>
+##   Godot_v4.8-stable_win64.exe --headless --path . --log-file <ABS> -s res://tests/live_pf_pack.gd -- --project=<COPY of s3d_test.jc3proj>
 ## Prints "PFP PASS|FAIL <step>: <detail>". Shots (full resolution) go to build/s3d/f/pack/.
 
 const SPOT := Vector3(-9800.0, 1190.0, 5232.0)

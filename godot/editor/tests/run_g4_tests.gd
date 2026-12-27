@@ -1,6 +1,6 @@
 extends SceneTree
 ## G4 tests (own file): the settlement kind and the Inspector blocks of settlements and chaos props. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_g4_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_g4_tests.gd
 ## Exit code 0 = all passed.
 
 var fails := 0

@@ -1,7 +1,7 @@
 extends SceneTree
 ## S1: the map backdrop shows a working state (status text, badge + busy cursor on the map after 0.3 s) until the island relief
 ## has been redrawn; the island image decode runs on a worker. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_busy_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_busy_tests.gd
 
 var fails := 0
 var checks := 0

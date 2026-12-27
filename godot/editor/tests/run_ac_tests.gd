@@ -1,7 +1,7 @@
 extends SceneTree
 ## AC tests: props along a curve (core/along_curve.gd) and Align to curve, and the palette's "Along curve" entry
 ## (ui/palette.gd, ui/along_curve_dialog.gd). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_ac_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_ac_tests.gd
 ## Exit code 0 = all passed. Writes nothing.
 
 const BARREL := "models/jc_environments/props/barrels/barrel_oil_blue/barrel_oil_blue_01.lod"

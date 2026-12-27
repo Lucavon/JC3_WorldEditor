@@ -34,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "re"))
 import jc3proj as jp  # noqa: E402
+import project_paths  # noqa: E402
 import veg_preset  # noqa: E402
 
 N = 1025
@@ -136,7 +137,10 @@ def copy(src, dst, name):
         pj.pop(k, None)
     with open(pj_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(jp.dumps(pj) + "\n")
-    err = jp.validate(jp.Project(dst))
+    try:
+        err = jp.validate(jp.Project(dst))
+    except project_paths.ProjectRefused as e:
+        err = [str(e)]
     if err:
         shutil.rmtree(dst, ignore_errors=True)
         sys.exit("the copy is invalid:\n  " + "\n  ".join(err))

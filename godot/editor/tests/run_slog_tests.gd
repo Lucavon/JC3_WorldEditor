@@ -3,7 +3,7 @@ extends SceneTree
 ## user://logs alone; open_at() writes the header, `trace` lines with a millisecond stamp, every print, warning and error (with where it happened) of the engine; watch_live() writes
 ## the chip text once per change; prune() removes only old session logs; the size limit stops a runaway log and says so; close() makes it silent. The live chain of a real edit
 ## in the rl5 stub world has its own part in run_rl5_tests.gd (test_session_trace).
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . --log-file ..\..\build\logs\slog__godot.log -s res://tests/run_slog_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . --log-file ..\..\build\logs\slog__godot.log -s res://tests/run_slog_tests.gd
 
 var fails := 0
 var checks := 0

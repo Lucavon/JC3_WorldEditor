@@ -2,7 +2,7 @@ extends SceneTree
 ## GP tests: gap 5 of build/reports/stamp-gap-research.md, the island's ground palette in the Inspector (ui/inspector/ground_palette_widget.gd, Schemas.EDITOR_WIDGETS):
 ## the three stored forms read the same, one edit per change (add / weight / remove / use the default), classes the form does not know stay, the schema row gets the
 ## widget and the 519 materials, an edit through the document is one undo step.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_gp_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_gp_tests.gd
 ## Writes nothing.
 
 var fails := 0

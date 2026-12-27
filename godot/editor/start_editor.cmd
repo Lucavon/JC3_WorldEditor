@@ -6,8 +6,8 @@ setlocal
 title JC3 map editor
 cd /d "%~dp0"
 for %%I in ("%~dp0..") do set "GODOT_DIR=%%~fI"
-set "GODOT=%GODOT_DIR%\Godot_v4.7.2-stable_win64.exe"
-set "GODOT_CONSOLE=%GODOT_DIR%\Godot_v4.7.2-stable_win64_console.exe"
+set "GODOT=%GODOT_DIR%\Godot_v4.8-stable_win64.exe"
+set "GODOT_CONSOLE=%GODOT_DIR%\Godot_v4.8-stable_win64_console.exe"
 if not exist "%GODOT%" goto no_godot
 if not exist "%~dp0project.godot" goto no_project
 if not exist "%GODOT_CONSOLE%" set "GODOT_CONSOLE=%GODOT%"
@@ -20,12 +20,12 @@ exit /b 0
 
 :no_godot
 echo.
-echo The map editor cannot start: Godot 4.7.2 is not where it looks for it.
+echo The map editor cannot start: Godot 4.8 is not where it looks for it.
 echo.
 echo It needs this file (and its _console twin next to it):
 echo   "%GODOT%"
 echo.
-echo Download Godot 4.7.2 (standard, Windows 64-bit) from godotengine.org and put both exe files of the zip into that
+echo Download Godot 4.8 (standard, Windows 64-bit) from godotengine.org and put both exe files of the zip into that
 echo folder, without renaming them. Another Godot version does not work. Or run the setup again: its Godot step does this.
 echo If you opened this file from inside a zip, extract the whole zip first and start it from there.
 echo.

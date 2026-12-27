@@ -1,4 +1,9 @@
 {
+ "godot_url": "https://godotengine.org/download/archive/4.8-stable/",
+ "godot_sha256": {
+  "Godot_v4.8-stable_win64.exe": "8c7728414c31641c0ce9411dc0e00f2f06915890d7fbf94e63b6592379ee491c",
+  "Godot_v4.8-stable_win64_console.exe": "ed6b4ff9746751385a42427bc2000307002a220d3672a9aed9c0fea44669527e"
+ },
  "release_url": "https://github.com/Lucavon/JC3_WorldEditor/releases",
  "issues_url": "https://github.com/Lucavon/JC3_WorldEditor/issues"
 }

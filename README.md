@@ -28,7 +28,7 @@ Download `JC3MapEditor-Setup-<version>.exe` from the [Releases](../../releases) 
 eight steps:
 
 1. **Just Cause 3**: finds your Steam copy (or you point to it).
-2. **Godot 4.7.2**: finds it, or shows where to download it. The editor runs on Godot; it is not bundled.
+2. **Godot 4.8**: finds it, or shows where to download it. The editor runs on Godot; it is not bundled.
 3. **Python 3.13 or newer**: finds it, or shows where to get it. The build tools run on Python; it is not bundled.
 4. **Steam launch options**: the line to paste into the game's launch options (the setup never writes Steam's files).
 5. **Game settings**: an overview of the hook DLL's settings (`jc3mod.ini`) before anything is written.
@@ -55,7 +55,7 @@ What you need:
 
 | For | Needs |
 | --- | --- |
-| the build tools and the editor | Python 3.13+ with `numpy` (2.x) and `Pillow`; Godot 4.7.2 (`Godot_v4.7.2-stable_win64.exe` and its `_console` twin in `workspace\godot\`) |
+| the build tools and the editor | Python 3.13+ with `numpy` (2.x) and `Pillow`; Godot 4.8 (`Godot_v4.8-stable_win64.exe` and its `_console` twin in `workspace\godot\`) |
 | the Rust kernels (`tools/native`) | Rust (stable, MSVC toolchain) and Visual Studio's C++ tools |
 | the hook DLL (`mod/`) | Visual Studio with the C++ tools and CMake (found through `vswhere`, or set `JC3_VS` to the Visual Studio folder) |
 | the setup wizard (`tools/setup/wizard`) | nothing: it is compiled with the C# compiler that is part of Windows |

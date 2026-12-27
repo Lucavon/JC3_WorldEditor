@@ -620,6 +620,75 @@
    "passed": true,
    "at": "2026-11-16 23:58:09",
    "seconds": 81
+  },
+  {
+   "digest": "bbc1fbf513488ca0f85e7c2906eebb58e08e3824",
+   "checker": "473b70fc5389bd8e24ce95b67796e2fbfab3e3eb",
+   "reference": "opt-baseline-2",
+   "goldens": {
+    "hm_island": "665f4d189939b52f7e924d209577ebe45c65dba6",
+    "isla_nicla": "e393dfc982059cbf09f5b3ec778b1c6d561d1487",
+    "zoo-cliff": "0b3a21afb7252f884cac3745e46f67bd6acf187e",
+    "zoo-plants": "8b7dd9ca53774387d9205c007d21d7a727f12812",
+    "zoo-audio": "33b378849e3cab97774e4c59618ea2591326e5a6",
+    "zoo-sculpt": "76e500b40e6d590777df657dea8c1ef7ade8ee3c",
+    "europe": "5f817b316e3e28ec48ed460acd8204de19490b23"
+   },
+   "sets": {
+    "hm_island": {
+     "patches": 85,
+     "identical": 85,
+     "ok": true,
+     "seconds": 9.0,
+     "checker_ok": true
+    },
+    "isla_nicla": {
+     "patches": 85,
+     "identical": 85,
+     "ok": true,
+     "seconds": 49.6,
+     "checker_ok": true
+    },
+    "zoo-cliff": {
+     "patches": 6,
+     "identical": 6,
+     "ok": true,
+     "seconds": 6.3,
+     "checker_ok": true
+    },
+    "zoo-plants": {
+     "patches": 8,
+     "identical": 8,
+     "ok": true,
+     "seconds": 4.0,
+     "checker_ok": true
+    },
+    "zoo-audio": {
+     "patches": 9,
+     "identical": 9,
+     "ok": true,
+     "seconds": 2.2,
+     "checker_ok": true
+    },
+    "zoo-sculpt": {
+     "patches": 23,
+     "identical": 23,
+     "ok": true,
+     "seconds": 9.1,
+     "checker_ok": true
+    },
+    "europe": {
+     "patches": 295,
+     "identical": 295,
+     "ok": true,
+     "seconds": 54.2,
+     "checker_ok": true
+    }
+   },
+   "faults": true,
+   "passed": true,
+   "at": "2026-12-27 01:31:40",
+   "seconds": 163
   }
  ]
 }

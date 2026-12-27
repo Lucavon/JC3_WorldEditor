@@ -49,6 +49,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import jc3proj as jp  # noqa: E402
+import project_paths  # noqa: E402
 
 FORMAT = 1
 EXT = ".prefab.json"
@@ -230,10 +231,10 @@ def _layer_dirs(proj_path):
     out = {}
     if not proj_path or not os.path.exists(os.path.join(proj_path, "project.json")):
         return out
-    for d in jp._load(os.path.join(proj_path, "project.json")).get("layers", []):
+    for d in project_paths.read(os.path.join(proj_path, "project.json"), "project", proj_path).get("layers", []):
         ld = os.path.join(proj_path, "layers", d)
         try:
-            out[jp._load(os.path.join(ld, "layer.json"))["id"]] = ld
+            out[project_paths.read(os.path.join(ld, "layer.json"), "layer", proj_path)["id"]] = ld
         except (OSError, ValueError, KeyError):
             continue
     return out
@@ -1070,15 +1071,7 @@ def check_project(proj_path, ents_by_layer=None):
     """Rules of a project folder (the layers on disk, or the editor's overlay)."""
     lookup = project_lookup(proj_path)
     if ents_by_layer is None:
-        proj = jp.Project.__new__(jp.Project)
-        proj.path = os.path.abspath(proj_path)
-        proj.meta = jp._load(os.path.join(proj.path, "project.json"))
-        ents_by_layer = {}
-        for d in proj.meta.get("layers", []):
-            ld = os.path.join(proj.path, "layers", d)
-            layer = jp._load(os.path.join(ld, "layer.json"))
-            ef = os.path.join(ld, layer.get("entities", "entities.json"))
-            ents_by_layer[layer["id"]] = jp._load(ef)["entities"] if os.path.exists(ef) else []
+        ents_by_layer = {layer["id"]: layer["_entities"] for layer in jp.read_files(proj_path)[1]}
     issues = check_entities(ents_by_layer, lookup)
     pdir = project_dir(proj_path)
     if os.path.isdir(pdir):

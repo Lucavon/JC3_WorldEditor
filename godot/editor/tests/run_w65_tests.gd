@@ -2,7 +2,7 @@ extends SceneTree
 ## W65 tests: the 32 km assumptions of the editor that a 65 km Earth project does not meet (docs/work-plans/europe-next.md, build/reports/editor-65km.md section 7,
 ## build/reports/earth-dialog.md item 3), each fixed one with its default unchanged for the vanilla world: DetailMap's origin, LiveTerrain.patch_of's grid,
 ## Bridges.inside_world's world, Play's view-centre and offline ground, ProjectMenu.cells_of (the builder's cell names), the Find search's vanilla objects.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_w65_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_w65_tests.gd
 ## Writes nothing.
 
 var fails := 0

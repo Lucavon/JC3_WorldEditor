@@ -1435,18 +1435,14 @@ def _lm_key(a, root):
 
 def generate_all(adds, root, jobs, cache_dir=None):
     """[generate() result per `add` entry], in order. jobs > 1 (0 = all cores) runs them in a process pool; cache_dir keeps
-    each result (pickle) keyed by _lm_key, so only the changed landmark is regenerated (docs/sync-speed.md)."""
-    import pickle
+    each result (plaincache) keyed by _lm_key, so only the changed landmark is regenerated (docs/sync-speed.md)."""
+    import plaincache
     res = [None] * len(adds)
     keys = [_lm_key(a, root) if cache_dir else None for a in adds]
     for k, key in enumerate(keys):
-        p = key and os.path.join(cache_dir, key + ".pkl")
-        if p and os.path.exists(p):
-            try:
-                res[k] = pickle.load(open(p, "rb"))
-                print("landmark %s: cached" % adds[k]["location"])
-            except (OSError, pickle.PickleError, EOFError):
-                pass
+        res[k] = plaincache.load(os.path.join(cache_dir, key + ".pkl")) if key else None
+        if res[k] is not None:
+            print("landmark %s: cached" % adds[k]["location"])
     todo = [k for k in range(len(adds)) if res[k] is None]
     jobs = pools.jobs(jobs, 0.5, "landmarks", len(todo))
     os.environ["JC3_LANDMARK_SHARE"] = str(max(1, jobs))                 # the Rust lookup's threads: the cores shared by the pool's processes
@@ -1459,10 +1455,7 @@ def generate_all(adds, root, jobs, cache_dir=None):
     for k, r in zip(todo, done):
         res[k] = r
         if keys[k]:
-            os.makedirs(cache_dir, exist_ok=True)
-            tmp = os.path.join(cache_dir, "%s.%d.tmp" % (keys[k], os.getpid()))
-            pickle.dump(r, open(tmp, "wb"))
-            os.replace(tmp, os.path.join(cache_dir, keys[k] + ".pkl"))
+            plaincache.save(os.path.join(cache_dir, keys[k] + ".pkl"), r)
     return res
 
 

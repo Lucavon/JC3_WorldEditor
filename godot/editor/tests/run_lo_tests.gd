@@ -8,7 +8,7 @@ extends SceneTree
 ## other keys, a model change re-adds it from another bundle and removes the old copy, Delete removes it (`lo rm tag=`), after_sync drops the copies
 ## the build has and re-adds one the reload took away, a paste is added once at its final place, the first connection clears what an earlier
 ## editor session left (`lo clear`), a light is added (and re-added when moved), a location_grid prop goes into its cell's location.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64.exe --headless --path . -s res://tests/run_lo_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64.exe --headless --path . -s res://tests/run_lo_tests.gd
 
 const TOKEN := "lo-token"
 const ASSET := "models/jc_environments/structures/industrial/cargo_container_a/cargo_container_a_full_white.lod"

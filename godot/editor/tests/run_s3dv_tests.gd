@@ -3,7 +3,7 @@ extends SceneTree
 ## drawn while finer tiles are missing), TerrainTileMesh (counts, normals, skirts), GroundColours, the paged tile build against a
 ## known heightfield, View3DCamera (the game's yaw convention, frame, dolly), road ribbons, object transforms, and the view inside
 ## main.tscn on a copy of the S3D test project (actions, tiles appear, selection both ways, pick, Camera from game / Go to in game).
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_s3dv_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_s3dv_tests.gd
 ## Writes only build/s3dv_test/.
 
 var fails := 0

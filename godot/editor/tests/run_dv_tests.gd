@@ -1,7 +1,7 @@
 extends SceneTree
 ## DV tests: "Drive here" (ui/game_drive.gd + the game bar button in ui/game_overlay.gd) against a stub link in GDScript, and the
 ## Models search hint for vehicles. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_dv_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_dv_tests.gd
 ## Exit code 0 = all passed. Writes only build/dv_test/. Never touches the game or the real link file.
 
 const TOKEN := "dvtok"

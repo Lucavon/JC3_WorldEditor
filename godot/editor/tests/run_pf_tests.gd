@@ -2,7 +2,7 @@ extends SceneTree
 ## S3D-F tests: user prefabs (core/prefabs/*, tools/editor/prefab.py). Save a selection as a prefab, place copies, a user's edit of a part
 ## becomes an override, Edit prefab (every copy follows, overrides kept), Update from the library, Unpack, Reset, undo of each, sharing
 ## (export / import) and the library listing. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pf_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pf_tests.gd
 ## Exit code 0 = all passed. Writes only build/pf_test/ (never user://prefabs).
 
 const LAMP := "models/jc_environments/structures/infrastructure/streetlight/streetlight_rural_a.lod"

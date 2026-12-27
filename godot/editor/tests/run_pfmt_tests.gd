@@ -3,7 +3,7 @@ extends SceneTree
 ## when the schema differs), and File > Open's answer: convert an older project, open the earlier copy of one a newer editor converted, say
 ## to update for one made by a newer editor. Stand-in projects under build/godot_tests/pfmt; no conversion is run here (the Python suite
 ## tools/editor/test_project_migrate.py runs them). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pfmt_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pfmt_tests.gd
 
 var fails := 0
 var checks := 0

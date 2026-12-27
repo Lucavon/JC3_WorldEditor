@@ -2,7 +2,7 @@ extends SceneTree
 ## CP tests: moving an island on the world map (ui/cell_picker.gd, WorldPicker.fixed_cells, the origin row's Map… button in
 ## PropEditor) and the SH1b follow-up (island names laid out without overlaps, the project's own place not counted as taken).
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_cp_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_cp_tests.gd
 ## Exit code 0 = all passed. Reads projects/hm_island.jc3proj (no writes).
 
 var fails := 0

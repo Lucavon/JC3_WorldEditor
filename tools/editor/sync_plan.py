@@ -26,6 +26,8 @@ import os
 import re
 import sys
 
+from dropzone import load_manifest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 WS = os.path.normpath(os.path.join(HERE, "..", ".."))
 RE = os.path.join(WS, "tools", "re")
@@ -188,11 +190,11 @@ class Side:
     def __init__(self, p):
         p = os.path.abspath(p)
         if os.path.isfile(p):                                   # a manifest.json
-            self.man = _json(p)
+            self.man = load_manifest(p)
             self.root = os.path.join(os.path.dirname(p), "out")
             self.dir = os.path.dirname(p)
         elif os.path.exists(os.path.join(p, "manifest.json")):  # a build dir
-            self.man = _json(os.path.join(p, "manifest.json"))
+            self.man = load_manifest(p)
             self.root = os.path.join(p, "out")
             self.dir = p
         elif os.path.isdir(p):                                  # a folder in dropzone layout (special-mods/<project>/)

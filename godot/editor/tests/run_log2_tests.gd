@@ -1,7 +1,7 @@
 extends SceneTree
 ## LOG2 tests: "Build OK, N warnings" with the warning lines listed (clickable when they name an entity), a failure headline that is not repeated in
 ## the status bar, and the reason in the banner when the game is restarted. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_log2_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_log2_tests.gd
 
 var fails := 0
 var checks := 0

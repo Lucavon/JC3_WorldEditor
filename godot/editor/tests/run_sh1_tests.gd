@@ -1,7 +1,7 @@
 extends SceneTree
 ## SH1b tests: the base shape in the editor (ui/inspector/sections/shape_section.gd, the New project dialog's Shape tab,
 ## BuildPlay.new_args, the sculpt relief following a moved island). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_sh1_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_sh1_tests.gd
 ## Exit code 0 = all passed. Writes only build/sh1b_test/ (+ the shared shape cache build/cache/shapes/).
 
 var fails := 0

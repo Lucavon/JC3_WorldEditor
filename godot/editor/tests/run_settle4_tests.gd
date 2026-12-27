@@ -5,7 +5,7 @@ extends SceneTree
 ## (BuildRunner.cancel: that tree, nothing else), the chain ends, and the settle is "restarted", not failed: pending, the words say why, the live feeds are
 ## no longer held. Not cancelled once the build has finished (the install branch); cancelled also while the build job's `before` step (the road worker's
 ## release) is still running.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_settle4_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_settle4_tests.gd
 
 var fails := 0
 var checks := 0

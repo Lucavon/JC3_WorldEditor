@@ -1,6 +1,6 @@
 extends SceneTree
 ## Round 3 of the UI redesign (docs/work-plans/ui-redesign.md §R3), one section per work package. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_r3_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_r3_tests.gd
 ## Exit code 0 = all passed. Never saves a project.
 
 const FIXTURES := "res://tests/fixtures/validation"

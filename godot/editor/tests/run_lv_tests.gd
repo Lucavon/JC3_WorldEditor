@@ -2,7 +2,7 @@ extends SceneTree
 ## LV tests: the Live view panel (ui/panels/live_view_panel.gd), Bring Rico + look_at(rect) + Follow after a game restart
 ## (ui/game_follow.gd), KA keep-alive and world_ready (core/game_link.gd), all against a stub TCP server in GDScript (stub JPEGs).
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_lv_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_lv_tests.gd
 ## Exit code 0 = all passed. Writes only build/lv_test/. Never touches the game or the real link file.
 
 const TOKEN := "lvtok"

@@ -46,7 +46,7 @@ class Wizard(unittest.TestCase):
         r = subprocess.run([self.exe, "--start-editor", "--quiet", "--ws", ws], capture_output=True, text=True, errors="replace", timeout=60)
         self.assertEqual(r.returncode, 1)
         self.assertIn("Godot is not in", r.stderr)
-        open(os.path.join(ws, "godot", "Godot_v4.7.2-stable_win64.exe"), "wb").close()
+        open(os.path.join(ws, "godot", "Godot_v4.8-stable_win64.exe"), "wb").close()
         r = subprocess.run([self.exe, "--start-editor", "--quiet", "--ws", ws], capture_output=True, text=True, errors="replace", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         for _ in range(50):

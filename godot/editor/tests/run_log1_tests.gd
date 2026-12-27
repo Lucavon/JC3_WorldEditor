@@ -2,7 +2,7 @@ extends SceneTree
 ## LOG1 tests: what the build banner, the status bar and the log pane show when a build fails. Recorded failing build logs (a Python traceback,
 ## a road-rule error, the lint line): no traceback in the banner / status bar, exceptions in words, no command-line advice, a result list
 ## that scrolls, and a clicked error that selects and frames its entity (found by name when it is clicked). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_log1_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_log1_tests.gd
 
 var fails := 0
 var checks := 0

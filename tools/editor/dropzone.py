@@ -21,9 +21,14 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 from steps.context import WS, sha1, tree_files, wj
 import naming
+
+if os.path.join(WS, "tools") not in sys.path:
+    sys.path.append(os.path.join(WS, "tools"))
+from modmerge.zipin import UnsafeZip, safe_member_path  # noqa: E402  (the rule for the files of a mod)
 
 DROPZONE = os.path.normpath(os.path.join(WS, "..", "dropzone"))
 RECORDS = os.path.join(WS, "build", "dropzone_records")
@@ -40,11 +45,22 @@ def game_running():
 
 
 def load_manifest(p):
+    """The manifest of a build. A build folder can come with a project, and its file names are where an install writes: one that is not a plain
+    path below the dropzone stops everything."""
     if os.path.isdir(p):
         p = os.path.join(p, "manifest.json")
     if not os.path.exists(p):
         raise SystemExit("no manifest: %s (build not finished or failed)" % p)
-    return json.load(open(p))
+    with open(p) as f:
+        man = json.load(f)
+    for rel in man["files"]:
+        try:
+            ok = safe_member_path(rel) == rel
+        except UnsafeZip:
+            ok = False
+        if not ok:
+            raise SystemExit("%s names a file outside the build: %r. Nothing was done; build the project again" % (p, rel))
+    return man
 
 
 class Target:

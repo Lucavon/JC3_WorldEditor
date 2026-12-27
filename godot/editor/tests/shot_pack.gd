@@ -1,6 +1,6 @@
 extends SceneTree
 ## Windowed screenshot of the "Export prefab library" dialog (docs/ui-guidelines.md §9). From workspace/godot/editor:
-##   ..\Godot_v4.7.2-stable_win64.exe --path . -s res://tests/shot_pack.gd -- [--scale=1.0] [--out=build/s3d/f]
+##   ..\Godot_v4.8-stable_win64.exe --path . -s res://tests/shot_pack.gd -- [--scale=1.0] [--out=build/s3d/f]
 
 
 func _initialize() -> void:

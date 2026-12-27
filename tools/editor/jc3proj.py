@@ -17,6 +17,11 @@ import os
 import secrets
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import project_paths  # noqa: E402
+
 FORMAT, SCHEMA = "jc3proj", 1
 CELL12, WORLD_MIN = 4096, -16384
 VANILLA_WORLD = {"size": 32768, "origin": [-16384, -16384], "pda_size": 32768, "maps": [-16384, -16384, 32768]}
@@ -68,20 +73,25 @@ def num(v):
 
 
 # ---------------------------------------------------------------- loading / saving
+def read_files(path):
+    """(project.json, [layer.json + "_dir" + "_entities"]) as they are on disk. A project can come from anyone: one that names a place outside
+    its own folder or the build folder raises project_paths.ProjectRefused before anything uses the name."""
+    path = os.path.abspath(path)
+    meta, layers = project_paths.read(os.path.join(path, "project.json"), "project", path), []
+    for d in meta.get("layers", []):
+        ld = os.path.join(path, "layers", d)
+        layer = project_paths.read(os.path.join(ld, "layer.json"), "layer", path)
+        layer["_dir"] = ld
+        ef = os.path.join(ld, layer.get("entities", "entities.json"))
+        layer["_entities"] = project_paths.read(ef, "entity", path)["entities"] if os.path.exists(ef) else []
+        layers.append(layer)
+    return meta, layers
+
+
 class Project:
     def __init__(self, path):
         self.path = os.path.abspath(path)
-        self.meta = _load(os.path.join(self.path, "project.json"))
-        self.layers = []
-        for d in self.meta.get("layers", []):
-            ld = os.path.join(self.path, "layers", d)
-            layer = _load(os.path.join(ld, "layer.json"))
-            layer["_dir"] = ld
-            ef = os.path.join(ld, layer.get("entities", "entities.json"))
-            layer["_entities"] = _load(ef)["entities"] if os.path.exists(ef) else []
-            self.layers.append(layer)
-        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
-            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        self.meta, self.layers = read_files(self.path)
         import prefab                                   # S3D-F: the children of prefab instances come from the project's prefab files
         prefab.materialise(self)                         # (no-op without instances); problems in self.prefab_issues
 
@@ -212,6 +222,7 @@ def validate(proj):
                            % (w, e.get("kind")))
             if not isinstance(e.get("name"), str) or not e["name"]:
                 err.append("%s: needs a name" % w)
+            err += ["%s: %s" % (w, m) for m in project_paths.built_problems(e)]
             key = (e.get("kind") in ("building", "rail", "road", "sea_lane", "region", "traffic_rule", "bridge") and "loc") or eid
             if key == "loc":
                 if e["name"] in names:

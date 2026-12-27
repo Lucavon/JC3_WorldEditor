@@ -2,7 +2,7 @@ extends SceneTree
 ## DUP tests: Ctrl+D puts the copy beside the original by its width plus a gap (SelectionOps.side_offset): along the model's own +X
 ## (yaw, scale), along world +X for several roots, further on while the spot overlaps another footprint; without bounds the old
 ## small offset. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_dup_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_dup_tests.gd
 
 var fails := 0
 var checks := 0

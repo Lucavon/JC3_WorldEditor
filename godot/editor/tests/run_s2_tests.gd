@@ -1,7 +1,7 @@
 extends SceneTree
 ## S2 tests: the editor shows what the BUILDER refuses about roads (core/road_check.gd -> tools/editor/road_check.py, ui/map/layers/road_check_layer.gd).
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_s2_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_s2_tests.gd
 ## Uses a copy of projects/tb_loop.jc3proj in build/s2_gd_test/ (build.out inside it). The Python side (builder agrees, rules, rails, junctions) is
 ## tools/editor/test_roadcheck.py; this suite runs the real script on an UNSAVED document and checks what the map would draw.
 

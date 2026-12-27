@@ -2,7 +2,7 @@ extends SceneTree
 ## Sandbag nest debug (S3D-F): places the built-in prefab, reports each part's pose and shoots it. Based on live_pf_check.gd.
 ## Live check of the prefab system against a RUNNING game (S3D-F / orchestrator only; [editor_link] enabled=1, level design usable, the s3d profile installed
 ## WITH the jc3mod_live data mod, as for live_s3dp_check.gd). Run from workspace/godot/editor:
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/live_pf_check.gd -- [--project=<copy of s3d_test.jc3proj>]
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/live_pf_check.gd -- [--project=<copy of s3d_test.jc3proj>]
 ## The project is a COPY (default build/s3d/f/projects/live.jc3proj) and is never saved. Prints "PF PASS|FAIL <step>: <detail>"; exit 1 on a fail.
 ## What it proves in the game: a saved prefab placed 3 times (through PrefabOps.place, the in-game place tool's hook) stands live 3 times with all its
 ## parts; Edit prefab (a part moved, a part added) -> every copy follows live; moving a copy moves all its parts; deleting a copy removes them.

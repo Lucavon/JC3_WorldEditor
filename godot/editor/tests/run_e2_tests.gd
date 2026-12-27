@@ -1,6 +1,6 @@
 extends SceneTree
 ## E2 map backdrop tests (own file: run_tests.gd is shared). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_e2_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_e2_tests.gd
 ## Exit code 0 = all passed. The cache checks run tools/editor/backdrop.py on a tiny project under build/e2_test/ (skipped
 ## without python); the vanilla checks read build/backdrop/vanilla (skipped until `backdrop.py vanilla` ran once).
 

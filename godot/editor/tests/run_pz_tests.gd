@@ -2,7 +2,7 @@ extends SceneTree
 ## PZ tests: zones (audio, detail, wave area) drawn as polygons with the Add tool. Click corners, a click on the first corner / Enter / double
 ## click closes, Esc cancels, Backspace drops the last corner, a crossing outline is placed and marked (R3-f), one undo step; the Add palette starts the
 ## outline tool for zone kinds (with the "Draw the outline" box) and the old circle click when the box is off. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pz_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pz_tests.gd
 
 var fails := 0
 var checks := 0

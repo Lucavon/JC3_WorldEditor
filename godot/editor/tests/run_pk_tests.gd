@@ -2,7 +2,7 @@ extends SceneTree
 ## PK / VE first slice tests: pick reply -> select / edit vanilla object / static fallback / centre (core/vanilla_edits.gd),
 ## the edit + "Base edits" layer as one undo step, objects.json lookup (core/objects_map.gd), and GamePick (ui/game_pick.gd)
 ## end to end against a stub link server (pick + obj get replies shaped like mod/tests/d1_stub.h). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pk_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pk_tests.gd
 ## Exit code 0 = all passed. Writes only build/pk_test/. The statics checks read the vanilla index (build/cache/vanilla_index,
 ## made by tools/editor/vanilla_index.py tiles) and are skipped without it.
 

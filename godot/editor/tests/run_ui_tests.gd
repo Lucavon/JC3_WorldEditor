@@ -1,6 +1,6 @@
 extends SceneTree
 ## UI redesign tests (docs/work-plans/ui-redesign.md §12), one section per work package. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_ui_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_ui_tests.gd
 ## Exit code 0 = all passed. Writes only build/ui_test/ (preference files); never saves a project.
 
 var fails := 0

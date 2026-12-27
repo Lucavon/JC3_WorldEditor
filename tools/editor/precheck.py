@@ -28,6 +28,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import jc3proj as jp  # noqa: E402
+import project_paths  # noqa: E402
 
 ## Pure spec functions per step (pre-checkable rules). Each is called with the Build context; StepError = an error of that step.
 PURE = {
@@ -137,7 +138,11 @@ def check_project(path, entities=None):
     """{"ok", "errors", "warnings", "seconds", "issues"} of a project (entities: the editor's overlay)."""
     from steps.context import Build
     t0 = time.time()
-    proj = jp.Project(path)
+    try:
+        proj = jp.Project(path)
+    except project_paths.ProjectRefused as e:
+        return {"ok": False, "errors": 1, "warnings": 0, "seconds": round(time.time() - t0, 2),
+                "issues": [{"rule": "project.refused", "severity": "error", "entity": None, "field": "", "text": str(e), "step": "project"}]}
     if entities:
         for lay in proj.layers:
             if lay["id"] in entities:

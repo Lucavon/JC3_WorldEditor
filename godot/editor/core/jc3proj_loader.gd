@@ -17,7 +17,8 @@ const KNOWN := ["id", "kind", "name", "parent", "pos", "yaw", "tilt", "roll", "p
 static func format_status(path: String) -> Dictionary:
 	var pj = _read_json(path.path_join("project.json"))
 	if pj is Dictionary and pj.get("format") == "jc3proj" and int(pj.get("schema", 0)) == SCHEMA:
-		return {}
+		var bad := refusal(path, pj)
+		return {} if bad == "" else {"state": "bad", "why": bad}
 	var script := ProjectSettings.globalize_path("res://").path_join("../../tools/editor/project_migrate.py").simplify_path()
 	var out := []
 	OS.execute(Paths.python(), ["-X", "utf8", script, "status", path, "--json"], out, true)
@@ -25,6 +26,26 @@ static func format_status(path: String) -> Dictionary:
 	if got is Dictionary and got.has("state"):
 		return got
 	return {"state": "bad", "why": "the project format could not be checked (%s)" % (str(out[0]).strip_edges().right(200) if not out.is_empty() else "no output")}
+
+
+## Why a project of this format is not opened although it can be read: its project.json or a layer.json names a place outside the project or the
+## build folder (ProjectPaths). "" = nothing is wrong. The entities are checked by load_project, which reads them anyway.
+static func refusal(path: String, pj: Dictionary) -> String:
+	var bad := ProjectPaths.problem("project", pj)
+	if bad != "":
+		return "project.json: " + bad
+	for dir: String in pj.get("layers", []):
+		var layer = _read_json(path.path_join("layers").path_join(dir).path_join("layer.json"))
+		bad = ProjectPaths.problem("layer", layer) if layer is Dictionary else ""
+		if bad != "":
+			return "layers/%s/layer.json: %s" % [dir, bad]
+	return ""
+
+
+func _refuse(path: String, reason: String) -> Document:
+	why = reason
+	push_error("%s is not opened: %s" % [path, reason])
+	return null
 
 
 ## The project to open: `--project=PATH` after `--` on the command line (absolute, or relative to workspace/), else hm_island.
@@ -61,6 +82,7 @@ static func _read_json(path: String):
 
 
 func load_project(path: String) -> Document:
+	why = ""
 	var pj = _read_json(path.path_join("project.json"))
 	if not (pj is Dictionary) or pj.get("format") != "jc3proj":
 		push_error("not a jc3proj project: %s" % path)
@@ -68,6 +90,9 @@ func load_project(path: String) -> Document:
 	if int(pj.get("schema", 0)) != SCHEMA:  # an older or newer format: ProjectMenu.request_open offers the conversion or the kept copies first
 		push_error("unsupported jc3proj schema %s (this editor reads %d)" % [str(pj.get("schema")), SCHEMA])
 		return null
+	var bad := refusal(path, pj)
+	if bad != "":
+		return _refuse(path, bad)
 	if not Schemas.use_dir(schema_path()):
 		return null
 	var doc := Document.new()
@@ -86,6 +111,8 @@ func load_project(path: String) -> Document:
 		var ef = _read_json(ld.path_join(layer.get("entities", "entities.json")))
 		if ef is Dictionary:
 			for s: Dictionary in ef.get("entities", []):
+				if not ProjectPaths.fits(s.get("id"), "name"):  # an id is a folder name (paint/<id>/)
+					return _refuse(path, "layers/%s: entity id %s is not a plain name" % [dir, JSON.stringify(s.get("id")).left(120)])
 				_load_entity(doc, s)
 	doc.dirty = false
 	return doc
@@ -121,6 +148,9 @@ func save_project(doc: Document, path: String) -> Error:
 	if not doc.meta.has("project"):
 		return ERR_UNCONFIGURED
 	_sync_layer_dirs(doc, path)
+	why = _save_refusal(doc)
+	if why != "":  # what is typed in the settings would leave a project that no longer opens
+		return ERR_INVALID_DATA
 	var err := _write(path.path_join("project.json"), doc.meta["project"])
 	if err != OK:
 		return err
@@ -146,6 +176,18 @@ func save_project(doc: Document, path: String) -> Error:
 		return err
 	doc.dirty = false
 	return OK
+
+
+static func _save_refusal(doc: Document) -> String:
+	var bad := ProjectPaths.problem("project", doc.meta["project"])
+	if bad != "":
+		return "project setting %s" % bad
+	for lid: String in doc.meta["layer_dirs"]:
+		if doc.has_entity(lid):
+			bad = ProjectPaths.problem("layer", doc.get_entity(lid).props)
+			if bad != "":
+				return "layer %s: %s" % [str(doc.get_entity(lid).props.get("name", lid)), bad]
+	return ""
 
 
 ## VE (w-objects hunk, announced): layers added in the editor (Project > Add layer > Base edits, Pick) get a folder

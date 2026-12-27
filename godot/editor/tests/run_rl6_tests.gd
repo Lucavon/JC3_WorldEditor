@@ -9,7 +9,7 @@ extends SceneTree
 ## request at their end, cancel takes them back with no undo step, an editor interaction makes the game's gesture wait out, a lost end is
 ## committed by the next gesture, no `rl handles` during a game gesture and the result after it; a road click (`sel_click` kind road, its piece
 ## oid in objects.json) selects the road through GameSelection and its handles go out.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_rl6_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_rl6_tests.gd
 
 const LT4 = preload("res://tests/run_lt4_tests.gd")
 const TOKEN := "rl6-token"

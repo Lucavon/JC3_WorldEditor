@@ -2,7 +2,7 @@ extends SceneTree
 ## S3D-V: the 3D view on the 65 km Europe project, READ ONLY (no main.tscn: nothing saves, nothing exports into its build). Loads the
 ## project as the editor does, makes a View3D on a bare context, measures what the view adds to the open (it builds nothing while hidden),
 ## then shows it, flies 5 km at 300 m over the ground and prints tiles, pending work, resident heights, frame times and memory.
-## Run (windowed, from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --path . -s res://tests/s3dv_europe.gd --log-file <abs> -- <project dir>
+## Run (windowed, from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --path . -s res://tests/s3dv_europe.gd --log-file <abs> -- <project dir>
 
 func _initialize() -> void:
 	_run.call_deferred()

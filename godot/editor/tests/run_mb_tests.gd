@@ -1,7 +1,7 @@
 extends SceneTree
 ## MB tests: the model browser as its own dock tab (Models) opened by the Add palette's kind buttons, and the pop-out window
 ## clamped to the screen and remembered. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_mb_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_mb_tests.gd
 ## Exit code 0 = all passed. Writes only build/mb_test/ (the browser's ui cfg and the shell layout point there).
 
 var fails := 0

@@ -1,7 +1,7 @@
 extends SceneTree
 ## HL-6 tests: a dropped house gets the ground under it levelled (core/house_pads.gd through LiveObjects.on_drop), one undo step,
 ## a second drop replaces the first pad, Esc / undo do not level. Uses a copy of hm_island's island layer + heightsrc.py export, no game.
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_hl6_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_hl6_tests.gd
 
 var ws := ""
 var tmp := ""

@@ -3,7 +3,7 @@ extends SceneTree
 ## (one undo step, in place), EarthImportDialog (choices, the diff table, Import) and its File menu action. Synthetic sources first (a fixture the Python
 ## test module writes: Europe's world, a placeholder region, a hand-made lake, one region with two countries, two cities), then the REAL Europe sources
 ## into a Europe-shaped stub project when build/earth/europe65 exists. The dialog and the command never write the project folder.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_ei_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_ei_tests.gd
 ## Writes only build/ei_test/.
 
 var fails := 0

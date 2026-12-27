@@ -2,7 +2,7 @@ extends SceneTree
 ## U1 tests (editor UX fixes): the ini edit, tooltip wrapping, the New project dialog helpers and world picker, vanilla-land check,
 ## runner extensions (progress lines, soft / quiet / after jobs), progress bar text, play-flow helpers, chip states, vegetation preset
 ## project creation. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_u1_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_u1_tests.gd
 ## Exit code 0 = all passed. Writes only build/u1_test/ (workspace-relative). Never touches the game, its ini or the dropzone.
 
 var fails := 0

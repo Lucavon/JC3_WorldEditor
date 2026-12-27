@@ -5,7 +5,7 @@ extends SceneTree
 ## the chip says "ground on"; a paint layer's look changing re-sends its whole painted tiles; a patch the game has not built is kept by the game (`pending`: the
 ## chip says it waits for the area, nothing is retried on a timer); `world vegx 4` covers the painted patches only; a switch the game turned off is one quiet line, and
 ## when it is on again what differs is sent; after_sync moves the baseline (nothing differing, nothing sent).
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_lt5_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_lt5_tests.gd
 
 const LT4 = preload("res://tests/run_lt4_tests.gd")
 const TOKEN := "lt5-token"

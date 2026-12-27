@@ -1,7 +1,7 @@
 extends SceneTree
 ## F1b brush tool tests (ui/panels/brush_panel.gd, ui/map/tools/brush_tool.gd, ui/map/layers/brush_layer.gd,
 ## core/channels/height_relief.gd). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_f1b_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_f1b_tests.gd
 ## Exit code 0 = all passed. Writes only build/f1b_test/ (a copy of hm_island's project files, a heightsrc export, a fixture
 ## locked.png). The map is driven through MapView._gui_input with real mouse / key events.
 

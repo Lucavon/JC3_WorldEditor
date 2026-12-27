@@ -2,7 +2,7 @@ extends SceneTree
 ## MR tests: MoveRules is the one place a move becomes commands (default: SetProperty pos; a kind registers a rule); the select tool's entity /
 ## group / height-handle drags, paste, duplicate and the Inspector's pos row all go through it; the layer click contract (a click describes, a
 ## drag past the threshold activates); the "after the next game start" note. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_mr_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_mr_tests.gd
 
 var fails := 0
 var checks := 0

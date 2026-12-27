@@ -3,7 +3,7 @@ extends SceneTree
 ## click on a vanilla dot only describes it (no document change; Edit / Delete box), a drag from a dot makes its edit and moves
 ## it (one undo step), a box drag off a dot stays a box, the edit move rule (MoveRules: offset / position follow the marker
 ## from a drag, the Inspector, ...), edited objects found where vanilla has them, the View > Map layers toggle. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_ve_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_ve_tests.gd
 ## Exit code 0 = all passed. Reads the vanilla index (build/cache/vanilla_index; the index checks are skipped without it).
 
 const LAMP_LOC := "locations/world_locations/51x49/51x49_house"

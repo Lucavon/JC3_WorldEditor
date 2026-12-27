@@ -1,6 +1,6 @@
 extends SceneTree
 ## VX vanilla object index tests (core/vanilla_index.gd). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_vx_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_vx_tests.gd
 ## Exit code 0 = all passed. Makes the index with tools/editor/vanilla_index.py into build/vx_test/index (a no-op when up to
 ## date; needs the R5 census in build/r5_census/), never the editor's cache.
 

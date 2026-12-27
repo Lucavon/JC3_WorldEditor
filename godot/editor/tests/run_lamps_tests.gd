@@ -1,7 +1,7 @@
 extends SceneTree
 ## S3D-L tests: the road's street-light options in the Inspector (schema/kinds/road.json `lamps` + `lamp_*`, ui/inspector/lamp_style_widget.gd).
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_lamps_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_lamps_tests.gd
 ## Exit code 0 = all passed. Reads projects/hm_island.jc3proj (no writes: the edits stay in memory).
 
 var fails := 0

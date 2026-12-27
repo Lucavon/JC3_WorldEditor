@@ -1,7 +1,7 @@
 extends SceneTree
 ## PAD tests: the `pad` kind on the map (ui/map/layers/pad_layer.gd) and in the schema (kinds/pad.json).
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pad_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pad_tests.gd
 ## Exit code 0 = all passed. Uses hm_island's project files copied to build/pad_gd_test/; the builder side is tools/editor/test_pad.py.
 
 var fails := 0

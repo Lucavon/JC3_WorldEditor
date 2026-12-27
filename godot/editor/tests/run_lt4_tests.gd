@@ -5,7 +5,7 @@ extends SceneTree
 ## busy later changes wait, payload files go out as `lt apply`, the chip states (ready / waiting / working / applied / refused / unloaded /
 ## not live / no game / off), stale base -> `ack false` + resend (+ `lt revert` the second time), patches the game has not loaded are retried,
 ## a DLL without apply=1 switches live off, undo marks tiles again, Live off / on resends the differing tiles, after_sync moves the baseline.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_lt4_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_lt4_tests.gd
 
 const TOKEN := "lt4-token"
 

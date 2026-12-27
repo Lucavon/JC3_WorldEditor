@@ -1,6 +1,7 @@
 //! zlib level 9, what `zlib.compress(data, 9)` gives (terrain_edit.set_buffer). Through libz-sys's bundled C zlib only: never miniz or zlib-rs.
 //!
-//! libz-sys 1.1.31 bundles zlib 1.3.2, Python's runtime is 1.3.1. The bytes are what counts: tools/native/parity/prove_zlib.py compares every buffer of the corpus.
+//! libz-sys 1.1.33 bundles zlib 1.4, Python's runtime is 1.3.1. The bytes are what counts: 1.4 gave the bytes of 1.3.2 and of the goldens on every buffer of the corpus
+//! (10,758 buffers, 2026-12-27). The test below pins the version: a new zlib needs that proof again before it is changed.
 
 use flate2::{Compress, Compression, FlushCompress, Status};
 
@@ -33,6 +34,6 @@ mod tests {
         let mut out = Vec::new();
         compress(&[7u8; 1000], 9, &mut out);
         assert_eq!(out[..2], [0x78, 0xda]);
-        assert!(version().starts_with("1.3."));
+        assert!(version().starts_with("1.4"), "{}", version());
     }
 }

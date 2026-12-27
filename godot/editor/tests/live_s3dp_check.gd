@@ -1,7 +1,7 @@
 extends SceneTree
 ## Live check of the in-game click-to-place against a RUNNING game (orchestrator / S3D-P only; [editor_link] + [place_tool] enabled=1, the
 ## s3d profile installed WITH the jc3mod_live data mod, level design usable). Run from workspace/godot/editor:
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/live_s3dp_check.gd -- [--project=<copy of s3d_test.jc3proj>]
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/live_s3dp_check.gd -- [--project=<copy of s3d_test.jc3proj>]
 ## The project is a COPY (default build/s3d/p/place_test.jc3proj), saved at the end. Prints "S3DP PASS|FAIL <step>: <detail>"; exit 1 on a fail.
 ## Game side commands: `ld on|off`, `place ...` (place_tool.h), `shot --scale 2 PATH`, `lspawn list`, `sel get`, `obj get`.
 ## Shots go to build/s3d/p/.

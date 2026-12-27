@@ -2,7 +2,7 @@ extends SceneTree
 ## B1c tests: the bridge model (Bridges: span table, which bridges cover a gap, frame, pillar foot windows vs the ground), the two-click Bridge tool
 ## (span list, preview, ONE undo step), the bridge layer (deck pick, red pins on a slope), the Inspector section (pillar table, Swap bridge, Create
 ## road over the deck = one undo step, DLC badge) and the palette entry. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_b1c_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_b1c_tests.gd
 
 var fails := 0
 var checks := 0

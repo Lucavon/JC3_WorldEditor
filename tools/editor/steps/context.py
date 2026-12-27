@@ -14,6 +14,7 @@ sys.path.insert(0, HERE)
 import jc3proj as jp  # noqa: E402
 import detail  # noqa: E402
 import naming  # noqa: E402
+import project_paths  # noqa: E402
 import veg_preset  # noqa: E402
 
 WS = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -133,6 +134,9 @@ class Build:
         if layer is None and len(isl) != 1:
             sys.exit("schema 1 builder: exactly one enabled island layer, found %d" % len(isl))
         self.layer = layer if layer is not None else isl[0]
+        bad = [(e, m) for e in self.layer["_entities"] for m in project_paths.built_problems(e)]
+        if bad:                              # every step takes its file names from here (jc3proj.validate lists them all)
+            sys.exit("project invalid: entity %s: %s" % (bad[0][0].get("id"), bad[0][1]))
         try:
             veg_preset.apply(self.layer)     # U1: vegetation.preset -> the vegetation fields / palette it stands for (explicit ones win)
         except ValueError as e:

@@ -1,6 +1,6 @@
 extends SceneTree
 ## U2 model preview tests. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_u2_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_u2_tests.gd
 ## Exit code 0 = all passed. Needs build/cache/model_catalog.json and the game archives (python makes the previews into a
 ## scratch folder under user://, deleted at the end; the real cache build/cache/previews is only read).
 

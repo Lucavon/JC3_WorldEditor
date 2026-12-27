@@ -2,7 +2,7 @@ extends SceneTree
 ## Live check of the in-game SCATTER BRUSH with REAL input (S3D-F; orchestrator / S3D-F only; [editor_link] + [place_tool] enabled=1, the s3d profile with jc3mod_live).
 ## O opens the selector, a model is picked, P turns the brush on, a held left button dragged across the slope paints (build/s3d/p/realinput.py drag);
 ## the release sends the stroke to the editor as ONE undo step; LiveSpawn stands every object in the game; the same with a prefab. From workspace/godot/editor:
-##   Godot_v4.7.2-stable_win64.exe --headless --path . --log-file <ABS> -s res://tests/live_pf_brush.gd -- --project=<COPY of s3d_test.jc3proj>
+##   Godot_v4.8-stable_win64.exe --headless --path . --log-file <ABS> -s res://tests/live_pf_brush.gd -- --project=<COPY of s3d_test.jc3proj>
 ## Prints "PFB PASS|FAIL <step>: <detail>". Shots go to build/s3d/f/brush/.
 
 const SPOT := Vector3(-9800.0, 1190.0, 5232.0)

@@ -2,7 +2,7 @@ extends SceneTree
 ## UX tests: the fixes after the independent role-play of the overnight features (build/reports/ux-night.md, build/reports/editor-gaps.md "UX fixes"): a search that finds nothing says what can
 ## be found; the import dialog says why there is no Roads box and takes a roads file the user picks; the ticks survive Undo ("do it again" finds them as they were); a big import has a
 ## progress card; the road check's marks have fix buttons and a real position; a double click finishes a road with the point it is on; the unticked boxes have a frame.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_ux_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_ux_tests.gd
 ## Writes only build/ux_test/.
 
 var fails := 0

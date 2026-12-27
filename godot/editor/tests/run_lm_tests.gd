@@ -1,7 +1,7 @@
 extends SceneTree
 ## LM tests: LiveObjects (core/live_objects.gd) + GameLink.stream against a stub link that answers `obj get` / `obj move` like the
 ## D1 DLL (batch replies, motion, refusals). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_lm_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_lm_tests.gd
 ## Exit code 0 = all passed. Writes only build/lm_test/.
 
 const TOKEN := "lm-token"

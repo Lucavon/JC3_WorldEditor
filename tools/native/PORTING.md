@@ -169,7 +169,7 @@ Found by RS-3 (`build/reports/opt-RS-3.md` sections 4-6):
 - `TerrainMaterialDuplexTexture`: `limit_cell_keys` looks across tile borders in the atlas, so a tile's neighbours decide its border cells.
 - `gti`, `tstart`, `tri_ids` (`rank << 8 | local`), and centre vertices appended to `Vertices2`.
 - `terrain_physics.build_tree`: `sorted(keys, key=centre)` is stable. `axis = max(range(3), key=...)`: first wins. Box centres come from Python floats through `.tolist()`. Root box rounded outward in float32.
-- zlib level 9 through `jc3-core`'s `zlib` feature. libz-sys bundles 1.3.2 and Python has 1.3.1: bytes are proved equal on 7,968 corpus buffers, and you compare the same bytes again.
+- zlib level 9 through `jc3-core`'s `zlib` feature. libz-sys bundles 1.4 and Python has 1.3.1: bytes are proved equal on 10,758 corpus buffers, and you compare the same bytes again.
 
 - **Fan quads belong to both RS-3 and RS-5.** RS-5's `plan_adaptive` / `plan_grid` own the layout (metric, rank, groups, the 256-triangle budget on a given polygon list, `ntri_q`, `tstart`, `_pack`, places, fan centres, vertex records) and `assemble` the buffers. RS-3's `fan_polygon_lists`, `mesh_loop` / `grid_loop` and `lattice` sit between them. Use RS-5's layout and `assemble` with RS-3's loop (the wiring in `crates/kern/src/patch.rs`).
 - The 7 attempts the corpus reference itself fails (a 3-texel quad needs sphere code 2) have their layout compared; the loop refuses them.

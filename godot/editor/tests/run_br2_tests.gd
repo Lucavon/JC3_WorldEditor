@@ -2,7 +2,7 @@ extends SceneTree
 ## BR2 tests: brush usability (the Brush tab starts the brush, numbers on the sliders, a 64 m default and a 2 km maximum, the
 ## Stamp and Ramp sculpt modes, Alt+click picks without painting) and the New-project dialog on a small screen (fits, scrolls,
 ## Enter = Create). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_br2_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_br2_tests.gd
 ## Exit code 0 = all passed. Writes only build/br2_test/ (a copy of hm_island's project files + a heightsrc export). The map is
 ## driven through MapView._gui_input with real mouse events.
 

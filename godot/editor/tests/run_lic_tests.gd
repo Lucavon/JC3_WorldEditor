@@ -1,7 +1,7 @@
 extends SceneTree
 ## LIC tests: Help > Licences. The list is a release's licenses/index.json (tools/release/licenses.py; the setup wizard's last page reads
 ## the same file), a developer checkout's two texts, and the running engine's own licence answers. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_lic_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_lic_tests.gd
 
 var fails := 0
 var checks := 0

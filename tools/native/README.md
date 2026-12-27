@@ -77,4 +77,4 @@ Faults for the tests: `JC3_NATIVE_FAULT=panic|crash|abort|noavx2|nodll|badabi`; 
 | `types` | `PatchContext`, `PatchId`, `ControlMesh`, `ControlQuad`, `ControlVertex`, `QuadInfoRaw`, `VertexRef`, `VertexRaw`, `TerrainPrimitive`, `QuadRecord` | The `#[repr(C)]` ones are the packed bytes |
 | `error` | `KernelError`: `Refused`, `BadInput`, `Io` | Codes 2, 3, 4 at the ABI (1 = a panic) |
 | `seam` | `case_files(kernel)`, `Case::open`, `.array::<T>(name)`, `.num(key)`, `assert_bits(what, got, want)` | Reads recorded cases, compares bits |
-| `zlib` (feature `zlib`) | `compress(src, level, &mut out)`, `version()` | `zlib.compress(data, 9)`, through libz-sys (1.3.2; bytes equal to Python's 1.3.1 on the whole corpus) |
+| `zlib` (feature `zlib`) | `compress(src, level, &mut out)`, `version()` | `zlib.compress(data, 9)`, through libz-sys (1.4; bytes equal to Python's 1.3.1 on the whole corpus) |

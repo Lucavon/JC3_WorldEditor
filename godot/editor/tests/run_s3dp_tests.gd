@@ -2,7 +2,7 @@ extends SceneTree
 ## S3D-P tests: GamePlace (core/game_place.gd), the editor side of the in-game click-to-place, without a game: its `send` is replaced by a list.
 ## Checks: the catalogue page for a query (search words, category, recents, an exact key) in the format place_tool_math.h ParseEntry reads, the
 ## thumbnail mosaic, `add` events = ONE undo step with unique names, the ground rule (ground vs world height), yaw / tilt / roll, a refused add.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_s3dp_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_s3dp_tests.gd
 
 const MODEL := "models/jc_environments/structures/military/sandbags/sandbags_sandbag01.lod"
 const MODEL2 := "models/jc_environments/structures/military/walkways/walkways_railing_cover_01_cover_2m.lod"

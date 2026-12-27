@@ -1,6 +1,6 @@
 extends SceneTree
 ## Windowed screenshots of the prefab widgets (docs/ui-guidelines.md §9 checklist; NOT headless: needs a renderer). From workspace/godot/editor:
-##   ..\Godot_v4.7.2-stable_win64.exe --path . -s res://tests/shot_pf.gd -- [--scale=1.0] [--out=build/s3d/f]
+##   ..\Godot_v4.8-stable_win64.exe --path . -s res://tests/shot_pf.gd -- [--scale=1.0] [--out=build/s3d/f]
 ## Builds a project folder under build/pf_test/shot, saves a prefab, places copies, then draws the Assets > Prefab page and the Inspector block of a
 ## copy and of a changed part into one 1280x720 window at the given Interface scale and writes PNGs (shot_pf_page.png, shot_pf_inspector.png). It
 ## opens a window for a few seconds and quits by itself.

@@ -1,7 +1,7 @@
 extends SceneTree
 ## BOOT tests: the editor starts through boot.tscn, which has no class_name dependencies; a script that cannot compile (a stale script class cache,
 ## a renamed class) shows "run start_editor.cmd" instead of a blank grey window. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_boot_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_boot_tests.gd
 
 var fails := 0
 var checks := 0

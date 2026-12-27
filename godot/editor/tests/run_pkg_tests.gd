@@ -2,7 +2,7 @@ extends SceneTree
 ## PKG tests: File > Export map package... (docs/map-packages.md). The dialog (fields, reasons, remembered author and folder, other mods of
 ## the game profile), package.py's arguments, the result toast, the action and its menu item. No process is started. Run (from
 ## workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_pkg_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_pkg_tests.gd
 
 var fails := 0
 var checks := 0

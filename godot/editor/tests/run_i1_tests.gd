@@ -1,7 +1,7 @@
 extends SceneTree
 ## I1 tests: the docked Inspector and the PropertyPanel it shares with the pop-out window: follows the selection, header, pop-out pinned,
 ## optional rows (default greyed + reset), `show_if` / `hidden`, section providers, the red JSON message. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_i1_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_i1_tests.gd
 
 var fails := 0
 var checks := 0

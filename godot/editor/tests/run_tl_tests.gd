@@ -3,7 +3,7 @@ extends SceneTree
 ##   - a headless run's GameLink / GameIni default to files that do not exist (JC3_LINK_FILE / JC3_INI_FILE override, run_godot_tests.py sets them);
 ##   - BuildRunner refuses, in a headless run, every job that runs game.py, game_link.py or build.py install / uninstall / finish-live
 ##     (exit 99, "TL-BLOCKED" in the output: tools/editor/run_godot_tests.py fails any suite that prints it).
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_tl_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_tl_tests.gd
 
 var fails := 0
 var checks := 0

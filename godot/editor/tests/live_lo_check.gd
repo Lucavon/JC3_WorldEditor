@@ -5,7 +5,7 @@ extends SceneTree
 ## `build.py build --sync-nav`, plan, `install --live`, `game_link.py sync --phase reload`, LiveSpawn.after_sync): the objects are file objects
 ## afterwards. No window, no input. [editor_link] + [place_tool] + [live_locations] on, the project installed = the project here.
 ## Run from workspace/godot/editor (orchestrator / LO session, game slot held):
-##   ..\Godot_v4.7.2-stable_win64.exe --headless --path . -s res://tests/live_lo_check.gd -- --project=<copy> [--no-settle]
+##   ..\Godot_v4.8-stable_win64.exe --headless --path . -s res://tests/live_lo_check.gd -- --project=<copy> [--no-settle]
 ## Prints "LO PASS|FAIL <step>: <detail>"; exit 1 on a fail. Shots go to build/lo/e2e/.
 
 const MODEL_A := "models/jc_environments/structures/industrial/cargo_container_a/cargo_container_a_full.lod"

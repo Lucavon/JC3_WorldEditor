@@ -5,7 +5,7 @@ extends SceneTree
 ## Checks: Camera from game (the 3D eye = the game camera), Game camera to the 3D view (the game camera arrives at the 3D pose, yaw and
 ## pitch), Follow (a game camera move is followed). Shots: the 3D view and the game from the same pose, in build/s3d/v/ingame/.
 ## Ends with `cam off` (the camera back to Rico). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64.exe --path . -s res://tests/s3dv_ingame.gd --log-file <abs path>
+##   ..\Godot_v4.8-stable_win64.exe --path . -s res://tests/s3dv_ingame.gd --log-file <abs path>
 
 var out := ""
 var main: Control

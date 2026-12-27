@@ -1,7 +1,7 @@
 extends SceneTree
 ## F1a brush core tests (core/brush.gd, tile_store.gd, tile_stroke.gd, height_source.gd, channels/height_channel.gd).
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_f1_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_f1_tests.gd
 ## Exit code 0 = all passed. Writes only build/f1_test/ (a copy of hm_island's project files and a heightsrc export).
 
 const ISLAND := "lyr_e5baced1cc46"

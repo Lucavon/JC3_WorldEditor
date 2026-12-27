@@ -206,7 +206,7 @@ func _save_if_dirty() -> bool:
 	if doc.dirty:
 		var err: Error = main.loader.save_project(doc, project_path())
 		if err != OK:
-			_say("Save failed (%s): stopping" % error_string(err), Messages.ERROR)
+			_say("Save failed (%s): stopping" % (main.loader.why if main.loader.why != "" else error_string(err)), Messages.ERROR)
 			return false
 		_say("Saved %s" % project_path())
 	return true

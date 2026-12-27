@@ -2,7 +2,7 @@ extends SceneTree
 ## WB tests: water boxes on the map (core/water_check.gd, core/ground_probe.gd, ui/map/layers/water_layer.gd,
 ## ui/map/tools/water_level_tool.gd, ui/inspector/sections/water_section.gd, water_box's yaw enum through Schemas.props_of).
 ## Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_wb_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_wb_tests.gd
 ## Exit code 0 = all passed. Uses hm_island's project files (copied to build/wb_test/) and the frozen build build/verify_n for
 ## the ground (its baked heightmap); skips the ground checks without it. The map is driven through MapView._gui_input.
 

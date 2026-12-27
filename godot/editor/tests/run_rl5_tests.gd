@@ -10,7 +10,7 @@ extends SceneTree
 ## old mod, a game that switched live roads off itself; settle-only properties; Live terrain off; edits made during a settle go again; the warm-up.
 ## Live roads are part of the live link, like Live terrain (no install / Enable step of their own, nothing parsed from the game's jc3mod.ini): the last part of `test_ui` checks it in
 ## the real main window (no Enable action or button, the one old-mod message, the quiet line of a game that switched live roads off itself).
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_rl5_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_rl5_tests.gd
 
 const LT4 = preload("res://tests/run_lt4_tests.gd")
 const TOKEN := "rl5-token"

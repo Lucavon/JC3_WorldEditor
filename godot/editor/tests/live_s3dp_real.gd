@@ -2,7 +2,7 @@ extends SceneTree
 ## Live check of the in-game click-to-place with REAL input (S3D-P wave 3; orchestrator / S3D-P only): the mouse and keyboard events come from the OS
 ## (build/s3d/p/realinput.py = SendInput into the focused game window), nothing but `place status` is asked of the harness. A RUNNING game,
 ## [editor_link] + [place_tool] enabled=1, the s3d profile with jc3mod_live. Run from workspace/godot/editor:
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/live_s3dp_real.gd -- [--project=<copy of s3d_test.jc3proj>]
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/live_s3dp_real.gd -- [--project=<copy of s3d_test.jc3proj>]
 ## The editor side is the real one: GamePlace, LiveSpawn, GameSelection AND a real PrefabService (built-in prefabs, PrefabOps.place).
 ## Prints "S3DR PASS|FAIL <step>: <detail>". Shots (full resolution, `shot --scale 1`) go to build/s3d/p/real/.
 

@@ -1,7 +1,7 @@
 extends SceneTree
 ## S3D-E tests: the 3D sculpt layer (Sculpt3dStore, Sculpt3dEdit), the live service (LiveSculpt3d) against a fake game that records every line the
 ## editor sends and replays the game's events, the map layer, the region tool, the game-bar controls and the Inspector section. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_s3e_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_s3e_tests.gd
 ## Exit code 0 = all passed. Writes only build/s3d/e/test/.
 
 var fails := 0

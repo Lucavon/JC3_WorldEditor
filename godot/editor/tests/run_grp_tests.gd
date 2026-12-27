@@ -1,7 +1,7 @@
 extends SceneTree
 ## GRP tests: reparenting keeps the world transform (the "entities vanish" bug), Ctrl+G / Ctrl+Shift+G, drag-and-drop reparenting in the tree,
 ## copy / paste of a group keeps its hierarchy, Add places into a selected group. Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_grp_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_grp_tests.gd
 
 var fails := 0
 var checks := 0

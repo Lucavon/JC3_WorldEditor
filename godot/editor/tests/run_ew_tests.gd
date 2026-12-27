@@ -3,7 +3,7 @@ extends SceneTree
 ## WorldBounds and what follows it (MapView fit / pan limit, GridLayer's cell lines, the origin row's range), HeightField's paged reads
 ## (a heightmap too big to load: same heights as reading it whole, a fixed number of resident pages, a rebuilt file noticed),
 ## TextureLru's caps, BrushLayer's visible-tile helpers.
-## Run (from workspace/godot/editor):  ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_ew_tests.gd
+## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_ew_tests.gd
 ## Writes only build/ew_test/.
 
 var fails := 0

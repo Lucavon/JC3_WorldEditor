@@ -1,7 +1,7 @@
 extends SceneTree
 ## B2 tests: the Sync chip states, the `@issue` lines (C1) and their pins on the map, the problem list in the log pane, and the split of
 ## build_play.gd (file sizes, the delegates the editor and the other suites call). Run (from workspace/godot/editor):
-##   ..\Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/run_b2_tests.gd
+##   ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_b2_tests.gd
 
 var fails := 0
 var checks := 0
