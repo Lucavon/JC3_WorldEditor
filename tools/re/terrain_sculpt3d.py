@@ -36,8 +36,20 @@ def strokes(text):
     return [json.loads(l) for l in text.splitlines() if l.strip()]
 
 
+WHOLE_STROKE = 8      # a record's `flags`: one shape of the whole stroke (crates/sculpt3d brush.rs)
+
+
+def stroke_reach(rec):
+    """How far (m) from its dabs a record without a `bbox` can change the terrain at most: the radius, the blend at the root or rim of a whole stroke
+    (crates/sculpt3d tube.rs: `param` of an extrude or a cut, else up to half the radius; at least 2 m), the grab's move, REACH."""
+    r = float(rec.get("r", 0.0))
+    if rec.get("tool") == "extrude" or int(rec.get("flags", 0)) & WHOLE_STROKE:
+        r += max((float(rec.get("param", 0.0)) if rec.get("tool") in ("extrude", "dig") else 0.0) or 0.5 * r, 2.0)
+    return r + max(math.hypot(*(d[6:9] if len(d) >= 9 else (0, 0, 0))) for d in rec["dabs"]) + REACH
+
+
 def stroke_box(rec):
-    """World (x0, z0, x1, z1) a record can change: its `bbox` when it has one, else its dabs' spheres (radius, the grab move) widened by REACH; None for a record without dabs
+    """World (x0, z0, x1, z1) a record can change: its `bbox` when it has one, else its dabs widened by `stroke_reach`; None for a record without dabs
     (e.g. optimize regions change no field)."""
     if rec.get("bbox"):
         x0, z0, x1, z1 = rec["bbox"]
@@ -45,9 +57,7 @@ def stroke_box(rec):
     dabs = rec.get("dabs") or []
     if not dabs:
         return None
-    r = float(rec.get("r", 0.0))
-    xs, zs, ms = [d[0] for d in dabs], [d[2] for d in dabs], [math.hypot(*(d[6:9] if len(d) >= 9 else (0, 0, 0))) for d in dabs]
-    m = r + max(ms) + REACH
+    xs, zs, m = [d[0] for d in dabs], [d[2] for d in dabs], stroke_reach(rec)
     return (min(xs) - m, min(zs) - m, max(xs) + m, max(zs) + m)
 
 
@@ -62,7 +72,6 @@ class Sculpt3dField:
         self.vs = float(recs[0].get("vs", VS)) if recs else VS
         self.boxes = [b for b in (stroke_box(r) for r in recs) if b]
         self._digest = hashlib.sha1(("\n".join(l.strip() for l in text.splitlines() if l.strip())).encode("utf-8")).hexdigest()
-        self.solid = Solid(self)
 
     def __getattr__(self, k):
         if k in ("base", "log", "vs", "boxes", "solid", "_digest", "_ns"):
@@ -76,6 +85,11 @@ class Sculpt3dField:
 
     def __setstate__(self, d):
         self.__dict__.update(d)
+
+    @property
+    def solid(self):
+        """(Made when asked, not kept: the two would hold each other, and with them the volume, until a garbage collection.)"""
+        return Solid(self)
 
     def native(self):
         """The kernel's sampler over this field (one replay of the log per process)."""
@@ -127,75 +141,6 @@ def wrap(H, path):
     return Sculpt3dField(H, text) if text.strip() else H
 
 
-# ---------------------------------------------------------------- live == baked (build/s3d/board/b-k-eng-one-mesher.md): the editor worker's `s3d` op
-
-class LiveSculpt:
-    """The touched LOD 9 patches of a build with the editor's current op log, made by the build's own call (`terrain_gen.prepare` on the build's
-    saved LOD 9 pass with `--sculpt3d` = that log, then `patch_split` + `write_patch_ladder` per patch, as `terrain_gen._job` does), so a payload
-    IS the file the next build writes for that patch (no second mesher or writer; tools/re/lt_live.py `s3d`). LOD 10-12 (the column top seen
-    from afar) wait for the settle build, as live terrain's do."""
-
-    def __init__(self):
-        self.key = None
-        self.a = self.H = None
-
-    def ready(self, build_dir, log, out):
-        import lt_ground
-        import terrain_gen as tg
-        import worldlayout
-        argv = lt_ground.pass_argv(build_dir, 9)
-        if argv is None:
-            raise RuntimeError("%s has no saved terrain pass (work/terrain/gen_*.args.json): build once with this version" % build_dir)
-        argv = lt_ground.with_overrides(argv, {})
-        if "--sculpt3d" in argv:
-            i = argv.index("--sculpt3d")
-            argv = argv[:i] + argv[i + 2:]
-        argv = [os.path.abspath(out)] + argv[1:] + ["--sculpt3d", os.path.abspath(log)]
-        st = os.stat(log)
-        key = (tuple(argv), st.st_mtime_ns, st.st_size)
-        if key != self.key:
-            w = lt_ground.run_world(argv)
-            if w != worldlayout.env():
-                worldlayout.from_env(w)
-            self.a, _opts, self.H = tg.prepare(argv)
-            self.key = key
-        return self
-
-    def touched(self, since=None):
-        """LOD 9 patches (px, pz) whose cache box a stroke with n > since reaches (all strokes when since is None; a record without "n" counts by its line)."""
-        import terrain_gen as tg
-        import worldlayout
-        H = self.H
-        if not isinstance(H, Sculpt3dField):
-            return []
-        m, size = tg.CACHE_MARGIN[9], 512.0
-        out = set()
-        for i, rec in enumerate(strokes(H.log)):
-            if since is not None and int(rec.get("n", i + 1)) <= since:      # (the editor numbers its records; a scripted log counts by line)
-                continue
-            b = stroke_box(rec)
-            if b is None:
-                continue
-            (a0, b0), (a1, b1) = worldlayout.patch_of(b[0] - m, b[1] - m, size), worldlayout.patch_of(b[2] + m, b[3] + m, size)
-            out |= {(px, pz) for px in range(a0, a1 + 1) for pz in range(b0, b1 + 1)}
-        return sorted(out)
-
-    def build(self, patches):
-        """[(px, pz, path, sha1)] of the patches written into the out folder."""
-        import terrain_gen as tg
-        res = []
-        for px, pz in patches:
-            split, _flags = tg.patch_split(self.a, self.H, 9, px, pz)
-            tg.native_patch.job_begin()
-            try:
-                dst, _st, _note = tg.write_patch_ladder(self.a, 9, px, pz, self.H, split)
-            finally:
-                tg.native_patch.job_end()
-            with open(dst, "rb") as f:
-                res.append((px, pz, dst, hashlib.sha1(f.read()).hexdigest()))
-        return res
-
-
 # ---------------------------------------------------------------- the scripted sample (S3D-B item 5): strokes made by the kernel's own brushes
 
 class _Brush(ctypes.Structure):
@@ -208,12 +153,10 @@ class _Dab(ctypes.Structure):
     _fields_ = [("p", ctypes.c_double * 3), ("n", ctypes.c_double * 3), ("d", ctypes.c_double * 3)]
 
 
-TOOLS = ["add", "dig", "inflate", "deflate", "smooth", "flatten", "pinch", "crease", "grab", "noise", "fill", "carve", "tunnel", "optimize"]
-
-
 def kernel_strokes(strokes_in, vs=VS):
-    """Runs strokes through the kernel's brushes and returns their op-log lines. strokes_in: [(tool, {radius, strength, hardness, param, shape}, [(p, n), ...])]."""
+    """Runs strokes through the kernel's brushes and returns their op-log lines. strokes_in: [(tool, {radius, strength, hardness, param, shape, flags}, [(p, n), ...])]."""
     import native
+    from native_sculpt3d import TOOLS
     d = native.lib()
     vp = ctypes.c_void_p
     d.s3d_create.argtypes, d.s3d_create.restype = (ctypes.c_double, ctypes.POINTER(vp)), ctypes.c_int32
@@ -228,7 +171,7 @@ def kernel_strokes(strokes_in, vs=VS):
     try:
         for tool, o, dabs in strokes_in:
             b = _Brush(tool=TOOLS.index(tool), shape=1 if o.get("shape", "capsule") == "capsule" else 0, falloff=0, radius=o["radius"], strength=o.get("strength", 1.0),
-                       hardness=o.get("hardness", 0.8), param=o.get("param", 0.0))
+                       hardness=o.get("hardness", 0.8), param=o.get("param", 0.0), flags=o.get("flags", 0))
             if d.s3d_stroke_begin(v, ctypes.byref(b)):
                 raise RuntimeError("s3d_stroke_begin failed")
             for p, n in dabs:
@@ -375,6 +318,7 @@ def preview(build_dir, out_dir, step=2.0, cell=None):
     bilinear ground (the build reads the heightmap itself); the settle's exact patch (op s3d) replaces it.
     cell = (CX, CZ): only that 4096 m cell from the build extent's minimum corner (a 65 km world gridded whole is 4.3 GB; one cell 16 MB)."""
     import lt_ground
+    import native_patch
     import terrain_gen as tg
     import terrain_mesh_adaptive as tma
     import worldlayout
@@ -393,12 +337,14 @@ def preview(build_dir, out_dir, step=2.0, cell=None):
         H = _Cell(H, H.x0 + int(cell[0]) * 4096, H.z0 + int(cell[1]) * 4096, 4096)
     g = ground(H, os.path.join(out_dir, "ground.raw"), step)
     a10 = lt_ground.pass_argv(build_dir, 10)                   # live LOD 10 (kind 3): its ring is the LOD 10 pass's grid
-    grid10 = int(a10[a10.index("--grid") + 1]) if a10 and "--grid" in a10 else 16
+    grid10 = tg.sculpt_grid(int(a10[a10.index("--grid") + 1]) if a10 and "--grid" in a10 else 16)
     spec = {"v": 1, "build": os.path.abspath(build_dir),
             "ground": dict(zip(("path", "cols", "rows", "x0", "z0", "step", "north_up", "key"), g)),
             "mesh": {"budget": int(tg.MESH["budget"]), "tol": float(tg.MESH["tol"]), "directions": tg.MESH["directions"], "diagonal": "best",
                      "tan_from": math.tan(math.radians(tma.SLOPE_FROM)), "tan_to": math.tan(math.radians(tma.SLOPE_TO)), "mode": tg.MESH["mode"],
                      "grid_lod10": grid10}}
+    ptype, lists, lens = native_patch.projections(tg)           # the build's limit of 4 materials per texel cell, for the live patches
+    spec["projections"] = {"types": ptype.tolist(), "lists": lists.ravel().tolist(), "lens": lens.tolist()}
     c10 = colour10(build_dir, out_dir)                          # live LOD 10 colour (S3D-ENG): the build's own LOD 10 colour
     if c10 is not None:
         spec["colour10"] = dict(zip(("path", "cols", "rows", "x0", "z0", "step"), c10))

@@ -5,6 +5,8 @@ use crate::brush::{Brush, Dab};
 use crate::ground::{Columns, Ground};
 use crate::hash::{FxMap, FxSet};
 use crate::{fdiv, B, B3, V3};
+use jc3_core::memo::Memo;
+use rayon::prelude::*;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -66,6 +68,23 @@ pub struct Stroke {
     pub dabs: Vec<Dab>,
     pub before: FxMap<[i32; 3], Option<Brick>>,
     pub opt: Vec<OptRegion>,
+    /// The brick box (inclusive) of what the last `Volume::dabs` changed.
+    pub(crate) changed: Option<[i32; 6]>,
+    /// The bricks a whole stroke's points make otherwise than they are stored, without specks (`loose.rs`).
+    pub(crate) raw: FxMap<[i32; 3], Option<Brick>>,
+    /// A whole stroke's working state (`whole.rs`).
+    pub(crate) whole: Option<Box<crate::whole::Whole>>,
+}
+
+impl Stroke {
+    /// Bricks `lo..=hi` changed.
+    pub(crate) fn touched(&mut self, lo: [i32; 3], hi: [i32; 3]) {
+        let b = self.changed.get_or_insert([lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]);
+        for c in 0..3 {
+            b[c] = b[c].min(lo[c]);
+            b[c + 3] = b[c + 3].max(hi[c]);
+        }
+    }
 }
 
 /// A dense block of samples gathered from the volume (stored bricks, the ground elsewhere): lattice points
@@ -136,6 +155,8 @@ pub struct Volume {
     pub undo: Vec<Delta>,
     pub redo: Vec<Delta>,
     pub undo_limit: usize,
+    /// Deltas pushed on the undo stack so far (a stroke that changed nothing pushes none): how far back a line of a replayed log lies.
+    pub pushed: u64,
     /// The LOD 10 pass's grid (`terrain.grid_lod10`): the ring of a live LOD 10 preview is that grid's cells (`preview::patch_preview`). From
     /// preview.json `mesh.grid_lod10`; 16 = the builder's default.
     pub lod10_grid: usize,
@@ -147,6 +168,8 @@ pub struct Volume {
     /// The brick box of every stored brick (bx0, by0, bz0, bx1, by1, bz1, inclusive), None = nothing stored; unset = stale (a brick changed).
     /// Computed from the bricks alone when asked (`solid.rs`), so it never depends on the history; read without a lock by the mesher's threads.
     pub(crate) bbox: std::sync::OnceLock<Option<[i32; 6]>>,
+    /// The mesher's searches, kept from one meshing of the volume to the next (`keep_searches`; None: every meshing asks the field anew).
+    pub(crate) memo: Option<Box<Memo>>,
 }
 
 /// The most memory the undo history of a volume holds (brick copies before and after each stroke).
@@ -182,13 +205,27 @@ impl Volume {
             undo: Vec::new(),
             redo: Vec::new(),
             undo_limit: 256,
+            pushed: 0,
             lod10_grid: 16,
             colour10: None,
             stroke: None,
             dirty: FxSet::default(),
             pool: None,
             bbox: std::sync::OnceLock::from(None),
+            memo: None,
         })
+    }
+
+    /// Keep the mesher's searches between two meshings (the live edit's: a step meshes only what it changed). The meshes stay the same, bit for bit.
+    pub fn keep_searches(&mut self, on: bool) {
+        self.memo = on.then(|| Box::new(Memo::new(self.vs * B as f64, self.vs)));
+    }
+
+    /// The kept searches, without the ones a change since the last meshing can alter. The preview calls it before it meshes.
+    pub(crate) fn ready_searches(&self) {
+        if let Some(m) = self.memo.as_ref().filter(|m| !m.holds()) {
+            m.ready();
+        }
     }
 
     /// Replace the ground by a height grid (f32 world heights, `cols` x `rows`, (x0, z0) = the minimum-x, minimum-z sample, `step` m,
@@ -207,7 +244,7 @@ impl Volume {
         }
         self.ground = Ground::Grid(crate::ground::Grid { data, cols, rows, x0, z0, step, north_up: true });
         self.ground_key = key;
-        self.ground_gen += 1;
+        self.new_ground();
         Ok(())
     }
 
@@ -263,7 +300,7 @@ impl Volume {
             return Ok((None, false));
         }
         let (step, gx0, gz0) = (g.step, g.x0, g.z0);
-        self.ground_gen += 1;
+        self.new_ground();
         let b = [gx0 + lo[0] as f64 * step, gz0 + lo[1] as f64 * step, gx0 + hi[0] as f64 * step, gz0 + hi[1] as f64 * step];
         // a column's ground reads the bilinear grid (one step) and the slope one voxel either side
         let m = step + self.vs;
@@ -274,6 +311,13 @@ impl Volume {
         });
         self.dirty_box([b[0] - m, 0.0, b[1] - m], [b[2] + m, 0.0, b[3] + m]);
         Ok((Some(b), stale))
+    }
+
+    pub(crate) fn new_ground(&mut self) {
+        self.ground_gen += 1;
+        if let Some(m) = &self.memo {
+            m.forget();
+        }
     }
 
     /// Worker threads for meshing (0 = rayon's global pool), at most `MAX_THREADS`; a pool the OS refuses falls back to the global one.
@@ -314,6 +358,7 @@ impl Volume {
             if !s.before.contains_key(&key) {
                 s.before.insert(key, self.bricks.get(&key).cloned());
             }
+            s.touched(key, key);
         }
         self.put_raw(key, brick);
     }
@@ -321,6 +366,11 @@ impl Volume {
     pub(crate) fn put_raw(&mut self, key: [i32; 3], brick: Option<Brick>) {
         self.bbox = std::sync::OnceLock::new();
         let col = [key[0], key[2]];
+        if self.memo.is_some() && self.bricks.get(&key) != brick.as_ref() {
+            let layers = self.columns.get(&col).map_or(0, |c| c.len());
+            let column = if brick.is_some() { layers == 0 } else { layers == 1 };
+            self.memo.as_ref().expect("a memo").touch(key, column);
+        }
         match brick {
             Some(b) => {
                 self.bricks.insert(key, b);
@@ -414,6 +464,11 @@ impl Volume {
     /// `gather` with the ground's columns already computed (`Columns::strided` for the same i0, k0, nx, nz, st).
     #[allow(clippy::too_many_arguments)]
     pub fn gather_cols(&self, cols: &Columns, i0: i32, j0: i32, k0: i32, nx: usize, ny: usize, nz: usize, st: i32) -> Dense {
+        self.gather_of(cols, [i0, j0, k0], [nx, ny, nz], st, |k| self.bricks.get(k))
+    }
+
+    /// `gather_cols` over any bricks: `brick` = the one stored under a key of the column index, None = the ground.
+    pub(crate) fn gather_of<'a>(&self, cols: &Columns, [i0, j0, k0]: [i32; 3], [nx, ny, nz]: [usize; 3], st: i32, brick: impl Fn(&[i32; 3]) -> Option<&'a Brick>) -> Dense {
         let vs = self.vs;
         let mut v = vec![0i16; nx * ny * nz];
         // the ground, column by column
@@ -433,7 +488,7 @@ impl Volume {
             for bz in bz0..=bz1 {
                 let Some(layers) = self.columns.get(&[bx, bz]) else { continue };
                 for &by in layers.range(by0..=by1) {
-                    let brick = &self.bricks[&[bx, by, bz]];
+                    let Some(brick) = brick(&[bx, by, bz]) else { continue };
                     // lattice samples of this brick on the stride and inside the block
                     let first = |b: i32, o: i32| {
                         let lo = (b * B).max(o);
@@ -476,6 +531,16 @@ impl Volume {
 
     /// The field (m) at a world point, trilinear over the lattice.
     pub fn field(&self, p: V3) -> f64 {
+        self.field_of(p, |k| self.bricks.get(k))
+    }
+
+    /// `field` as it was before the stroke being drawn.
+    pub fn field_before(&self, p: V3) -> f64 {
+        self.field_of(p, |k| self.brick_before(k))
+    }
+
+    #[inline(always)]
+    fn field_of<'a>(&'a self, p: V3, brick: impl Fn(&[i32; 3]) -> Option<&'a Brick>) -> f64 {
         // the same values and arithmetic as `gather(i, j, k, 2, 2, 2, 1).trilinear(l)`, bit for bit, without its allocations: the
         // patch mesher asks hundreds of thousands of points per patch
         let vs = self.vs;
@@ -488,7 +553,7 @@ impl Volume {
             let (a, b, e) = (i + (c & 1) as i32, j + ((c >> 1) & 1) as i32, k + ((c >> 2) & 1) as i32);
             let key = [fdiv(a, B), fdiv(b, B), fdiv(e, B)];
             if key != last.0 {
-                last = (key, self.bricks.get(&key));
+                last = (key, brick(&key));
             }
             match last.1 {
                 Some(br) => q[c] = br.get((a.rem_euclid(B) + B * b.rem_euclid(B) + B * B * e.rem_euclid(B)) as usize),
@@ -560,20 +625,13 @@ impl Volume {
         if self.stroke.is_some() {
             self.end_stroke();
         }
-        self.stroke = Some(Stroke { brush, dabs: Vec::new(), before: FxMap::default(), opt: Vec::new() });
+        self.stroke = Some(Stroke { brush, dabs: Vec::new(), before: FxMap::default(), opt: Vec::new(), changed: None, raw: FxMap::default(), whole: None });
     }
 
     /// Apply one dab of the current stroke. A refused dab (bad numbers, too large: `brush::apply`) changes nothing and is not
     /// recorded, so the op log never holds one; Err says why. No stroke: nothing.
     pub fn dab(&mut self, dab: Dab) -> Result<(), String> {
-        let Some(s) = &self.stroke else { return Ok(()) };
-        let brush = s.brush;
-        let prev = s.dabs.last().copied();
-        crate::brush::apply(self, &brush, &dab, prev.as_ref())?;
-        if let Some(s) = &mut self.stroke {
-            s.dabs.push(dab);
-        }
-        Ok(())
+        self.dabs(&[dab])
     }
 
     /// Close the stroke: its delta goes on the undo stack (none if it changed nothing). Returns the stroke (brush + dabs).
@@ -591,6 +649,7 @@ impl Volume {
         }
         if !d.bricks.is_empty() || !d.opt.is_empty() {
             self.undo.push(d);
+            self.pushed += 1;
             // at most `undo_limit` strokes and UNDO_BYTES of brick copies (a 64 m stroke holds ~100 MB); the newest always stays
             let bytes = |d: &Delta| d.bricks.iter().map(|(_, a, b)| 32 + a.as_ref().map_or(0, Brick::bytes) + b.as_ref().map_or(0, Brick::bytes)).sum::<usize>();
             let mut total: usize = self.undo.iter().map(bytes).sum();
@@ -601,6 +660,23 @@ impl Volume {
             self.redo.clear();
         }
         Some((s.brush, s.dabs))
+    }
+
+    /// Whether the newest stroke moved the surface anywhere by `least` m or more (a wall wiped over level ground is a stroke, and nothing one could see).
+    pub fn moved(&self, least: f64) -> bool {
+        let Some(d) = self.undo.last() else { return false };
+        let least = crate::ground::quant(least, self.vs) as i32;
+        let near = crate::ground::quant(self.vs, self.vs) as i32; // (samples beside the surface, as it was or as it is)
+        d.bricks.par_iter().any(|(k, before, after)| {
+            let at = k.map(|c| c * B);
+            let n = B as usize;
+            let cols = Columns::strided(&self.ground, self.vs, at[0], at[2], n, n, 1);
+            let [a, b] = [before, after].map(|br| self.gather_of(&cols, at, [n; 3], 1, |_| br.as_ref()));
+            a.v.iter().zip(&b.v).any(|(&a, &b)| {
+                let (a, b) = (a as i32, b as i32);
+                (a - b).abs() >= least && (a.abs() <= near || b.abs() <= near || (a > 0) != (b > 0))
+            })
+        })
     }
 
     pub fn undo(&mut self) -> bool {

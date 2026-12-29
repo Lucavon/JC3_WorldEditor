@@ -19,7 +19,24 @@ static func slug(s: String) -> String:
 
 ## Where the merger published the last install of the project: special-mods/<slug> next to the game (= what the game runs now).
 static func installed_dir(project_name: String) -> String:
-	return BuildRunner.workspace().path_join("..").path_join("special-mods").path_join(slug(project_name)).simplify_path()
+	return mod_dir(slug(project_name))
+
+
+## The published folder of a mod ("" = the game this workspace lies in; tests pass a stand-in).
+static func mod_dir(mod: String, game_dir: String = "") -> String:
+	return (game_dir if game_dir != "" else Paths.game_dir()).path_join("special-mods").path_join(mod).simplify_path()
+
+
+## The mods of the game's editor profile (what the merger puts into the game), in their order.
+static func profile_mods(game_dir: String = "") -> Array:
+	return mods_of((game_dir if game_dir != "" else Paths.game_dir()).path_join("special-mods/profiles/editor.json"))
+
+
+## The mods of a profile file ([] = there is none, or it cannot be read).
+static func mods_of(profile_json: String) -> Array:
+	var prof = JSON.parse_string(FileAccess.get_file_as_string(profile_json)) if FileAccess.file_exists(profile_json) else null
+	var mods = prof.get("mods") if prof is Dictionary else null
+	return (mods as Array).filter(func(m: Variant) -> bool: return m is String) if mods is Array else []
 
 
 static func plan_path(build_dir: String) -> String:
@@ -33,6 +50,8 @@ static func live_plan_args(map, build_dir: String = "") -> Array:
 	var out: Array = ov.roads.plan_args() if ov != null and ov.get("roads") != null else []
 	if ov != null and ov.get("spawner") != null and build_dir != "":
 		out.append_array(ov.spawner.plan_args(build_dir))  # LO blink fix: props locations the game already shows exactly
+	if ov != null and ov.get("bake") != null and build_dir != "":
+		out.append_array(ov.bake.plan_args(build_dir))  # the terrain patches the game already shows exactly
 	return out
 
 
@@ -40,31 +59,43 @@ static func live_plan_args(map, build_dir: String = "") -> Array:
 ## and fills in the `--live` arguments (`before_plan`); the caller sets `after`.
 static func plan_job(installed: String, build_dir: String, map) -> Dictionary:
 	var job := BuildRunner.py_job("plan the live update", "tools/editor/build.py", ["plan", installed, build_dir, "--json", plan_path(build_dir), "--quiet"])
-	job["before"] = before_plan(map, build_dir, job, job["args"])
+	job["before"] = before_plan(map, build_dir, job, job["args"], installed)
 	return job
 
 
 ## R2a (RL doc 3.1): the `before` step of the live plan job: the roads location files the game already holds exactly are asked for (`rl status` -> the worker's `roads_held`), and the
 ## job's arguments become `base_args` + every `--live` the road service knows then (the graph, those files). The step always says ok: it never stops the flow. Invalid = no road service.
-static func before_plan(map, build_dir: String, job: Dictionary, base_args: Array) -> Callable:
+static func before_plan(map, build_dir: String, job: Dictionary, base_args: Array, installed := "") -> Callable:
 	var ov = map.get("game_overlay") if map != null else null
-	if ov == null or (ov.get("roads") == null and ov.get("spawner") == null):
+	if ov == null or (ov.get("roads") == null and ov.get("spawner") == null and ov.get("bake") == null):
 		return Callable()
-	if ov.get("roads") == null:
-		return func(done: Callable) -> void:
-			job["args"] = base_args + live_plan_args(map, build_dir)
-			done.call(true, "")
+	var ask: Array = []  # the services that ask the game, one after the other
+	for s in ["roads", "bake"]:
+		if ov.get(s) != null:
+			ask.append(ov.get(s).ask_held)
+	if ov.get("roads") != null and ov.get("bake") != null:
+		ov.bake.before_new = ov.roads.take_deleted.bind(installed, build_dir)
 	return func(done: Callable) -> void:
-		ov.roads.ask_held(build_dir, func() -> void:
+		_each(ask, build_dir, func() -> void:
 			job["args"] = base_args + live_plan_args(map, build_dir)
 			done.call(true, ""))
+
+
+## Calls each `ask(build_dir, done)` once the one before it is done, then `then`.
+static func _each(ask: Array, build_dir: String, then: Callable) -> void:
+	if ask.is_empty():
+		then.call()
+		return
+	(ask[0] as Callable).call(build_dir, func() -> void: _each(ask.slice(1), build_dir, then))
 
 
 ## RL-5c: the `before` step of every build job: the live road worker (LiveRoads) lets go of the road layer's ground files it memory-maps, because a
 ## build cannot replace a mapped file on Windows. An invalid Callable (no live roads service, or a map without one) = nothing to wait for.
 static func before_build(map) -> Callable:
 	var ov = map.get("game_overlay") if map != null else null
-	return ov.roads.release if ov != null and ov.get("roads") != null else Callable()
+	if ov == null or ov.get("bake") == null:
+		return ov.roads.release if ov != null and ov.get("roads") != null else Callable()
+	return ov.release_build
 
 
 ## Reads the plan document written by `build.py plan --json`; {} when missing / invalid.
@@ -288,21 +319,14 @@ static func probe_job(title: String, script: String, args: Array, after: Callabl
 ## Names of OTHER mods in the game's editor profile that cover cells of `cells` ("12_XX_ZZ"): two islands on one spot. The cells of a mod
 ## come from the manifest of the build it was published from (mod.json "build"), else the origin in its description.
 static func conflicting_mods(project_name: String, cells: Array, game_dir: String = "") -> Array:
-	var game := game_dir if game_dir != "" else BuildRunner.workspace().path_join("..")  # tests pass a fixture folder
-	var pf := game.path_join("special-mods/profiles/editor.json")
 	var out: Array = []
-	if not FileAccess.file_exists(pf):
-		return out
-	var prof = JSON.parse_string(FileAccess.get_file_as_string(pf))
-	if not (prof is Dictionary):
-		return out
 	var me := slug(project_name)
-	for m in prof.get("mods", []):
-		if str(m) == me:
+	for m: String in profile_mods(game_dir):
+		if m == me:
 			continue
-		for c in mod_cells(game.path_join("special-mods").path_join(str(m))):
+		for c in mod_cells(mod_dir(m, game_dir)):
 			if cells.has(c):
-				out.append(str(m))
+				out.append(m)
 				break
 	return out
 

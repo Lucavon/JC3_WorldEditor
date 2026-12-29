@@ -50,6 +50,8 @@ Curve JSON: {"kind": "rail"|"road", "points": [[x, y, z], ...] (closed loop of c
              optional "preset": road preset name (schema/constants/road_classes.json), "width_scale"/"width_scales": the road's
              size width / 2 x scale is the half width when "half_width" is absent (curve_half_width); a dirt / gravel / mud preset
              has no asphalt material by default
+             optional "pins" (following roads): [[x, y, z], ...] points held on the floor nearest y where the 3D sculpt gives several; "beds" (the
+             stretches on sculpted ground) and "caves" (those under rock) are written by `follow`;
              optional "tunnels" (graded roads): "auto" (default: deep stretches are bored, RD-11) or "off"; "bores" is written by
              the `bores` command ([{"line": [[x, y, z], ...], "r": m, "floor": fraction}]): no bed, corridor or road rule there
              optional "closed": false = open polyline (first to last point; ends without a junction are dead ends);
@@ -61,6 +63,7 @@ the mesh edge. Its border must not be a step: LOD 9 material texels are 2.67 m (
 from bilinear-weighted sums of the 4 nearest texels, so a 0.5 m soft edge snaps to the texel grid (stair steps, docs/roads.md
 §6). "ramp" makes the edge linear across ~2 texels, which the bilinear interpolation reproduces as a smooth curve.
 """
+import collections
 import copy
 import json
 import math
@@ -571,10 +574,10 @@ def curve_tunnels(cv):
     return cv.get("kind") == "road" and not curve_follows(cv) and cv.get("tunnels", "auto") != "off"
 
 
-def bore_radius(cv):
-    """The bore's radius: its flat floor (at TUNNEL_FLOOR x r under the axis) is the road's strip wide (mesh half width + 1 m each side,
+def bore_radius(cv, past=1.0):
+    """The bore's radius: its flat floor (at TUNNEL_FLOOR x r under the axis) is the road's strip wide (mesh half width + `past` m each side, 1 =
     the bake's flat strip): r = (half + 1) / sqrt(1 - f^2). Asphalt 2 Lanes (12 m mesh): r 7.64 m, floor 14 m, crown 10.7 m over it."""
-    return (curve_half_width(cv) + 1.0) / math.sqrt(1.0 - TUNNEL_FLOOR ** 2)
+    return (curve_half_width(cv) + past) / math.sqrt(1.0 - TUNNEL_FLOOR ** 2)
 
 
 def _frame(D):
@@ -656,13 +659,13 @@ def bore_of(cv, D, k0, k1):
     return {"line": np.round(D[idx], 3).tolist(), "r": round(bore_radius(cv), 3), "floor": TUNNEL_FLOOR}
 
 
-def bore_stroke(bore, D, k0, k1, cv):
+def bore_stroke(bore, D, k0, k1, cv, step=TUNNEL_STEP, **more):
     """The sculpt kernel's op-log record of a bore (docs/sculpt3d.md "Files"; tool tunnel, capsule): dabs every TUNNEL_STEP m along the
     road from r m before the portal to r m past the other (the round ends lie in the open cut), the axis TUNNEL_FLOOR x r over the floor
-    (the floor = the road's bed, as the bake's strip)."""
+    (the floor = the road's bed, as the bake's strip). step: m between two dabs; more: keys of the record that differ (bed_strokes)."""
     r = bore["r"]
     a, b = max(0, k0 - int(math.ceil(r))), min(len(D), k1 + int(math.ceil(r)))
-    idx = np.unique(np.r_[np.arange(a, b, int(TUNNEL_STEP)), b - 1])
+    idx = np.unique(np.r_[np.arange(a, b, int(step)), b - 1])
     tg, _ = _frame(D)
     up = D[idx, 1] - curve_bed(cv) + TUNNEL_FLOOR * r
     dabs = [[round(float(D[i, 0]), 3), round(float(u), 3), round(float(D[i, 2]), 3), round(float(tg[i, 0]), 4), 0.0, round(float(tg[i, 1]), 4)]
@@ -671,7 +674,59 @@ def bore_stroke(bore, D, k0, k1, cv):
     return {"v": 1, "vs": TUNNEL_VOXEL, "tool": "tunnel", "shape": "capsule", "falloff": "smooth", "r": r, "s": 1.0, "hard": TUNNEL_HARD,
             "param": TUNNEL_FLOOR, "bbox": [round(float(X.min()) - r, 2), round(float(Z.min()) - r, 2), round(float(X.max()) + r, 2),
                                            round(float(Z.max()) + r, 2)],
-            "road": cv.get("name"), "dabs": dabs}
+            "road": cv.get("name"), "dabs": dabs, **more}
+
+
+BED_FLAG = 4                # the kernel's TUNNEL_BED: the stroke also fills under its floor
+BED_PAST = 4.0              # m a bed is flat past the road's edge: the LOD 9 mesh has triangles of up to 8 m, and the game's collision and the drape of a road's
+#                             first and last segment (RL_roads_live.md, GenerateRoad) use that mesh. With 1 m it fell away from 4 m off the centre line on, up to
+#                             1.4 m at the road's edge, and a road's end hung down the rock's side (seen in the game, 2026-12-28)
+BED_STEP = 1.0              # m between a bed's dabs: in a climbing bend each piece of floor is level across its own direction, so long pieces tilt
+
+
+def bed_strokes(cvs, nets):
+    """The strokes that plane the roads' strips into sculpted ground (the curves' `"beds"`, follow_curves): one tunnel stroke with BED_FLAG per bed, from
+    a radius before it to a radius past it but not into a stretch under rock, [(curve index, op-log record)] in curve order. Where a road simply ends
+    on the rock, the bed goes on BED_PAST m at the end's slope, as it does past the road's edges. They are replayed
+    after the layer's own strokes (steps/sculpt3d.py, lt_live.py), which make the ground they lie in."""
+    out = []
+    nodes = collections.Counter(key for net in nets for key in net["keys"].values())
+    for k, (cv, net) in enumerate(zip(cvs, nets)):
+        if not cv.get("beds"):
+            continue
+        D = curve_dense(cv, 1.0, net)
+        m = [_along(cv, [bed], D, ends=0.75) for bed in cv["beds"]]
+        roof = in_bore(cv, D)
+        r = round(bore_radius(cv, BED_PAST), 3)
+        D, m, roof = _past_ends(cv, net, nodes, D, m, roof)
+        for bed, m in zip(cv["beds"], m):
+            for k0, k1 in zip(*np.flatnonzero(np.diff(np.r_[0, m.astype(np.int8), 0])).reshape(-1, 2).T):
+                more = int(math.ceil(r))
+                lo, hi = np.flatnonzero(roof[max(0, k0 - more):k0]), np.flatnonzero(roof[k1:k1 + more])
+                lo = max(0, k0 - more) + int(lo[-1]) + 1 if len(lo) else 0
+                hi = k1 + int(hi[0]) if len(hi) else len(D)
+                st = bore_stroke({"r": r}, D[lo:hi], int(k0) - lo, int(k1) - lo, cv, BED_STEP, flags=BED_FLAG, vs=bed["vs"])
+                out.append((k, st))
+    return out
+
+
+def _past_ends(cv, net, nodes, D, on, roof):
+    """bed_strokes' samples with BED_PAST m more past each end of an open road that lies on a bed and that no other road goes on from: straight, at the
+    end's slope. Without them the rock starts right behind the last bit of asphalt, and the terrain mesh cuts into it (seen in the game, 2026-12-29)."""
+    if curve_closed(cv):
+        return D, on, roof
+    last = len(net["points"]) - 1
+    joined = {point_index(cv, j.get("at"), "junction at") for j in cv.get("junctions") or []}
+    for p in (last, 0):
+        e, i = (len(D) - 1, len(D) - 2) if p else (0, 1)
+        if p in joined or nodes[net["keys"].get(p)] > 1 or roof[e] or not any(m[e] for m in on):
+            continue
+        step = (D[e] - D[i]) / np.hypot(*(D[e] - D[i])[[0, 2]])
+        more = D[e] + step * np.arange(1.0, BED_PAST + 1.0)[:, None]
+        join = (lambda a, b: np.concatenate([a, b])) if p else (lambda a, b: np.concatenate([b[::-1], a]))
+        D, roof = join(D, more), join(roof, np.zeros(len(more), bool))
+        on = [join(m, np.full(len(more), m[-1 if p else 0])) for m in on]
+    return D, on, roof
 
 
 def has_bores(cv):
@@ -682,9 +737,20 @@ def has_bores(cv):
 def in_bore(cv, D, inset=0.0):
     """True where a dense sample (x, _, z) of the curve lies in one of its bores (or caves): its nearest point on the bore's line is more than `inset` m
     from either end of it and lies within the road's strip + 2 m (the same test for any sampling of the curve, as on_structure's)."""
+    return _along(cv, (cv.get("bores") or []) + (cv.get("caves") or []), D, inset)   # (caves: a follow road under the layer's own 3D sculpt, sculpt3d_surface)
+
+
+def on_sculpt(cv, D):
+    """True where a dense sample of the curve lies on sculpted ground (its `"beds"`, sculpt3d_surface.Surfaces.beds), the beds' ends too (a road may
+    end on the rock)."""
+    return _along(cv, cv.get("beds") or [], D, ends=0.75)
+
+
+def _along(cv, stretches, D, inset=0.0, ends=0.0):
+    """True where a dense sample of the curve lies along one of `stretches` (records with a `line`); see in_bore. ends: so does one this close (m) to it."""
     m = np.zeros(len(D), bool)
     w = curve_half_width(cv) + 2.0
-    for bo in (cv.get("bores") or []) + (cv.get("caves") or []):     # (caves: a follow road under the layer's own 3D sculpt, sculpt3d_surface)
+    for bo in stretches:
         L = np.asarray(bo["line"], float)[:, [0, 2]]
         if len(L) < 2:
             continue
@@ -702,13 +768,15 @@ def in_bore(cv, D, inset=0.0):
         j = np.argmin(d, axis=1)
         sa = cum[j] + t[np.arange(len(Q)), j] * np.sqrt(ln[j])
         e = max(float(inset), 1e-3)
-        m[near] |= (d[np.arange(len(Q)), j] < w) & (sa > e) & (sa < cum[-1] - e)
+        dj = d[np.arange(len(Q)), j]
+        m[near] |= (dj < w) & (sa > e) & (sa < cum[-1] - e) | (dj < ends)
     return m
 
 
 def off_ground(cv, D, portal=0.0):
-    """Dense samples with no bed under them: on a bridge deck (on_structure) or in a bore (in_bore). The bake, the corridor sites and the
-    road rules leave these stretches alone. `portal`: a bore starts this far inside its ends (the corridor sites: TUNNEL_PORTAL_PAD)."""
+    """Dense samples with no road ground of their own: on a bridge deck (on_structure) or in a bore (in_bore). The bake, the corridor sites and the
+    road rules leave these stretches alone. `portal`: a bore starts this far inside its ends (the corridor sites: TUNNEL_PORTAL_PAD). The bake
+    and the rules leave a stretch on sculpted ground alone too (on_sculpt); the sites do not: its road is the top, cleared and bare as any."""
     return on_structure(cv, D) | in_bore(cv, D, portal)
 
 
@@ -737,7 +805,8 @@ def bore_curves(hm, cvs, nets, log=print):
 def cmd_bores(hm_path, curves, opts):
     """bores <pads.npy> <curve.json>... --cell CX,CZ [--strokes OUT.jsonl]: bore_curves on the curve files: each file gets its `"bores"`
     (removed when none; rewritten in place like `follow`'s, and only when that changes it), OUT one tunnel stroke per bore (an op-log line,
-    in curve order; an empty file when there is none)."""
+    in curve order; an empty file when there is none). With `--beds OUT.jsonl` also the strokes of the roads on sculpted ground (bed_strokes), a file
+    of their own: they are replayed after the layer's own strokes."""
     hm = HM(hm_path, cell_origin(opts))
     cvs, nets, _ = resolve_files(curves)
     strokes = bore_curves(hm, cvs, nets)
@@ -750,11 +819,20 @@ def cmd_bores(hm_path, curves, opts):
                 raw.pop("bores", None)
             with open(cp, "w") as fh:
                 json.dump(raw, fh)
-    if "--strokes" in opts:
-        with open(opts["--strokes"], "w", encoding="utf-8", newline="\n") as fh:
-            fh.write("".join(json.dumps(st, separators=(",", ":")) + "\n" for _, st in strokes))
+    beds = bed_strokes(cvs, nets)
+    for key, rows in (("--strokes", strokes), ("--beds", beds)):
+        if key in opts:
+            with open(opts[key], "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(stroke_lines(rows))
+    for k, st in beds:
+        print(f"{cvs[k].get('name')}: {len(st['dabs']) * BED_STEP:.0f} m on sculpted ground, planed flat for the road")
     km = sum(len(st["dabs"]) for _, st in strokes) * TUNNEL_STEP / 1000
     print(f"bores: {len(strokes)} (about {km:.2f} km of strokes)")
+
+
+def stroke_lines(strokes):
+    """The op-log lines of [(curve index, record)]."""
+    return "".join(json.dumps(st, separators=(",", ":")) + "\n" for _, st in strokes)
 
 
 _graphs = {}
@@ -1188,7 +1266,7 @@ class CorridorMember:
             # per sample: shoulder widens with the cut/fill depth there (bank slope 1:CORRIDOR_BANK, about 32 degrees)
             dy = np.abs(hm(D[:, 0], D[:, 2]) - D[:, 1])
             self.shs = np.maximum(cv["shoulder"], CORRIDOR_BANK * dy)
-        self.deck = off_ground(cv, D)                           # C4: no bed across a bridge deck (the gap stays as it is), RD-11: nor in a bore
+        self.deck = off_ground(cv, D) | on_sculpt(cv, D)        # C4: no bed across a bridge deck (the gap stays as it is), RD-11: nor in a bore, nor on sculpted ground
         rw = np.ceil((self.half + 1.0 + self.shs) / hm.px).astype(np.int64) + 1
         r, c = hm.rc(D[:, 0], D[:, 2])
         ri, ci = np.trunc(r).astype(np.int64), np.trunc(c).astype(np.int64)
@@ -1533,7 +1611,7 @@ def corridor_line(cv, net, step=3.0):
     return D if curve_closed(cv) else np.vstack([D, D[-2:0:-1]])
 
 
-GEOMETRY = ("points", "junctions")      # curve keys whose change shows in the resolved line; any other key changes the whole corridor
+GEOMETRY = ("points", "junctions", "pins", "sculpt3d")      # curve keys whose change shows in the resolved line; any other key changes the whole corridor
 
 
 def rows_only(A, B):
@@ -1629,7 +1707,7 @@ class CurveDiff:
     curve_diff; the curves are matched by name.
 
       changed: the names whose curve or resolved line differs (same_curve), added or removed: new order, then the removed ones; order: the
-        names' order changed; junctions: [x, z] of the junction nodes only one version has.
+        names both versions have come in another order; junctions: [x, z] of the junction nodes only one version has.
       lines (the line level: what terrain_sites, terrain_locked and the road rules measure from): a LineVersion per version of each changed
         name, its `seg` the segments of its corridor line the other version lacks; all of them when the curve was added / removed or a key
         other than GEOMETRY differs (widths, presets, structures: every corridor field, the pieces past a bridge).
@@ -1651,7 +1729,7 @@ class CurveDiff:
         oi, ni = {n: i for i, n in enumerate(on)}, {n: i for i, n in enumerate(nn)}
         sides = ((oi, ocv, onet), (ni, ncv, nnet))
         every = nn + [n for n in on if n not in ni]
-        self.order = on != nn
+        self.order = [n for n in on if n in ni] != [n for n in nn if n in oi]
         self.changed = [n for n in every if n not in oi or n not in ni
                         or not same_curve((ocv[oi[n]], onet[oi[n]]), (ncv[ni[n]], nnet[ni[n]]))]
         self.lines = []
@@ -1835,12 +1913,28 @@ def sculpt_surfaces(hm, log):
     return sculpt3d_surface.Surfaces(hm, text)
 
 
+def pinned(cv, P, idx):
+    """Per point of a following road's P (follow_points; idx: its control points) the height it is pinned to, NaN = free: the curve's `pins`
+    [[x, y, z], ...] (a point put on a level in the game), each for the control point at its x, z (sculpt3d_surface.PIN_NEAR). None: no pins."""
+    pins = np.asarray(cv.get("pins") or [], float).reshape(-1, 3)
+    if not len(pins):
+        return None
+    from sculpt3d_surface import PIN_NEAR
+    want = np.full(len(P), np.nan)
+    for i in idx:
+        d = np.hypot(pins[:, 0] - P[i, 0], pins[:, 2] - P[i, 2])
+        if d.min() <= PIN_NEAR:
+            want[i] = pins[int(np.argmin(d)), 1]
+    return want
+
+
 def follow_curves(hm, cvs, labels=None, sculpt=None):
     """cmd_follow on curve dicts (changed in place) and a ground `hm`: the indices of the curves that changed (points or junction
     indices). labels: what the log line names per curve (the paths; default the names). sculpt: a sculpt3d_surface.Surfaces of the
     layer's 3D sculpt over `hm` (None: the 2D ground only): a road whose points a stroke reaches takes the floors of the sculpted
-    columns (a bore floor rather than the hill over it), and its stretches under rock become `"caves"` (in_bore: no bake, corridor or
-    rule there); a road no stroke reaches is unchanged."""
+    columns (a bore floor rather than the hill over it; at a point of its `pins` the floor nearest the pin), and its stretches under rock
+    become `"caves"` (in_bore: no bake, corridor or rule there). Every road's stretches on sculpted ground, a graded one's too, become its
+    `"beds"` (on_sculpt, bed_strokes). A road no stroke reaches is unchanged."""
     ang = np.linspace(0, 2 * np.pi, 8, endpoint=False)
     labels = labels or [cv.get("name") for cv in cvs]
     maps = {}
@@ -1853,7 +1947,7 @@ def follow_curves(hm, cvs, labels=None, sculpt=None):
         ground = np.median(hm(xs, zs), axis=1)
         floors = False
         if sculpt is not None:
-            ground, floors = sculpt.ground(P, xs, zs, ground, FOLLOW_MAX_GRADE)
+            ground, floors = sculpt.ground(P, xs, zs, ground, FOLLOW_MAX_GRADE, pinned(cv, P, idx))
         P[:, 1] = grade_limited(P, ground, FOLLOW_MAX_GRADE, curve_closed(cv))
         off = np.abs(P[:, 1] - ground)
         P[:, 1] = np.round(P[:, 1], 3)
@@ -1878,6 +1972,18 @@ def follow_curves(hm, cvs, labels=None, sculpt=None):
     out = []
     for k, cv in enumerate(cvs):
         changed = cv.get("name") in maps
+        if cv.get("kind") == "road":
+            beds = []
+            if sculpt is not None and not cv.get("structures"):
+                D = curve_dense(cv, 1.0)
+                if sculpt.covered(D[:, 0], D[:, 2]).any():
+                    beds = sculpt.beds(D, _frame(D)[1], D[:, 1] - curve_bed(cv), curve_half_width(cv) + 1.0, in_bore(cv, D))
+            if beds != (cv.get("beds") or []):
+                changed = True
+                if beds:
+                    cv["beds"] = beds
+                else:
+                    cv.pop("beds", None)
         for j in cv.get("junctions") or []:
             a = remap(cv.get("name"), j.get("at"))
             if a != j.get("at"):

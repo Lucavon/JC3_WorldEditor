@@ -10,7 +10,9 @@ Per world point (terrain_gen calls Paint.apply after material_weights):
           a 100 % share = all of it), so the top-2 duplex never sits on a tie
   S = min(1, sum s_i);  weights = (1 - S) * rule + sum s_i * look_i
 look_i: a biome look = the weights the rule gives its surface class (one-hot class through material_weights: the island's
-palette); a fixed look = its [[material, weight]] mix (materials not in the rule's MATS are appended to it).
+palette); a fixed look = its [[material, weight]] mix (materials not in the rule's MATS are appended to it). Where the island's
+own class is bare (vegetation.preset none: nothing grows by itself) a biome look is the standard ground of its class instead
+(style "paint_ground", terrain_gen.PAINT_GROUND): what is painted grows on every island.
 Building pads / yards and road corridors still overwrite (memberships puts them in classes pad / yard / road; the paint does
 not touch texels whose pad + yard + road membership is set).
 
@@ -126,6 +128,11 @@ def warnings(r):
     return out
 
 
+def has_canopy(layers):
+    """Can one of these resolved layers show a far canopy (Paint.veg: on, or auto with trees over 0.3)? Trees None = the ground's own: may."""
+    return any(L["canopy"] == "on" or (L["canopy"] == "auto" and (L["trees"] is None or L["trees"] > 0.3)) for L in layers)
+
+
 class Paint:
     """The paint layers of a build: shares from their tiles and the material mix of their looks."""
 
@@ -133,7 +140,8 @@ class Paint:
         with open(spec_path, encoding="utf-8") as f:
             spec = json.load(f)
         self.x0, self.z0 = (float(v) for v in spec["origin"])
-        self.layers = spec["layers"]
+        self.layers = [dict(L, **{"class": None, "ground": tg.PAINT_GROUND[L["class"]]}) if L.get("class") in tg.PAINT_GROUND else L
+                       for L in spec["layers"]]
         self.seed = int(spec.get("seed", 1))
         self._stacks = []
         for L in self.layers:

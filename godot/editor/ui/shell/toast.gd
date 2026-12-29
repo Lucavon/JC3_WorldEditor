@@ -186,8 +186,13 @@ func finish(j: Dictionary, extra: Array = []) -> void:
 		_text = "Done" if level == Messages.SUCCESS else "Stopped"
 	count = 1
 	_render_text()
-	_set_buttons(j.get("action", {}), extra)
-	_hold()
+	var action: Dictionary = j.get("action", {})
+	_set_buttons(action, extra)
+	if bool(action.get("stays", false)):  # its button is what the job was for, and it can end while nobody is looking
+		expires = 0
+		set_process(false)
+	else:
+		_hold()
 
 
 func is_running() -> bool:

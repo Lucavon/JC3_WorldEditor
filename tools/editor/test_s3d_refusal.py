@@ -1,5 +1,5 @@
 """Sculpt patches the writer refuses (quad budget, surface guards): the build stops with an error at the strokes and keeps nothing (2026-11-22; S3D-R
-pass 8 had kept the previous file). The editor refuses such strokes as they are made (LiveSculpt3d's check); this is the build's last line.
+pass 8 had kept the previous file). The editor takes such strokes back when the live bake's writer refuses them (LiveBake); this is the build's last line.
     python -E -P tools/editor/test_s3d_refusal.py [--unit]      (--unit: only the fast part, no build)
 
 Unit part: steps/sculpt3d.py refusals / surface_refusals / refusal_errors / gen_check on crafted terrain_gen output (the writer's sentences).

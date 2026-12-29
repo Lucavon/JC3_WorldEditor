@@ -35,6 +35,7 @@ fn main() {
     let s = HeightSampler {
         folds: None,
         solid: None,
+        view: None,
         grid: Grid::F32Flipped { data: map.data::<f32>().unwrap(), rows, cols, sea: c.num("sea") },
         x0: c.num("x0"),
         z0: c.num("z0"),

@@ -316,7 +316,8 @@ func _on_button(t: Toast, what: String, arg: Variant) -> void:
 		_close(t)
 
 
-## A message's or problem's fix: {label, action (an action id) | call (a Callable)}.
+## A message's or problem's fix: {label, action (an action id) | call (a Callable)}; `stays` = a job's result card waits until it is used or
+## closed (only for a button that stays right whatever is done meanwhile: never Undo).
 func run_fix(a: Dictionary) -> void:
 	if a.get("call") is Callable and (a["call"] as Callable).is_valid():
 		(a["call"] as Callable).call()

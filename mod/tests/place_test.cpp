@@ -42,6 +42,21 @@ int main() {
         Check(pl::Dec("%zz%4") == "%zz%4" && pl::Dec("a%") == "a%", "a bad escape stays as it is");
         Check(pl::Enc("models/a_b-c.lod") == "models/a_b-c.lod", "path characters stay");
     }
+    // --- the line of a road being drawn ------------------------------------------------------------------------------------------
+    {
+        std::vector<pl::LinePoint> v;
+        Check(pl::ParseLine({"place", "line"}, 2, &v) && v.empty(), "no points = no line");
+        Check(pl::ParseLine({"place", "line", "10", "1024.5", "-20", "110", "1030", "-20"}, 2, &v) && v.size() == 2 && Near(v[1].p[0], 110) && Near(v[0].p[2], -20), "two points");
+        Check(!pl::ParseLine({"place", "line", "10", "20"}, 2, &v) && !pl::ParseLine({"place", "line", "10", "x", "20"}, 2, &v) && v.size() == 2, "half a point or no number: refused, the line stays");
+        const float next[3] = {110, 1050, 80}, last[3] = {110.5f, 1000, -20}, first[3] = {12, 1024, -18};
+        Check(Near(pl::LineLength(v, next), 200.0f) && Near(pl::LineLength({}, next), 0.0f), "its length on to the cursor, seen from above");
+        Check(std::string(pl::LineClick({}, next)) == "click the first point" && std::string(pl::LineClick(v, next)) == "click the next point", "what a click does");
+        Check(std::string(pl::LineClick(v, last)) == "click to finish" && std::string(pl::LineClick(v, first)) == "click the next point", "on the last point: the end; two points make no loop");
+        v.push_back({{60, 1024, 60}});
+        Check(std::string(pl::LineClick(v, first)) == "click to close the loop", "on the first of three: the loop");
+        pl::Entry e;
+        Check(pl::ParseEntry("road:Asphalt%202%20Lanes|Asphalt|roads|0|-|-|-|road", &e) && e.kind == "road" && e.key == "road:Asphalt 2 Lanes", "an entry of kind road");
+    }
     // --- entries --------------------------------------------------------------------------------------------------------------
     {
         std::string thumb = "2x2:";

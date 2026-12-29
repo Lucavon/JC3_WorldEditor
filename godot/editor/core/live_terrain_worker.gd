@@ -20,6 +20,7 @@ var _sem := Semaphore.new()
 var _mutex := Mutex.new()
 var _jobs: Array = []
 var _done: Array = []
+var _working := false  # the process has a request (it is in neither list)
 var _quit := false
 var _pid := -1
 
@@ -47,11 +48,12 @@ func poll() -> void:
 			cb.call(d["reply"])
 
 
+## A request waits, is being made or is not called back yet.
 func busy() -> bool:
 	_mutex.lock()
-	var n := _jobs.size() + _done.size()
+	var b := _working or not _jobs.is_empty() or not _done.is_empty()
 	_mutex.unlock()
-	return n > 0
+	return b
 
 
 func stop() -> void:
@@ -98,6 +100,7 @@ func _run() -> void:
 			break
 		_mutex.lock()
 		var job: Dictionary = _jobs.pop_front() if not _jobs.is_empty() else {}
+		_working = not job.is_empty()
 		_mutex.unlock()
 		if job.is_empty():
 			continue
@@ -128,6 +131,7 @@ func _run() -> void:
 		last_ms = Time.get_ticks_msec() - t0
 		_mutex.lock()
 		_done.append({"cb": job["cb"], "reply": reply})
+		_working = false
 		_mutex.unlock()
 	if not pipe.is_empty():
 		(pipe["stdio"] as FileAccess).close()

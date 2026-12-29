@@ -23,7 +23,7 @@ fn every_guard_has_its_code() {
         let c = Case::open(f).unwrap();
         let Some(e) = c.meta.get("error") else { continue };
         let want = expected_guard(e.as_str().unwrap(), c.meta["error_kind"].as_str().unwrap());
-        let opts = MeshOpts { fans: c.num("fans") != 0.0, sphere_strict: c.num("sphere_strict") != 0.0, relax: c.num("relax") != 0.0 };
+        let opts = MeshOpts { fans: c.num("fans") != 0.0, sphere_strict: c.num("sphere_strict") != 0.0, relax: c.num("relax") != 0.0, solid_share: true };
         match write_mesh(h, &mesh_of(&c), &opts, &mut NoSink) {
             Err(err @ SurfaceError::Guard(g, _)) => {
                 assert_eq!(g, want, "{}: {err}", file_name(f));
@@ -53,6 +53,7 @@ fn every_guard_has_its_code() {
     codes.sort();
     codes.dedup();
     assert_eq!(codes, (1..=10).collect::<Vec<_>>(), "the codes are distinct and stable");
+    assert_eq!(Guard::SolidShare.code(), 11); // (no guard of Python's: build/s3d/tools2/fuzz_strokes.py seed 833 trips it)
     eprintln!("write_mesh: {} guards, each refused as Python did", all.len());
 }
 

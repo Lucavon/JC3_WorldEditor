@@ -161,6 +161,39 @@ def obstacle_issues(spec, roads):
     return out
 
 
+def road_cfg(b, f, cv, cp):
+    """The builder's spec of one road (r6_build.build_roads "roads"): flat entity f, its curve cv in the file cp. The live road worker makes a new
+    road's objects from the same spec (tools/re/lt_live.py)."""
+    p = f["props"]
+    r = {"curve": cp, "name": b.names.qualify(f["name"]), "tag": b.names.tag(f, "road", legacy=f["name"] + " road"),
+         "traffic": p.get("traffic", "all"), "direction": p.get("direction", "both")}
+    r.update({k: p[k] for k in ROAD_PROPS if k in p})
+    if cv.get("structures"):                 # B1 / C4: laid on a bridge deck (heightmap.curves): its per-point scales
+        r.pop("width_scale", None)
+        if cv.get("width_scales"):
+            r["width_scales"] = cv["width_scales"]
+        if cv.get("opacities"):          # B1 round 4: the deck stretch is not drawn
+            r["opacities"] = cv["opacities"]
+    # network (R2): open polyline and junctions; junction targets name entities ("road") of this build
+    r["entity"] = f["name"]
+    # `closed` from the entity; `junctions` come with the curve file (heightmap.curves), where `r6_track follow`
+    # remapped their point indices to the densified points of terrain-following roads (BUGFIX-A: passing the
+    # entity's control-point indices here made the editor's snapped junctions fail on follow roads)
+    if "closed" in p:
+        r["closed"] = p["closed"]
+    if b.names.legacy:                       # hm_island's installed build keeps the template's per-point arrays
+        r["legacy_arrays"] = True
+    return r
+
+
+def road_location(b, index_from=None):
+    """The spec's "road_location": the location of the layer's roads."""
+    loc = {"location": b.folder + b.loc.get("roads", "island_roads"), "index": b.index, "index_from": index_from}
+    if not context.worldlayout.is_vanilla():           # a bigger world: one road location per LOD 12 cell (r6_build.cell_location)
+        loc["split"] = "cell"
+    return loc
+
+
 def plan(b):
     num = jp.num
     wj(os.path.join(b.work, "avoid.json"), [{"name": f["name"], "x": num(f["world"].pos[0]), "z": num(f["world"].pos[2])}
@@ -197,31 +230,9 @@ def plan(b):
         if roads:
             tspec["roads"] = []
             for f, cv, cp in roads:
-                p = f["props"]
-                r = {"curve": cp, "name": b.names.qualify(f["name"]), "tag": b.names.tag(f, "road", legacy=f["name"] + " road"),
-                     "traffic": p.get("traffic", "all"), "direction": p.get("direction", "both")}
-                r.update({k: p[k] for k in ROAD_PROPS if k in p})
-                if cv.get("structures"):                 # B1 / C4: laid on a bridge deck (heightmap.curves): its per-point scales
-                    r.pop("width_scale", None)
-                    if cv.get("width_scales"):
-                        r["width_scales"] = cv["width_scales"]
-                    if cv.get("opacities"):          # B1 round 4: the deck stretch is not drawn
-                        r["opacities"] = cv["opacities"]
-                # network (R2): open polyline and junctions; junction targets name entities ("road") of this build
-                r["entity"] = f["name"]
-                # `closed` from the entity; `junctions` come with the curve file (heightmap.curves), where `r6_track follow`
-                # remapped their point indices to the densified points of terrain-following roads (BUGFIX-A: passing the
-                # entity's control-point indices here made the editor's snapped junctions fail on follow roads)
-                if "closed" in p:
-                    r["closed"] = p["closed"]
-                if b.names.legacy:                       # hm_island's installed build keeps the template's per-point arrays
-                    r["legacy_arrays"] = True
-                tspec["roads"].append(r)
-                road_note(f["name"], cv, p)
-            tspec["road_location"] = {"location": b.folder + b.loc.get("roads", "island_roads"), "index": b.index,
-                                      "index_from": b.index_base}
-            if not context.worldlayout.is_vanilla():       # a bigger world: one road location per LOD 12 cell (r6_build.cell_location)
-                tspec["road_location"]["split"] = "cell"
+                tspec["roads"].append(road_cfg(b, f, cv, cp))
+                road_note(f["name"], cv, f["props"])
+            tspec["road_location"] = road_location(b, b.index_base)
         if lanes:
             tspec["sea_lanes"] = []
             for f, cv in lanes:

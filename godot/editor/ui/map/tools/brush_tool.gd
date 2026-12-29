@@ -26,6 +26,8 @@ var _cursor := Vector2.ZERO
 var _has_cursor := false
 var _map: MapView
 var stamp_input: StampInput  ## the Stamp tool's ghost / shape input (null for the other tools)
+var _stroke_paints := true  # PN: this stroke adds paint (not Shift = erase, Ctrl = smooth)
+var _stroke_blocked := Vector2.ZERO  # PN: (sum of the dabs' blocked shares, dabs) of this stroke
 var _pick := ""  # UI-3: a `pick` setting armed by its eyedropper: the next click on the map fills it
 var _had_stamp := false
 
@@ -221,6 +223,7 @@ func deactivate(map: MapView) -> void:
 	if layer != null:
 		layer.show_hatch = false
 	_has_cursor = false
+	CursorTag.put(map, Vector2.ZERO, "")
 	map.queue_redraw()
 
 
@@ -257,8 +260,11 @@ func input(map: MapView, event: InputEvent) -> bool:
 			if _style == "drag":
 				for d: Vector2 in panel.brush.dabs_along(_last, _cursor):
 					panel.channel(channel_id).dab(d, panel.brush)
+					_note_blocked(d)
 					stroke_rect = stroke_rect.merge(panel.brush.dab_rect(d))
 			_last = _cursor
+		elif channel_id == "ground" and panel.ctx.live_terrain != null:
+			panel.ctx.live_terrain.warm_paint((panel.channel("ground") as SurfaceChannel).layer, panel.brush.dab_rect(_cursor))
 		map.queue_redraw()
 		return stroking
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -328,12 +334,16 @@ func _press(map: MapView, w: Vector2, e: InputEventMouseButton) -> bool:
 		map.doc.bus.edit_refused.emit(title() + " stroke")
 		return true
 	if not panel.prepare():
+		MapCallout.refuse(map, w, "No island to work on: File > New project makes one")
 		return true
-	if ch is SurfaceChannel and str(map.doc.get_prop((ch as SurfaceChannel).layer, "terrain.base")) == "vanilla":
-		_post(Messages.WARNING, "Painting works on new islands; a vanilla-base layer keeps the game's own ground (not yet)")
+	var why: String = panel.paint_refusal() if ch is SurfaceChannel else ""
+	if why != "":
+		_post(Messages.WARNING, why)
+		MapCallout.refuse(map, w, why)
 		return true
 	if ch is SurfaceChannel and (ch as SurfaceChannel).active == "":
-		_post(Messages.WARNING, "Add a paint layer first (the layer list of the Tool panel: pick a look, Add)")
+		if not _offer_layer(map, w):
+			_post(Messages.WARNING, "Add a paint layer first (the layer list of the Tool panel: pick a look, Add)")
 		return true
 	if ch is HeightChannel and mode == "terrain":
 		(ch as HeightChannel).mode = BrushSets.SCULPT_KEYS.find(key) as HeightChannel.Mode
@@ -342,12 +352,15 @@ func _press(map: MapView, w: Vector2, e: InputEventMouseButton) -> bool:
 	_last = w
 	_start = w
 	_style = ch.stroke_style()
+	_stroke_paints = not (mods["shift"] or mods["ctrl"])
+	_stroke_blocked = Vector2.ZERO
 	stroke_rect = panel.brush.dab_rect(w)
 	if _style == "line":  # a ramp: nothing until the release
 		map.queue_redraw()
 		return true
 	for d: Vector2 in panel.brush.begin(w):
 		ch.dab(d, panel.brush)
+		_note_blocked(d)
 	if _style == "click":  # one click = one stroke
 		_release(map)
 	map.queue_redraw()
@@ -361,15 +374,71 @@ func _release(map: MapView) -> void:
 		ch.line(_start, _last, panel.brush)
 		stroke_rect = panel.brush.dab_rect(_start).merge(panel.brush.dab_rect(_last))
 	_style = "drag"
-	var cmd: Command = ch.end_stroke()
-	if cmd != null and map.doc.frozen:
-		cmd.undo(map.doc)  # frozen meanwhile: no undo step may be missing for a changed ground
-		cmd = null
-	if cmd != null:
-		map.doc.execute(cmd)
-		panel.note_stroke(stroke_rect)
+	if panel.commit_stroke(ch, stroke_rect):
+		_tell_blocked(map)
 	status_changed.emit()
 	map.queue_redraw()
+
+
+# --- PN: paint that cannot grow (never a stroke that silently does nothing) -------------------
+
+## What keeps the active paint layer from growing under a brush circle at `w` ({} for the other tools and while nothing is known).
+func blocked(w: Vector2) -> Dictionary:
+	if key != "paint" or panel == null or (stroking and not _stroke_paints):
+		return {}
+	var sc := panel.channel("ground") as SurfaceChannel
+	if sc == null or sc.active == "":
+		return {}
+	return sc.blocked_under(w, panel.brush.radius, sc.active, SurfaceChannel.looks())
+
+
+## Nothing to paint with yet: the usual looks as buttons, right where the user pressed (false: no map callout to offer them in).
+func _offer_layer(map: MapView, w: Vector2) -> bool:
+	var callout := MapCallout.of(map)
+	if callout == null or panel.data_sets == null:
+		return false
+	var rows: Array = []
+	for look: Array in [["forest", "Forest"], ["meadow", "Meadow"], ["rock", "Rock"]]:
+		rows.append({"severity": "info", "text": "", "action": {"label": look[1], "call": func() -> void:
+			panel.data_sets._add_layer(look[0])
+			callout.close()}})
+	rows[0]["text"] = "What do you want to paint?"
+	rows.append({"severity": "info", "text": "", "action": {"label": "More looks...", "call": func() -> void:
+		panel.show_looks()
+		callout.close()}})
+	callout.show_at(w, "Pick a ground first", rows)
+	return true
+
+
+func _note_blocked(d: Vector2) -> void:
+	var b := blocked(d)
+	if not b.is_empty():
+		_stroke_blocked += Vector2(float(b["share"]), 1.0)
+
+
+## A stroke of which (almost) nothing can grow says so where it was made, with the way out. The paint stays: it shows once the limit is gone.
+func _tell_blocked(map: MapView) -> void:
+	if not _stroke_paints or _stroke_blocked.y <= 0.0 or _stroke_blocked.x / _stroke_blocked.y < 0.9:
+		return
+	var callout := MapCallout.of(map)
+	var b := blocked(_last)
+	if callout == null or b.is_empty() or str(b["kind"]) == "":
+		return
+	var sc := panel.channel("ground") as SurfaceChannel
+	var pid := sc.active
+	var doc: Document = map.doc
+	var nm := doc.display_name(pid)
+	var row := {"severity": "warning", "text": "This spot is %s." % b["text"]}
+	var fix := SurfaceChannel.without_limit(doc, pid, str(b["kind"]), SurfaceChannel.looks())
+	if not fix.is_empty():
+		row["text"] += " Your paint is kept, it only does not show in the game."
+		row["action"] = {"label": SurfaceChannel.allow_label(str(b["kind"])),
+			"call": func() -> void:
+				if doc.has_entity(pid):
+					doc.execute(Commands.SetProperty.new(pid, fix[0], fix[1]))
+				callout.close()
+				map.queue_redraw()}
+	callout.show_at(_last, "\"%s\" has no effect here" % nm, [row])
 
 
 func _cancel(map: MapView) -> void:
@@ -390,7 +459,11 @@ func draw(map: MapView) -> void:
 	var c := map.world_to_screen(_cursor)
 	var r: float = panel.brush.radius * map.scale_px
 	var inner: float = r * (1.0 - panel.brush.falloff)
-	map.draw_arc(c, r, 0, TAU, 64, Color(1, 1, 1, 0.9), 1.5, true)
+	var stuck := blocked_tag()
+	map.draw_arc(c, r, 0, TAU, 64, EditorTheme.color("warn") if stuck != "" else Color(1, 1, 1, 0.9), 2.5 if stuck != "" else 1.5, true)
+	var callout := MapCallout.of(map)
+	var tag := stuck if stuck != "" else sculpt_tag()
+	CursorTag.put(map, c + Vector2(0.0, r + 8.0), tag if callout == null or not callout.is_open() else "", stuck != "")  # (the callout says it, with more)
 	if inner > 2.0 and inner < r - 1.0:
 		map.draw_arc(c, inner, 0, TAU, 48, Color(1, 1, 1, 0.45), 1.0, true)
 	if stroking and _style == "line":  # BR2 ramp: the slope's axis and its width
@@ -399,3 +472,18 @@ func draw(map: MapView) -> void:
 		map.draw_line(a, c, Color(1, 1, 1, 0.9), 1.5)
 	map.draw_line(c - Vector2(4, 0), c + Vector2(4, 0), Color(1, 1, 1, 0.8))
 	map.draw_line(c - Vector2(0, 4), c + Vector2(0, 4), Color(1, 1, 1, 0.8))
+
+
+## The brush's value tag where the layer cannot grow on (most of) the circle, "" elsewhere.
+func blocked_tag() -> String:
+	var b := blocked(_cursor) if _has_cursor else {}
+	return "No effect here: %s" % b["text"] if float(b.get("share", 0.0)) >= 0.5 else ""
+
+
+## Over 3D-sculpted ground: where on it the layer grows (the map knows where the rock is, not how steep it is), "" elsewhere.
+func sculpt_tag() -> String:
+	var sc := panel.channel("ground") as SurfaceChannel if key == "paint" and panel != null and _has_cursor else null
+	if sc == null or sc.active == "" or sc._doc == null or not sc._doc.has_entity(sc.active) or not sc.on_sculpt(_cursor):
+		return ""
+	var most := SurfaceChannel.limit_of(sc._doc, sc.active, "slope", SurfaceChannel.looks()).y
+	return "Sculpted ground: grows on top, where it is flatter than %d° (the layer's Slopes)" % roundi(most) if most < 90.0 else "Sculpted ground: covers its top and sides"

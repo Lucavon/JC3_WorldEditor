@@ -20,10 +20,10 @@ import numpy as np
 
 import native
 
-ABI = 2
+ABI = 3
 # ABI 1 (a jc3kern published before the old mesher went) has every function used here but s3d_changed_chunks
-ABIS = (1, 2)
-TOOLS = ("add", "dig", "inflate", "deflate", "smooth", "flatten", "pinch", "crease", "grab", "noise", "fill", "carve", "tunnel", "optimize")
+ABIS = (1, 2, 3)
+TOOLS = ("add", "dig", "inflate", "deflate", "smooth", "flatten", "pinch", "crease", "grab", "noise", "fill", "carve", "tunnel", "optimize", "extrude")
 FALLOFFS = ("smooth", "linear", "sharp", "constant")
 
 vp, i32, i64, u32, u64, f64, sz = ctypes.c_void_p, ctypes.c_int32, ctypes.c_int64, ctypes.c_uint32, ctypes.c_uint64, ctypes.c_double, ctypes.c_size_t

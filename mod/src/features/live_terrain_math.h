@@ -153,7 +153,7 @@ struct ProbeRequest {
 
 inline const char* Usage() {
     return "usage: lt list | lt probe X Z [LOD] (world metres) | lt patch PX PZ [LOD] (patch coordinates)   LOD 9..12, default 9 | "
-           "lt apply PATH | lt revert PX PZ";
+           "lt apply PATH | lt revert PX PZ | lt loaded | lt restream [deps] LOD X Z [LOD X Z ...]";
 }
 
 inline bool ParseNum(const std::string& s, double* v) {

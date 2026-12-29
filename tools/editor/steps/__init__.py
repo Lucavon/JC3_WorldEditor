@@ -12,7 +12,10 @@ STEPS = tuple(m.NAME for m in REGISTRY)
 
 
 def plan_all(b):
-    """Plan (and run) every step in registry order, then wait for the concurrent ones."""
+    """Plan (and run) every step in registry order, then wait for the concurrent ones. A step the project has no use for any more (its last road,
+    prop, bridge ... was deleted) gives up its old output at once: assemble() ships the stage of every step with a stamp, and later steps read it."""
     for m in REGISTRY:
         m.plan(b)
+        if m.NAME not in b.planned:
+            b.drop(m.NAME)
     b.join()

@@ -12,6 +12,8 @@ extends VBoxContainer
 ##   add_action_button(...) / add_toolbar_item(...)    toolbar entries that run it; every surface shows the action's state and reason
 ##   add_view_item(group, action, icon, priority, visible_if) / add_view_control(...)   the viewport header ("left" / "right")
 ##   add_centre_view(id, control) / show_centre(id)     another view of the centre (UI-8b: the Game view next to the map; side by side)
+##   add_page(id, control, opts) / show_centre(id) / close_page()   a centre view that takes the whole frame (the project list): the panels, the
+##                                                      viewport header and the palette are away meanwhile, and so are the commands of the map
 ##   set_live(on)                                      the 2 px live line under the toolbar while a game is connected (UI-8b)
 ##   add_palette_item(action, icon, mode)              the tool palette strip (UI-4: the items of the current mode, ctx.modes)
 ##   set_tab_modes(id, modes)                          a mode-panel tab that only belongs to some modes (Assets: Objects; Tool: the brushes)
@@ -35,7 +37,7 @@ const WIDE_W := 1400
 const COMPACT_W := 1280  ## plan §8: below this (scaled pixels) the mode panel starts collapsed and the hints keep their first two
 const MIN_COLUMN_W := 160
 const RAIL_W := 44  ## the collapsed mode panel and the tool palette strip
-const MIN_WINDOW := Vector2i(1100, 650)  ## plan §8: the smallest supported window (scaled pixels)
+const MIN_WINDOW := EditorTheme.MIN_WINDOW  ## plan §8: the smallest supported window (scaled pixels)
 const LAYOUT_SETTLE_FRAMES := 3
 const SETTLE_BUDGET := 90
 const REFRESH_S := 0.25  ## how often toolbar buttons re-read their action's state (menus read it when they open)
@@ -84,6 +86,7 @@ var _split_right: HSplitContainer
 var _right_col: VSplitContainer
 var _centre_split: VSplitContainer  ## [the map row, the drawer]
 var _centre_col: VBoxContainer  ## [viewport header, settings bar, centre split]
+var _settings_holder: MarginContainer  ## around the settings bar, which decides its own visibility
 var settings_bar: Control  ## UI-3 bar: the collapsed Tool panel under the viewport header (set_settings_bar)
 var _drawer_close: Button
 var _mode_col: HBoxContainer  ## [rail, the mode slot's box]
@@ -93,6 +96,8 @@ var _centre_holder: Control
 var _header_spacer: Control
 var _centre_views: Dictionary = {}  ## UI-8b: id -> Control (the map is "map")
 var _centre_current := "map"
+var _pages: Dictionary = {}  ## the centre views that are pages: id -> {title, hints}
+var _before_page := "map"  ## the centre view close_page goes back to
 var _side_by_side := false
 const SIDE_BY_SIDE_MIN := 1100.0  ## plan §4.11: map and game picture side by side only in a centre this wide
 var _widths := {"left": DEFAULT_LEFT_W, "right": DEFAULT_RIGHT_W}
@@ -126,6 +131,7 @@ func setup(p_ctx: EditorContext) -> void:
 			if names.is_empty() or names.has("palette_names"):
 				_apply_palette_names())
 	ctx.actions.changed.connect(func() -> void: _refresh_due = true)
+	ctx.actions.gate = _page_gate
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_theme_constant_override("separation", 0)
 	if Engine.has_meta("jc3_layout_path"):  # drivers and tests start from their own (or no) saved layout
@@ -262,6 +268,9 @@ func _build() -> void:
 	view_header = _strip("view_header", header_bar, centre_col)
 	_header_spacer = header_bar.add_spacer()
 	_centre_col = centre_col
+	_settings_holder = MarginContainer.new()
+	_settings_holder.name = "settings_holder"
+	centre_col.add_child(_settings_holder)
 	_centre_split = VSplitContainer.new()
 	_centre_split.name = "centre_split"
 	_centre_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -424,13 +433,77 @@ func add_centre_view(id: String, c: Control) -> void:
 
 ## Shows one centre view ("map" or an added one); unknown ids show the map.
 func show_centre(id: String) -> void:
-	_centre_current = id if _centre_views.has(id) else "map"
+	if not _centre_views.has(id):
+		id = "map"
+	var was := page() != ""
+	if _pages.has(id) and not was:
+		_before_page = _centre_current
+		close_drawer()
+	_centre_current = id
 	_layout_centre()
+	if was != (page() != ""):
+		_layout_page()
 	ctx.actions.notify()
+
+
+## A centre view that has nothing to show any more (the Game view without its game): the map takes its place, now or after the page.
+func leave_centre(id: String) -> void:
+	if _before_page == id:
+		_before_page = "map"
+	if _centre_current == id:
+		show_centre("map")
 
 
 func centre_view() -> String:
 	return _centre_current
+
+
+# --- pages: a centre view that takes the whole frame -------------------------------------------------
+
+## Kinds of commands (the part of an id before the dot) that work while a page covers the map, and single ones besides them.
+const PAGE_AREAS := ["file", "project", "help", "build", "game", "window"]
+const PAGE_ACTIONS := ["edit.preferences", "edit.key_bindings", "view.map_view", "view.game_view", "view.3d_view", "view.reset_layout"]
+
+
+## opts: title (for "Close <title> first"), hints (Callable () -> String: the status bar's left part).
+func add_page(id: String, c: Control, opts: Dictionary = {}) -> void:
+	add_centre_view(id, c)
+	_pages[id] = {"title": str(opts.get("title", id)), "hints": opts.get("hints", func() -> String: return "")}
+
+
+## The page shown now ("" = none).
+func page() -> String:
+	return _centre_current if _pages.has(_centre_current) else ""
+
+
+## Back to what the centre showed before the page.
+func close_page() -> void:
+	if page() != "":
+		show_centre(_before_page if not _pages.has(_before_page) else "map")
+
+
+## What surrounds the map is there only without a page. The columns keep their widths, the bars their own idea of whether they show.
+func _layout_page() -> void:
+	var free := page() == ""
+	_mode_col.visible = free
+	view_header.visible = free
+	_settings_holder.visible = free
+	palette_strip.visible = free and palette.get_child_count() > 0
+	_layout_right()
+	refresh_hints()
+	if free:  # the window may have another size than when the columns went away
+		_settle = LAYOUT_SETTLE_FRAMES
+		_budget = SETTLE_BUDGET
+
+
+func _layout_right() -> void:
+	_right_col.visible = page() == "" and ((_boxes["right_top"] as Control).visible or (_boxes["right_bottom"] as Control).visible)
+
+
+func _page_gate(id: String) -> String:
+	if page() == "" or PAGE_AREAS.has(id.get_slice(".", 0)) or PAGE_ACTIONS.has(id):
+		return ""
+	return "Works on the map: close %s first (Esc)" % _pages[page()]["title"]
 
 
 ## Map and the other view side by side (only while the centre is at least SIDE_BY_SIDE_MIN wide; otherwise one at a time).
@@ -446,7 +519,7 @@ func side_by_side_wanted() -> bool:
 
 
 func is_side_by_side() -> bool:
-	return _side_by_side and _centre_current != "map" and can_side_by_side()
+	return _side_by_side and _centre_current != "map" and page() == "" and can_side_by_side()
 
 
 func can_side_by_side() -> bool:
@@ -526,7 +599,7 @@ func add_palette_item(action: String, icon: String, mode: String = "") -> Button
 		run_action(action)
 		_refresh_button(b, action))
 	palette.add_child(b)
-	palette_strip.visible = true
+	palette_strip.visible = page() == ""
 	_apply_palette_names()
 	if not _action_buttons.has(action):
 		_action_buttons[action] = []
@@ -735,6 +808,10 @@ func status_section(id: String) -> HBoxContainer:
 ## The left part: the active tool's key hints ("Drag flatten · Alt+click pick height · Esc cancel").
 func set_hints(text: String) -> void:
 	_hint_base = text
+	if page() != "":
+		hint_label.text = str((_pages[page()]["hints"] as Callable).call())
+		hint_label.tooltip_text = hint_label.text
+		return
 	var shown := text
 	if size.x > 0.0 and size.x < COMPACT_W:  # plan §8: a narrow window keeps the first two hints
 		shown = " · ".join(Array(text.split(" · ")).slice(0, 2))
@@ -938,7 +1015,7 @@ func _refresh_slot(slot: String) -> void:
 	else:
 		strip.select(cur)
 	if slot.begins_with("right"):
-		_right_col.visible = (_boxes["right_top"] as Control).visible or (_boxes["right_bottom"] as Control).visible
+		_layout_right()
 
 
 func _note_current(tc: TabContainer) -> void:
@@ -1097,8 +1174,7 @@ func set_tool_status(text: String) -> void:
 ## control decides its own visibility (it follows `mode_panel_toggled`); the shell only gives it its place.
 func set_settings_bar(c: Control) -> void:
 	settings_bar = c
-	_centre_col.add_child(c)
-	_centre_col.move_child(c, view_header.get_index() + 1)
+	_settings_holder.add_child(c)
 
 
 ## Where toasts and progress cards stack (the map's area: right of the palette, under the header, over the drawer).

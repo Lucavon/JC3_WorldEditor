@@ -61,7 +61,7 @@ fn main() {
             match c.meta["kind"].as_str().unwrap() {
                 "mesh" => {
                     let cm = mesh_of(&c);
-                    let opts = MeshOpts { fans: c.num("fans") != 0.0, sphere_strict: c.num("sphere_strict") != 0.0, relax: c.num("relax") != 0.0 };
+                    let opts = MeshOpts { fans: c.num("fans") != 0.0, sphere_strict: c.num("sphere_strict") != 0.0, relax: c.num("relax") != 0.0, solid_share: true };
                     for _ in 0..reps {
                         let t0 = Instant::now();
                         let out = write_mesh(h, &cm, &opts, &mut NoSink).unwrap();

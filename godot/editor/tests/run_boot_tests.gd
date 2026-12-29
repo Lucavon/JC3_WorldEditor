@@ -24,6 +24,7 @@ func _run() -> void:
 	print("EXPECTED-ENGINE-ERRORS: 6")  # the broken scripts below print their parse errors
 	test_project_entry()
 	test_blas_threads()
+	test_dpi_layer()
 	test_python_path()
 	await test_stale_cache()
 	print("%d checks, %d failed" % [checks, fails])
@@ -60,6 +61,26 @@ func test_blas_threads() -> void:
 		OS.unset_environment("OPENBLAS_NUM_THREADS")
 	else:
 		OS.set_environment("OPENBLAS_NUM_THREADS", before)
+
+
+## start_editor.cmd gives Godot each monitor's real pixels through a compatibility layer; the game and the tools must not inherit it.
+func test_dpi_layer() -> void:
+	print("BOOT: the DPI layer of the start script stays with the editor")
+	var cmd := FileAccess.get_file_as_string("res://start_editor.cmd")
+	var at := cmd.find('set "__COMPAT_LAYER=HighDpiAware"')
+	check(at > cmd.find("--import >nul") and at < cmd.find('start "" "%GODOT%"') and at > 0, "start_editor.cmd sets it for the editor")
+	var boot = load("res://boot.gd").new()
+	check(boot.dpi_layers("HighDpiAware", false) == "" and boot.dpi_layers("RunAsInvoker HIGHDPIAWARE", false) == "RunAsInvoker", "taken out, the user's own layers stay")
+	check(boot.dpi_layers("", true) == "HighDpiAware" and boot.dpi_layers("RunAsInvoker HighDpiAware", true) == "RunAsInvoker HighDpiAware", "put back once for a restart")
+	var before := OS.get_environment("__COMPAT_LAYER")
+	OS.set_environment("__COMPAT_LAYER", "HighDpiAware")
+	boot.set_dpi_layer(false)
+	var out: Array = []
+	OS.execute(Paths.python(), ["-c", "import os; print(os.environ.get('__COMPAT_LAYER'))"], out, true)
+	check(out.size() > 0 and str(out[0]).strip_edges() == "None", "a tool started by the editor does not have it")
+	boot.free()
+	if before != "":
+		OS.set_environment("__COMPAT_LAYER", before)
 
 
 ## IN-2 (docs/work-plans/installer.md): the installer writes the Python it chose into workspace/install.json; every tool start reads it.

@@ -10,6 +10,9 @@
 //! - `brush`: the tools (add / dig, inflate / deflate, smooth, flatten, pinch / crease, grab, noise, fill / carve, tunnel,
 //!   optimize). Every dab reads the field as it was before the dab and writes whole bricks, so the result never depends on
 //!   the thread count and a replay of the op log gives bit-identical bricks.
+//! - `whole`: strokes that are one shape and not a row of dabs, made from all their points and the field as it was before the stroke (extrude always, most
+//!   other tools with `WHOLE_STROKE`): `tube`, `expose` and `grab`, over `nodes` (values on a coarser lattice), and
+//!   `loose` (no crumbs).
 //! - `solid` / `preview`: the volume as the build mesher's `Solid`; the live preview of a patch is the build's own LOD 9 mesher
 //!   (`jc3_mesher::patch_mesh`) over it (one mesher for live and baked).
 //! - `io`: the op log (`strokes.jsonl`, one stroke per line) and the snapshot (`bricks.bin`).
@@ -17,13 +20,19 @@
 
 pub mod brush;
 pub mod capi;
+mod expose;
+mod grab;
 pub mod ground;
 pub mod hash;
 pub mod io;
+mod loose;
+mod nodes;
 pub mod preview;
 pub mod solid;
 pub mod stamp;
+pub mod tube;
 pub mod volume;
+pub mod whole;
 
 pub use brush::{Brush, Dab, Falloff, Shape, Tool};
 pub use ground::Ground;
@@ -36,7 +45,7 @@ pub const B3: usize = 512;
 /// Quantisation: stored units per voxel (value = metres / vs · Q). i16 then spans ±128 voxels (±64 m at 0.5 m).
 pub const Q: f64 = 256.0;
 /// The ABI version (`s3d_abi`); bump on any change of a C struct or signature.
-pub const ABI: u32 = 2;
+pub const ABI: u32 = 3;
 
 pub type V3 = [f64; 3];
 

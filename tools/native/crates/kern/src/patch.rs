@@ -8,7 +8,7 @@ use crate::{guard, HHandle};
 use jc3_buffers::{assemble, collision, plan_adaptive, plan_grid, Buffers, GridMesh, Layout, Params, PatchOut, QuadOut};
 use jc3_core::seam::Case;
 use jc3_core::{ControlMesh, KernelError, TerrainPrimitive};
-use jc3_mesher::{lod10_children_mesh, patch_mesh, uniform_mesh, Diagonal, Directions, MeshParams, Patch};
+use jc3_mesher::{far_mesh, patch_mesh, uniform_mesh, Diagonal, Directions, MeshParams, Patch};
 use jc3_surface::{fan_polygon_lists, grid_loop, lattice, mesh_loop, GridIn, GridPlan, MeshOpts, Plan, Split, TileStore};
 use jc3_texel::seamio::CtxTables;
 use std::path::Path;
@@ -135,6 +135,8 @@ pub struct PatchRes {
     pub(crate) ah: usize,
     pub(crate) blobs: Vec<Vec<u8>>,
     pub(crate) bufs: Option<Buffers>,
+    /// `LoopOut::strict`.
+    pub(crate) strict: Option<String>,
 }
 
 pub(crate) unsafe fn slice<'a, T>(p: *const T, n: i64) -> &'a [T] {
@@ -274,8 +276,9 @@ pub(crate) fn new_blobs() -> Vec<Vec<u8>> {
     vec![Vec::new(); N_BLOBS]
 }
 
-/// The geometry of one adaptive (or uniform-with-slope) LOD 9 patch: the mesher, the fan polygons, RS-5's layout, RS-3's loop.
-pub(crate) fn geometry_adaptive(w: &Worker, a: &AdaptiveIn) -> Result<PatchRes, KernelError> {
+/// The geometry of one adaptive (or uniform-with-slope) LOD 9 patch, or of a LOD 10 .. 12 patch a 3D sculpt reaches: the mesher, the fan polygons, RS-5's layout, RS-3's
+/// loop. None (mode 3 only): the patch shows no sculpt, its grid is the one to build.
+pub(crate) fn geometry_adaptive(w: &Worker, a: &AdaptiveIn) -> Result<Option<PatchRes>, KernelError> {
     let hs = unsafe { (*w.hh).sampler()? };
     let dirs = match a.directions {
         0 => Directions::Vertical,
@@ -311,15 +314,11 @@ pub(crate) fn geometry_adaptive(w: &Worker, a: &AdaptiveIn) -> Result<PatchRes, 
                 None => return Err(last.expect("an atlas refusal").into()),
             }
         }
-        // mode 3 (S3D-ENG, far LODs): a LOD 10 patch a 3D sculpt reaches = its four LOD 9 children as the one LOD 9 mesher makes them (height field + sculpt, the
-        // same call as mode 0), merged and re-quantised at LOD 10, so the bores and overhangs the near view shows stay in the far view (vanilla keeps bores at
-        // LOD 10: docs/research/T6_terrain_mesh.md item 6) and the LOD switch shows the same sculpted surface
+        // mode 3 (S3D far LODs): the one LOD 9 mesher (height field + sculpt, the same call as mode 0) on the shrunk world, merged and re-quantised at the patch's LOD, so
+        // the bores and overhangs the near view shows stay in the far view (vanilla keeps bores at LOD 10: docs/research/T6_terrain_mesh.md item 6)
         3 => {
-            if a.lod != 10 {
-                return Err(bad(&format!("mesh mode 3 is for LOD 10, not {}", a.lod)));
-            }
             let mp = MeshParams::new(a.budget, a.tol, Diagonal::Best, dirs, w.tan_from, w.tan_to);
-            let cm = lod10_children_mesh(&hs, &patch, &mp, a.grid.max(1) as usize)?;
+            let Some(cm) = far_mesh(&hs, &patch, &mp, a.grid.max(0) as usize)? else { return Ok(None) };
             let polys = if w.fans { fan_polygon_lists(&cm) } else { vec![Vec::new(); cm.quads.len()] };
             // one metric for the patch: drawn displaced or flat as a whole (big and small quads mixed would crack along their edges)
             let layout = jc3_buffers::plan_adaptive_with(&cm, &polys, &w.params, true)?;
@@ -344,7 +343,7 @@ pub(crate) fn geometry_adaptive(w: &Worker, a: &AdaptiveIn) -> Result<PatchRes, 
         m => return Err(bad(&format!("mesh mode {m}"))),
     };
     let nq = cm.quads.len();
-    let opts = MeshOpts { fans: w.fans, sphere_strict: a.mode == 0, relax: a.relax != 0 };
+    let opts = MeshOpts { fans: w.fans, sphere_strict: a.mode == 0, relax: a.relax != 0, solid_share: true };
     let mut store = TileStore::default();
     let lo = mesh_loop(&hs, &cm, &opts, &Plan::from_layout(&layout), &mut store)?;
     let (aw, ah) = (layout.aw as usize, layout.ah as usize);
@@ -378,7 +377,7 @@ pub(crate) fn geometry_adaptive(w: &Worker, a: &AdaptiveIn) -> Result<PatchRes, 
         tiles,
         store.tiles.len(),
     );
-    Ok(PatchRes { adaptive: true, lod: a.lod, layout, quads: lo.quads, ylo: lo.stats.ylo, yhi: lo.stats.yhi, tri_boxes: lo.tri_boxes, store, aw, ah, blobs, bufs: None })
+    Ok(Some(PatchRes { adaptive: true, lod: a.lod, layout, quads: lo.quads, ylo: lo.stats.ylo, yhi: lo.stats.yhi, tri_boxes: lo.tri_boxes, store, aw, ah, blobs, bufs: None, strict: lo.strict }))
 }
 
 /// The geometry of one grid patch (`terrain_gen.build_patch`): LOD 10-12 and the uniform LOD 9 grid, with the fine split. The `GridCfg`'s mask pointers must be valid.
@@ -409,7 +408,7 @@ pub(crate) fn geometry_grid(w: &Worker, g: &GridCfg) -> Result<PatchRes, KernelE
     blobs[ID_PRIMS as usize] = prims_blob(&lo.prims);
     blobs[ID_TILE_BOXES as usize] = f64s(&tile_boxes(&store));
     blobs[ID_STATS as usize] = stats_blob(layout.nq, aw, ah, lo.ylo, lo.yhi, lo.clamped, 0, layout.ntri(), 0, 0, 0.0, 0.0, 0.0, [0; 4], store.tiles.len());
-    Ok(PatchRes { adaptive: false, lod: g.lod, layout, quads: lo.quads, ylo: lo.ylo, yhi: lo.yhi, tri_boxes: lo.tri_boxes, store, aw, ah, blobs, bufs: None })
+    Ok(PatchRes { adaptive: false, lod: g.lod, layout, quads: lo.quads, ylo: lo.ylo, yhi: lo.yhi, tri_boxes: lo.tri_boxes, store, aw, ah, blobs, bufs: None, strict: None })
 }
 
 // ---------------------------------------------------------------------------------------------------------------- the buffers

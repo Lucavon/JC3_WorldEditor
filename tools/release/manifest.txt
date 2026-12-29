@@ -2,6 +2,7 @@
 #
 #   + pattern    take these files          - pattern    but not these (a "-" always wins over a "+")
 #   ! pattern    take these files even where a "-" matches (an exception inside an excluded folder)
+#   > FROM/ TO/  what lies in FROM/ ships in TO/ (the patterns are matched against the TO/ path)
 #
 # A pattern is matched against the path with "/" separators. "*" matches any run of characters, "/" included, so
 # "tools/*" is everything below tools/. Only files of the git tree can match: nothing untracked is ever taken.
@@ -16,6 +17,7 @@
 + godot/editor/*
 + docs/releases/*
 + projects/_examples/*
+> projects-old/_examples/ projects/_examples/
 + mod/jc3mod.ini
 + mod/jc3mod.meta.json
 + special-mods/*

@@ -165,11 +165,14 @@ func _on_window_input(event: InputEvent, key: String) -> void:
 	if _windows.has(key) and owns_text_undo((_windows[key]["win"] as Window).gui_get_focus_owner()):
 		return  # a text field being edited keeps Ctrl+Z / Ctrl+Y for its own text undo
 	var handled := false
+	var shut: bool = ctx != null and ctx.actions != null and ctx.actions.gated("edit.undo") != ""  # a page covers the map: nothing changes unseen
 	if shortcuts.matches("edit.undo", event):
-		undo_focused()
+		if not shut:
+			undo_focused()
 		handled = true
 	elif shortcuts.matches("edit.redo", event):
-		redo_focused()
+		if not shut:
+			redo_focused()
 		handled = true
 	if handled and _windows.has(key):
 		(_windows[key]["win"] as Window).set_input_as_handled()
@@ -220,15 +223,17 @@ func _place(win: Window, parent: Node, owner_key: String) -> void:
 			kind = _windows[k]["kind"]
 	if owner_key == SHELL and kind == PROPERTY_KIND and shell is Node and (shell as Node).is_inside_tree():
 		var main_win := (shell as Node).get_window()
+		var ui_scale := main_win.content_scale_factor if main_win != null else 1.0
+		var sz := Vector2i(Vector2(win.size) * ui_scale)  # in screen pixels (the window gets its Interface scale when it enters the tree)
 		if _remembered.has(kind):
 			base = _remembered[kind]
 		elif main_win != null:
-			base = main_win.position + Vector2i(maxi(0, main_win.size.x - 340 - win.size.x - 16), 96)
+			base = main_win.position + Vector2i(maxi(0, main_win.size.x - sz.x - int(356 * ui_scale)), int(96 * ui_scale))
 		var x := base.x
 		for k in owned_by(owner_key):  # side by side, leftwards (towards the map), so every open one stays visible
 			var other: Window = _windows[k]["win"]
-			if _windows[k]["kind"] == kind and other != win and Rect2i(other.position, other.size).intersects(Rect2i(Vector2i(x, base.y), win.size)):
-				x = mini(x, other.position.x - win.size.x - 8)
+			if _windows[k]["kind"] == kind and other != win and Rect2i(other.position, other.size).intersects(Rect2i(Vector2i(x, base.y), sz)):
+				x = mini(x, other.position.x - sz.x - 8)
 		win.position = Vector2i(x, base.y)
 		return
 	var x := base.x

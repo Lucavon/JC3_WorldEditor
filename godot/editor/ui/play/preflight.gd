@@ -154,12 +154,12 @@ func _row(p: Dictionary) -> Control:
 
 ## Below the anchor, right-aligned to it, inside the editor window (screen coordinates, like ActionPopover.open_at).
 func popup_at_anchor() -> void:
-	var sz := Vector2i(get_contents_minimum_size())
+	var sz := Vector2i(get_contents_minimum_size() * content_scale_factor)  # screen pixels, like the positions
 	var at := Vector2.ZERO
 	var left := 0.0
 	var right := 1280.0
 	if anchor != null and anchor.is_inside_tree():
-		at = anchor.get_screen_position() + Vector2(anchor.size.x - sz.x, anchor.size.y + 4)
+		at = anchor.get_screen_transform() * Vector2(anchor.size.x, anchor.size.y + 4) - Vector2(sz.x, 0)
 		var win := anchor.get_window()
 		left = float(win.position.x) if not win.gui_embed_subwindows else 0.0
 		right = left + win.size.x
@@ -171,4 +171,4 @@ func popup_at_anchor() -> void:
 ## Wrapped text knows its height only once laid out: the popover then fits it.
 func _shrink() -> void:
 	if visible:
-		size = Vector2i(size.x, int(get_contents_minimum_size().y))
+		size = Vector2i(size.x, ceili(get_contents_minimum_size().y * content_scale_factor))

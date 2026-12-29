@@ -30,7 +30,7 @@ func setup(p_bp: BuildPlay, shell: Shell) -> void:
 	shell.menus.register_popup(MENU, _menu)
 	pressed.connect(func() -> void:
 		_fill(shell)
-		_menu.position = Vector2i(get_screen_position() + Vector2(0, size.y))
+		_menu.position = Vector2i(get_screen_transform() * Vector2(0, size.y))
 		_menu.reset_size()
 		_menu.popup())
 	var ov = bp.map.get("game_overlay") if bp.map != null else null

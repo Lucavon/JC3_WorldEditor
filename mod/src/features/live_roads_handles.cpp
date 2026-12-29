@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -31,15 +32,17 @@ namespace gz = jc3mod::gizmo;
 using Events = std::vector<std::string>;
 
 std::mutex g_m;  // guards everything below
-std::vector<rh::Road> g_roads;  // as the editor sent them
+std::vector<rh::Road> g_roads;  // as the editor sent them, with the result of a gesture it has not answered yet (KeepLocked)
 // An `rl handles` (or clear) for the road being dragged arrives during the drag: kept and applied when the drag ends, so the drag keeps
 // working on the points it started with (its indices refer to them).
 struct Deferred {
     std::string id;
     bool clear = false;
-    rh::Road road;
+    rh::HRequest set;
 };
 std::vector<Deferred> g_deferred;
+// The last gesture of a road that no line of the editor has in it yet (rh::Stale): road id -> its number.
+std::map<std::string, unsigned> g_unanswered;
 rh::Drag g_drag;
 unsigned g_seq = 0;
 uint64_t g_lastPressMs = 0;  // the last press of the mouse frames (a double click unjoins)
@@ -53,7 +56,7 @@ std::condition_variable g_done;  // a drag finished (a scripted drag waits for i
 std::atomic<bool> g_scripted{false};
 bool g_loggedFirst = false;
 struct Counters {
-    unsigned long long sets = 0, presses = 0, drags = 0, events = 0, ends = 0, cancels = 0, removes = 0, deferred = 0, rays = 0,
+    unsigned long long sets = 0, presses = 0, drags = 0, events = 0, ends = 0, cancels = 0, removes = 0, deferred = 0, stale = 0, rays = 0,
                        ray_hits = 0, ray_failed = 0, ray_plane = 0, ray_refused = 0;
 } g_n;
 // The terrain rays of the running drag, for its end line (rl-roleplay §15.2 finding 1: per-drag ray logging).
@@ -119,18 +122,45 @@ size_t RemoveLocked(const std::string& id) {
     const size_t before = g_roads.size();
     if (id.empty()) {
         g_roads.clear();
+        g_unanswered.clear();
     } else {
+        g_unanswered.erase(id);
         g_roads.erase(std::remove_if(g_roads.begin(), g_roads.end(), [&](const rh::Road& r) { return r.id == id; }), g_roads.end());
     }
     return before - g_roads.size();
 }
 
+// The editor's line for a road. One it wrote before it saw the road's last gesture is dropped (*stale): the line with the gesture in it follows.
+bool SetLocked(const rh::HRequest& r, bool* stale, std::string* err) {
+    const auto it = g_unanswered.find(r.road.id);
+    *stale = it != g_unanswered.end() && rh::Stale(r.has_seen, r.seen, it->second);
+    if (*stale) return ++g_n.stale, true;
+    if (!PutLocked(r.road, err)) return false;
+    if (it != g_unanswered.end()) g_unanswered.erase(it);
+    return true;
+}
+
+// The gesture is done and its event is on the way: the handles show its result until the editor's line comes. (They showed the old points again
+// from the release to that line: the point sprang back under the user's hand, for seconds when the editor or the link was busy.)
+void KeepLocked() {
+    for (rh::Road& r : g_roads) {
+        if (r.id != g_drag.road) continue;
+        const rh::Warn warn = r.warn;
+        rh::Road now = rh::AfterGesture(g_roads, g_drag);
+        r = std::move(now);
+        r.warn = warn;
+        g_unanswered[g_drag.road] = g_drag.seq;
+        return;
+    }
+}
+
 void ApplyDeferredLocked() {
     for (const Deferred& d : g_deferred) {
         std::string err;
+        bool stale = false;
         if (d.clear) {
             RemoveLocked(d.id);
-        } else if (!PutLocked(d.road, &err)) {
+        } else if (!SetLocked(d.set, &stale, &err)) {
             LOG("live_roads: handles: the update of %s that came during a drag was refused: %s", d.id.c_str(), err.c_str());
         }
     }
@@ -152,6 +182,7 @@ void FinishLocked(bool commit, Events* evs) {
         LOG("live_roads: handles: drag %u %s %s #%d %s at (%.2f %.2f %.2f)%s%s", g_drag.seq, rh::OpName(g_drag.op), g_drag.road.c_str(), g_drag.index,
             phase, p[0], p[1], p[2], g_drag.vertical ? " (height set)" : "", rays);
     }
+    if (commit && *phase) KeepLocked();
     g_drag = rh::Drag{};
     ApplyDeferredLocked();
     g_done.notify_all();
@@ -307,6 +338,7 @@ bool PressLocked(const gz::View& v, float x, float y, bool shift, Events* evs) {
         EmitLocked("end", evs);
         ++g_n.removes;
         LOG("live_roads: handles: drag %u remove %s #%d", g_drag.seq, g_drag.road.c_str(), g_drag.index);
+        KeepLocked();
         g_drag = rh::Drag{};
         g_done.notify_all();
         return true;
@@ -365,11 +397,11 @@ std::string GetLocked() {
              ",\"last\":" + rh::F3(r.pts.back().p) + "}";
     }
     const Counters& n = g_n;
-    char c[400];
+    char c[440];
     snprintf(c, sizeof c,
-             "{\"sets\":%llu,\"presses\":%llu,\"drags\":%llu,\"events\":%llu,\"ends\":%llu,\"cancels\":%llu,\"removes\":%llu,\"deferred\":%llu,"
+             "{\"sets\":%llu,\"presses\":%llu,\"drags\":%llu,\"events\":%llu,\"ends\":%llu,\"cancels\":%llu,\"removes\":%llu,\"deferred\":%llu,\"stale\":%llu,"
              "\"rays\":%llu,\"ray_hits\":%llu,\"ray_failed\":%llu,\"ray_plane\":%llu,\"ray_refused\":%llu}",
-             n.sets, n.presses, n.drags, n.events, n.ends, n.cancels, n.removes, n.deferred, n.rays, n.ray_hits, n.ray_failed, n.ray_plane,
+             n.sets, n.presses, n.drags, n.events, n.ends, n.cancels, n.removes, n.deferred, n.stale, n.rays, n.ray_hits, n.ray_failed, n.ray_plane,
              n.ray_refused);
     return o + "],\"drag\":" + DragJsonLocked() + ",\"deferred\":" + std::to_string(g_deferred.size()) + ",\"mouse\":[" + F(g_mx, "%.0f") + "," +
            F(g_my, "%.0f") + "],\"mouse_mode\":" + (ld_select::MouseMode() ? "true" : "false") + ",\"view\":" + (g_haveDrawView ? "true" : "false") +
@@ -423,7 +455,8 @@ bool TargetPxLocked(const rh::HRequest& r, const gz::View& v, float* x, float* y
         case rh::Target::kInsert: {
             if (r.index >= static_cast<int>(rh::SegmentCount(*road))) return *err = "rl handles drag insert: no segment " + std::to_string(r.index), false;
             rh::SegPx g;
-            if (!rh::SegmentPx(v, road->pts[static_cast<size_t>(r.index)].p, road->pts[static_cast<size_t>((r.index + 1) % n)].p, &g))
+            const rh::SegPath path(*road, static_cast<size_t>(r.index));
+            if (!rh::SegmentPx(v, path.At(path.Lines() / 2), path.At(path.Lines() / 2 + 1), &g))
                 return *err = "rl handles drag insert: segment " + std::to_string(r.index) + " is behind the camera", false;
             *x = (g.px[0] + g.px[2]) * 0.5f, *y = (g.px[1] + g.px[3]) * 0.5f;
             return true;
@@ -601,13 +634,13 @@ std::string Command(const std::vector<std::string>& args) {
         case rh::HCmd::kSet: {
             std::lock_guard<std::mutex> l(g_m);
             ++g_n.sets;
-            bool deferred = false;
+            bool deferred = false, stale = false;
             if (g_drag.active && g_drag.road == r.road.id) {
                 g_deferred.erase(std::remove_if(g_deferred.begin(), g_deferred.end(), [&](const Deferred& d) { return d.id == r.road.id; }), g_deferred.end());
-                g_deferred.push_back(Deferred{r.road.id, false, r.road});
+                g_deferred.push_back(Deferred{r.road.id, false, r});
                 ++g_n.deferred;
                 deferred = true;
-            } else if (!PutLocked(r.road, &err)) {
+            } else if (!SetLocked(r, &stale, &err)) {
                 return Err(err);
             }
             if (!g_loggedFirst) {
@@ -615,7 +648,7 @@ std::string Command(const std::vector<std::string>& args) {
                 LOG("live_roads: handles: first road with handles: %s (%zu points)", r.road.id.c_str(), r.road.pts.size());
             }
             return "{\"ok\":true,\"road\":" + game_jobs::Quote(r.road.id) + ",\"n\":" + std::to_string(r.road.pts.size()) + ",\"roads\":" +
-                   std::to_string(g_roads.size()) + ",\"deferred\":" + (deferred ? "true" : "false") + "}";
+                   std::to_string(g_roads.size()) + ",\"deferred\":" + (deferred ? "true" : "false") + ",\"stale\":" + (stale ? "true" : "false") + "}";
         }
         case rh::HCmd::kClear: {
             Events evs;

@@ -29,7 +29,10 @@ namespace jc3mod::features::live_roads {
 //                      fault:<step>. Every applied or not-loaded piece is kept (persistence).
 //   rl status [OID...] {"ok", OID: {"live": crc|null, "kept": crc|null, "state": "live"|"synced"|"unloaded"}} (no OID: every kept one).
 //   rl forget OID|all  stop persisting (the live road keeps its shape until it streams in again).
-//   rl persist list    the kept edits with their state, file / kept / live CRCs, counters.
+//   rl gone OID...     these roads are not in the installed files any more (sent after their location was loaded again): their asphalt goes, once
+//                      the meshes of the roads that took their place are made. {"ok","roads"}. See RoadsGone.
+//   rl persist list    the kept edits with their state, file / kept / live CRCs, counters ("edges_followed": roads whose graph edge id was put
+//                      right after a road graph load: the engine looks it up only when a road loads; "meshes_taken": meshes of roads that are gone).
 // Persistence (LT-2 pattern): a watcher at the same point checks up to 64 kept roads per frame: a road that streamed in again with
 // the file CRC the edit was made on is re-applied; one that holds the edit is synced; one with neither (a new file) is dropped.
 //
@@ -85,6 +88,13 @@ ClickRoad RoadOfClick(const std::string& pick_reply);
 //   PlaceJunction: its world through its own InitTransform (`obj move`'s junction route; the apply uses the same call). False when
 //   `go` is not a junction or the call faulted.
 bool IsJunction(const uint8_t* go);
+// The kept edit of the object with map key `key` goes: `lo add ... replace` made the object anew with other values, `lo rm` took it (live_locations;
+// game thread, a job at the location-update point).
+void ForgetKept(uint64_t key);
+// The objects with these map keys are gone for good (`lo rm`, `lo clear`): the roads among them lose their asphalt, which the engine would leave
+// drawn (live_roads_math.h "the asphalt of a road that is gone"); keys of other objects are nothing here. Right after the objects were taken
+// away, in the same job. A road made again under its id (`lo add`) keeps its mesh until the engine replaces it. later: see `rl gone`.
+void RoadsGone(const std::vector<uint64_t>& keys, bool later = false);
 bool PlaceJunction(uint8_t* go, const float xf[16]);
 
 }  // namespace jc3mod::features::live_roads

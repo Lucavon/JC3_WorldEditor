@@ -10,23 +10,26 @@ extends Node
 ##   editor -> game  `s3d mode on|off`, `s3d set tool=.. radius=.. strength=.. falloff=..` (streamed, latest wins), `s3d load PATH` (REPLACE
 ##                   the volume by the replay of the jsonl: connect, a refused undo), `s3d apply PATH` (APPEND records: a redo, a clear),
 ##                   `s3d undo N` (the newest stroke, number N). The jsonl files go to the user-data folder and are deleted on the reply.
+##   both ways       `paint` events and `s3d paint ...` lines: the game's Paint tool (GamePaint, `paint` below)
 ## This node is the only sender of `s3d ...` lines and the only receiver of `s3d` events. It creates no UI: GameSculpt3d (ui/play) shows it.
 
 signal changed  ## the state (mode, tool, sizes, availability, counts) changed
 signal message(text: String)
 
 const TOOLS := [  # [id, label, one line]: the ids are the DLL's own tool names (sculpt3d_tool_math.h ToolName); Ctrl in the game / the Inverse switch flips a tool
-	["add", "Extrude", "Pulls the surface out along its normal: adds rock, builds ledges and overhangs"],
-	["dig", "Dig", "Pushes the surface in along its normal: caves, pits, notches"],
+	["add", "Extrude", "Draws rock out of the ground as one smooth shape. Hold still: it grows out. Move: it follows the cursor along the ground, past an edge through the air. Pull down on the screen, or turn the wheel down while drawing: it comes towards you (radius 4 m or more)"],
+	["dig", "Dig", "Cuts one smooth trench or pit into the ground. Hold still: it goes deeper. Move: it digs on at that depth. Wheel while digging: deeper / shallower"],
 	["tunnel", "Tunnel", "Hold and steer with the camera to bore a tunnel through the ground"],
-	["smooth", "Smooth", "Evens out the surface under the brush"],
-	["flatten", "Flatten", "Pulls the surface onto a plane: floors, ledges"],
+	["smooth", "Smooth", "Evens out the surface under the brush, the more the larger the brush: bumps up to about its radius go"],
+	["flatten", "Flatten", "Pulls the surface onto the plane it has where you press: floors, ledges, slopes. Inverse (Ctrl in the game): one flat, upright wall through that point, for a cliff; the ground above and below it stays"],
 	["inflate", "Inflate", "Swells the surface along its normal"],
 	["pinch", "Pinch", "Draws the surface together: sharp creases, ridges"],
-	["grab", "Grab", "Drags the surface with the brush"],
+	["grab", "Grab", "Moves the surface under the press with the cursor, back to where it was if you go back. Wheel while pulling: towards you / away (radius 7 m or more)"],
 	["noise", "Roughen", "Adds rock-like noise to the surface"],
 	["optimize", "Optimize", "Simplifies the mesh of the region within a tolerance"],
+	["paint", "Paint", "Paints forest, sand, rock ... onto the ground from the game's camera, into the same paint layers as the map's Paint mode. Pick the layer in the list beside the tools. Inverse (Ctrl in the game): erases"],
 ]
+const PAINT := "paint"  ## the one tool that moves no rock: GamePaint; it has a brush of its own (`other`)
 const FALLOFFS := [["smooth", "Smooth"], ["linear", "Linear"], ["sharp", "Sharp"], ["constant", "Constant"]]  ## the kernel's falloff curves
 const RADIUS_MIN := 0.5
 const RADIUS_MAX := 64.0  ## the game wheel's range; typing goes on (the game warns past it)
@@ -45,7 +48,9 @@ var tool := "dig"
 var radius := 4.0  ## m
 var strength := 0.5  ## 0..1
 var falloff := "smooth"  ## one of FALLOFFS
-var inv := false  ## the inverse of the tool (Ctrl in the game): extrude <-> dig, inflate <-> deflate, pinch -> crease, tunnel <-> fill
+var inv := false  ## the inverse of the tool (Ctrl in the game): extrude <-> dig, inflate <-> deflate, pinch -> crease, tunnel <-> fill, paint <-> erase
+var other := {"radius": 12.0, "strength": 1.0, "falloff": "smooth"}  ## the brush of the tools not chosen now: Paint and the sculpt tools have one each
+var paint := GamePaint.new(self)
 var off_by_game := ""  ## the game answered "[sculpt3d] enabled=0 in jc3mod.ini": the words, "" = no
 var old_mod := false  ## the game answered "unknown command": its mod predates `s3d`
 var last_error := ""  ## the last refusal of the game (words), "" = none
@@ -195,6 +200,8 @@ func _on_event(ev: Dictionary) -> void:
 			receive_stroke(ev)
 		"state":
 			adopt_state(ev)
+		"paint":
+			paint.handle(ev)
 
 
 ## A finished stroke from the game: stored as ONE undo step. Returns the command's layer ("" = outside every island layer, not stored).
@@ -238,61 +245,63 @@ func receive_stroke(ev: Dictionary) -> String:
 		else:
 			ctx.live_terrain.mark_settle()  # LOD 10-12, plants and the navmesh follow with the settle (Bake now) like any ground edit
 	last_error = ""
+	_want_bake()
 	changed.emit()
-	check_stroke(layer, rec)  # (last: its answer may take the stroke back and set last_error)
 	return layer
 
 
 ## The words of the patch writer's refusals (tools/native/crates/kern/src/whole.rs MESH_GUARDS, the quad budget of the sculpt mesher): a stroke whose
 ## patch the writer refuses made a shape the terrain files cannot hold.
+const MESH_REACH := 8.0  ## m round a stroke's box the mesh follows it
 const MESH_REFUSALS := ["off their surface", "needs sphere code", "exceeds the vanilla limits", "texel spacing", "buckets exceed", "quads >",
 	"quads after coarsening"]
-var checks_sent := 0  ## stroke checks asked of the worker (tests)
 var strokes_refused := 0  ## strokes the writer refused (undone when they were still the newest step)
+var _told: Dictionary = {}  # "layer|n|why" of the refusals said so far
 
 
 ## The tool must not leave a shape the terrain files cannot hold (2026-11-22: a pulled spire looked fine live, and the next build refused its patch). Right
-## after a stroke the live worker writes the LOD 9 patches it reaches with the build's own writer (`s3d` op: terrain_gen.write_patch_ladder on the
-## build's saved pass, the log with this stroke: exactly what the next build does). A refusal undoes the stroke in the editor and the game while it is
-## still the layer's newest step, and says why; a later step on top keeps it and the message says so (the build would stop at it). No build yet, or the
-## worker cannot run: nothing is checked (the next build is the check).
-func check_stroke(layer: String, rec: Dictionary) -> void:
-	var lt = ctx.live_terrain if ctx != null else null
-	if lt == null or not lt.has_method("ensure_worker"):
-		return
-	var bdir := EditorContext.build_dir_of(doc.meta.get("project", {}))
-	if bdir == "" or not FileAccess.file_exists(bdir.path_join("work/terrain/gen_0.args.json")):
-		return
-	var st := store_for(layer)
-	var n := Sculpt3dStore.n_of(rec)
-	var path := _write_file(st.records)
-	var out := _dir().path_join("check")
-	DirAccess.make_dir_recursive_absolute(out)
-	lt.ensure_worker()
-	checks_sent += 1
-	lt.worker.request({"op": "s3d", "stroke": n, "out": out, "build": bdir, "log": path, "since": n - 1}, func(r: Dictionary) -> void:
-		_drop(path)
-		on_stroke_checked(layer, rec, r))
+## after a stroke LiveBake makes the finished patches it reaches with the build's own writer (exactly what the next build does). A refusal undoes the
+## stroke in the editor and the game while it is still the layer's newest step, and says why; a later step on top keeps it and the message says so (the
+## build would keep that patch's previous file). Without live finished patches (no build yet, live terrain off) the next build is the check.
+func on_patches_refused(patches: Array) -> void:
+	for p: Dictionary in patches:
+		var why := str(p["why"])
+		var refused := false
+		for w: String in MESH_REFUSALS:
+			refused = refused or why.contains(w)
+		if not refused:
+			continue
+		var b: Array = p["box"]
+		var hit := _newest_stroke_in(Rect2(float(b[0]), float(b[1]), float(b[2]) - float(b[0]), float(b[3]) - float(b[1])))
+		if hit.is_empty():
+			continue
+		var key := "%s|%d|%s" % [hit["layer"], Sculpt3dStore.n_of(hit["rec"]), why]
+		if _told.has(key):
+			continue
+		_told[key] = true
+		if _refuse_stroke(hit["layer"], hit["rec"], why):
+			return  # (the other patches it reached are made again without it)
 
 
-## The writer's answer about a stroke's patches (check_stroke).
-func on_stroke_checked(layer: String, rec: Dictionary, r: Dictionary) -> void:
-	if bool(r.get("ok", false)):
-		return
-	var err := str(r.get("error", ""))
-	var refused := false
-	for w: String in MESH_REFUSALS:
-		refused = refused or err.contains(w)
-	if not refused:
-		return  # (no saved pass, a busy or dead worker ...): the next build checks it
+## {"layer", "rec"} of the newest stroke whose box reaches the world rect ({} = none).
+func _newest_stroke_in(box: Rect2) -> Dictionary:
+	var out := {}
+	for lid: String in doc.sculpt3d:
+		for rec: Dictionary in (doc.sculpt3d[lid] as Sculpt3dStore).records:
+			if Sculpt3dStore.rect_of(rec).grow(MESH_REACH).intersects(box) and (out.is_empty() or Sculpt3dStore.n_of(rec) > Sculpt3dStore.n_of(out["rec"])):
+				out = {"layer": lid, "rec": rec}
+	return out
+
+
+## The writer refuses the shape of stroke `rec`: taken back when it is the newest step (true), and said in the editor and on the game's screen.
+func _refuse_stroke(layer: String, rec: Dictionary, why: String) -> bool:
 	strokes_refused += 1
-	var why := err.substr(err.find(": ") + 2) if err.contains(": ") else err
 	var scope := doc.scope_of(layer)
 	var top := doc.history(scope).top()
 	var newest: bool = top != null and top.redo_cmd is Sculpt3dEdit and is_same((top.redo_cmd as Sculpt3dEdit).rec, rec)
 	var undone := newest and doc.undo(scope)
 	var text := ("3D sculpt: stroke undone. The terrain mesh cannot hold that shape (%s). Smooth the area first or use a larger brush." % why) if undone \
-		else ("3D sculpt: the terrain mesh cannot hold the shape of an earlier stroke (%s). Undo it or smooth the area: the next build stops there." % why)
+		else ("3D sculpt: the terrain mesh cannot hold the shape of an earlier stroke (%s). Undo it or smooth the area: a build keeps the ground there as it was." % why)
 	last_error = text
 	if ctx != null and ctx.messages != null:
 		ctx.messages.post(Messages.WARNING, text)
@@ -301,6 +310,18 @@ func on_stroke_checked(layer: String, rec: Dictionary, r: Dictionary) -> void:
 			else "The terrain mesh cannot hold an earlier stroke here: undo it or smooth the area"), Callable())
 	message.emit(text)
 	changed.emit()
+	return undone
+
+
+## LiveBake: the layer's strokes as they are now, as a file (the build's log of them); "" = the layer has no 3D sculpt.
+func log_of(layer: String) -> String:
+	return _write_file((doc.sculpt3d[layer] as Sculpt3dStore).records) if doc.sculpt3d.has(layer) else ""
+
+
+## The game's sculpt changed (a stroke, an undo, a redo, a load): its finished patches are wanted.
+func _want_bake() -> void:
+	if ctx != null and ctx.live_terrain != null and ctx.live_terrain.get("bake") != null:
+		ctx.live_terrain.bake.want()
 
 
 ## The game's own tool state (a key, the wheel): taken over without sending it back.
@@ -308,7 +329,7 @@ func adopt_state(s: Dictionary) -> void:
 	if s.has("on"):
 		on = bool(s["on"])
 	if s.has("tool"):
-		tool = str(s["tool"])
+		_take_tool(str(s["tool"]))
 	if s.has("radius"):
 		radius = float(s["radius"])
 	if s.has("strength"):
@@ -318,6 +339,7 @@ func adopt_state(s: Dictionary) -> void:
 	if s.has("inv"):
 		inv = bool(s["inv"])
 	changed.emit()
+	paint.refresh()
 
 
 # --- editor -> game --------------------------------------------------------------------------
@@ -342,8 +364,19 @@ func set_on(v: bool) -> void:
 
 
 func set_tool(id: String) -> void:
-	tool = id
+	_take_tool(id)
 	_push_settings()
+
+
+## Paint and the sculpt tools each keep their brush: a change between them swaps the two (the game does the same).
+func _take_tool(id: String) -> void:
+	if (id == PAINT) != (tool == PAINT):
+		var mine := {"radius": radius, "strength": strength, "falloff": falloff}
+		radius = other["radius"]
+		strength = other["strength"]
+		falloff = other["falloff"]
+		other = mine
+	tool = id
 
 
 func set_radius(v: float) -> void:
@@ -378,6 +411,7 @@ func _push_settings() -> void:
 		link.stream("s3d_set", settings_line(), func(r: Dictionary) -> void:
 			if not bool(r.get("ok", true)):
 				_refused(str(r.get("error", ""))))
+		paint.refresh()
 
 
 static func _num(f: float) -> String:
@@ -403,11 +437,8 @@ func _refused(error: String) -> void:
 
 func _on_appended(rec: Dictionary, silent: bool) -> void:
 	changed.emit()
-	if not silent:  # a redo brings a stroke back: the patch writer checks it again (a refused one is taken back once more)
-		for lid: String in doc.sculpt3d:
-			if (doc.sculpt3d[lid] as Sculpt3dStore).records.has(rec):
-				check_stroke(lid, rec)
-				break
+	if not silent:
+		_told.clear()  # a redo brings a stroke back: a refused one is taken back once more
 	if silent or not connected() or old_mod:
 		return
 	var path := _write_file([rec])
@@ -421,7 +452,7 @@ func _on_popped(rec: Dictionary) -> void:
 	if not connected() or old_mod:
 		return
 	link.request("s3d undo %d" % Sculpt3dStore.n_of(rec), func(r: Dictionary) -> void:
-		if not bool(r.get("ok", false)) and not GameLink.is_unknown_command(str(r.get("error", ""))) and not _link_failed(str(r.get("error", ""))):
+		if not bool(r.get("ok", false)) and not GameLink.is_unknown_command(str(r.get("error", ""))) and not link_failed(str(r.get("error", ""))):
 			resync()  # the game does not have it as its newest stroke: make its volume the log again
 		else:
 			_after_reply(r, false))
@@ -431,13 +462,14 @@ func _after_reply(r: Dictionary, may_resync: bool = true) -> void:
 	if bool(r.get("ok", false)):
 		game_strokes = int(r.get("strokes", game_strokes))
 		last_error = ""
+		_want_bake()
 		changed.emit()
 		return
 	var err := str(r.get("error", ""))
 	if GameLink.is_unknown_command(err):
 		old_mod = true
 		changed.emit()
-	elif _link_failed(err):
+	elif link_failed(err):
 		return  # the game went away or did not answer: the next connect sends the whole log (nothing to say, nothing to retry now)
 	else:
 		_refused(err)
@@ -446,7 +478,7 @@ func _after_reply(r: Dictionary, may_resync: bool = true) -> void:
 
 
 ## The link itself failed (no answer, closed, offline), not the game's sculpt code.
-static func _link_failed(error_text: String) -> bool:
+static func link_failed(error_text: String) -> bool:
 	for w: String in ["timeout", "closed by the game", "offline"]:
 		if error_text.begins_with(w):
 			return true
@@ -466,7 +498,7 @@ func resync() -> void:
 	var baked := baked_in_install(Sculpt3dStore.text_of(recs))
 	loads += 1
 	link.request(("s3d load --baked %s" if baked else "s3d load %s") % path, func(r: Dictionary) -> void:
-		if baked and not bool(r.get("ok", false)) and not _link_failed(str(r.get("error", ""))):
+		if baked and not bool(r.get("ok", false)) and not link_failed(str(r.get("error", ""))):
 			baked_refused += 1  # a game DLL without `--baked` reads it as part of the path: the plain load, which swaps
 			link.request("s3d load %s" % path, func(r2: Dictionary) -> void:
 				_load_done(path, r2), 60000)
@@ -489,6 +521,7 @@ func _load_done(path: String, r: Dictionary) -> void:
 ## patch over its own bake, before the patches had streamed in). True when the build's copy of the log (work/terrain/sculpt3d.jsonl, rewritten only
 ## when the log changes: steps/sculpt3d.py stage) holds this text and the installed mod of that build (special-mods/*/mod.json "build", written by an
 ## install of another build) is not older than that copy. One sculpted layer only (the build copies one layer's log); anything else = the full load.
+## The copy also has the strokes the build makes for the roads (their tunnels and beds, each with the "road" it is for): those are no strokes of the log.
 func baked_in_install(text: String) -> bool:
 	if ctx == null or text == "":
 		return false
@@ -500,7 +533,7 @@ func baked_in_install(text: String) -> bool:
 		return false
 	var bdir := str(ctx.project.get("build", "")).replace("\\", "/")
 	var copy := bdir.path_join("work/terrain/sculpt3d.jsonl")
-	if bdir == "" or not FileAccess.file_exists(copy) or FileAccess.get_file_as_string(copy) != text:
+	if bdir == "" or not FileAccess.file_exists(copy) or own_strokes(FileAccess.get_file_as_string(copy)) != text:
 		return false
 	var copy_t := FileAccess.get_modified_time(copy)
 	var mods := mods_dir if mods_dir != "" else Paths.game_dir().path_join("special-mods")
@@ -519,6 +552,16 @@ func baked_in_install(text: String) -> bool:
 	return false
 
 
+## The lines of a build's copy of the log that are the project's own strokes.
+static func own_strokes(text: String) -> String:
+	var out := PackedStringArray()
+	for line in text.split("\n", false):
+		var rec = JSON.parse_string(line) if '"road"' in line else null
+		if not (rec is Dictionary and rec.has("road")):
+			out.append(line)
+	return "" if out.is_empty() else "\n".join(out) + "\n"
+
+
 func _on_link_state(st: String) -> void:
 	if st == GameLink.CONNECTED:
 		old_mod = false
@@ -530,6 +573,7 @@ func _on_link_state(st: String) -> void:
 		on = false
 		_loading = false
 		_load_again = false
+		paint.offline()
 		changed.emit()
 
 
@@ -548,17 +592,17 @@ func _new_session() -> void:
 			old_mod = true
 			changed.emit()
 			return
-		elif not _link_failed(str(r.get("error", ""))):
+		elif not link_failed(str(r.get("error", ""))):
 			_refused(str(r.get("error", "")))
 			return
 		_begin_sync())
 
 
 func _begin_sync() -> void:
-	_send_ground(func() -> void:
-		resync()
-		if connected() and not old_mod:
-			link.stream("s3d_set", settings_line()))
+	link.stream("s3d_set", settings_line())  # before the ground (seconds): sculpt mode switched on meanwhile answers with the game's tool, which the editor takes over
+	paint.send("s3d paint other %s %s %s" % [_num(other["radius"]), _num(other["strength"]), other["falloff"]])
+	paint.refresh()
+	_send_ground(resync)
 
 
 ## The kernel sculpts on the project's ground: `s3d ground ...` goes BEFORE `s3d load` (the game refuses every stroke with "NO GROUND YET" without it). The raw grid and the line
@@ -825,6 +869,7 @@ func save_settings() -> void:
 	c.set_value("sculpt3d", "strength", strength)
 	c.set_value("sculpt3d", "falloff", falloff)
 	c.set_value("sculpt3d", "inv", inv)
+	c.set_value("sculpt3d", "other", other)
 	c.save(cfg_path)
 
 
@@ -837,3 +882,6 @@ func load_settings() -> void:
 	strength = float(c.get_value("sculpt3d", "strength", strength))
 	falloff = str(c.get_value("sculpt3d", "falloff", falloff))
 	inv = bool(c.get_value("sculpt3d", "inv", inv))
+	var o = c.get_value("sculpt3d", "other", other)
+	if o is Dictionary and (o as Dictionary).has_all(other.keys()):
+		other = o

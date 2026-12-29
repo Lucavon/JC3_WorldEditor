@@ -28,6 +28,7 @@ func _run() -> void:
 	tmp = ws.path_join("build/sh1b_test")
 	DirAccess.make_dir_recursive_absolute(tmp)
 	await test_section_standalone()
+	await test_values_that_cannot_be()
 	test_new_args()
 	await test_dialog()
 	await test_inspector_section()
@@ -71,6 +72,73 @@ func test_section_standalone() -> void:
 	(s.get_children().filter(func(c: Node) -> bool: return c is Button)[0] as Button).pressed.emit()
 	check(s.spec().get("seed") != before.get("seed"), "New seed")
 	s.queue_free()
+
+
+## The slider and the number box of a parameter, by its label ("Islands").
+func row_of(s: ShapeSection, label: String) -> Array:
+	var c := s._sliders.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+	for i in range(0, c.size() - 2, 3):
+		if (c[i] as Label).text == label:
+			return [c[i + 1], c[i + 2]]
+	return []
+
+
+func pick(s: ShapeSection, preset: String) -> void:
+	for i in s._list.item_count:
+		if str(s._list.get_item_metadata(i)) == preset:
+			s._list.select(i)
+			s._list.item_selected.emit(i)
+
+
+## The user's isla_testa (2026-12-27): the island count stood at 6.26 (shown as "6"), Create failed and the preview kept its old picture.
+func test_values_that_cannot_be() -> void:
+	print("Shape values: whole numbers, past the usual range, impossible")
+	var d := NewProjectDialog.new()
+	root.add_child(d)
+	var s := d.shape_section
+	check(await wait_for(func() -> bool: return s._list.item_count == 9), "presets loaded")
+	d.projects_dir = tmp
+	d.name_edit.text = "isla_testa"
+	d._update()
+	check(not d.get_ok_button().disabled, "a name and the default shape: Create")
+	pick(s, "archipelago")
+	var bar: HSlider = row_of(s, "Islands")[0]
+	var box: LineEdit = row_of(s, "Islands")[1]
+	check(bar.step == 1.0, "the island count moves in whole steps")
+	bar.value = 6.26
+	check(bar.value == 6.0 and s.spec()["count"] is int and s.spec()["count"] == 6, "the bar cannot stand at 6.26 (%s)" % [s.spec()])
+	box.text = "7.4"
+	box.text_submitted.emit(box.text)
+	check(s.spec()["count"] == 7 and box.text == "7" and "7.4 became 7" in s._status.text, "typed 7.4: 7, and it says so (%s)" % s._status.text)
+	check(ShapeSection.spec_arg(s.spec()).contains("count=7,") or ShapeSection.spec_arg(s.spec()).ends_with("count=7"), "Python gets a whole number")
+	box.text = "20"
+	box.text_submitted.emit(box.text)
+	check(s.spec()["count"] == 20 and s.error_text() == "" and "above the usual 12" in box.tooltip_text and not d.get_ok_button().disabled,
+		"past the usual range: taken, with a warning (%s)" % box.tooltip_text)
+	box.text = "0"
+	box.text_submitted.emit(box.text)
+	check(s.spec()["count"] == 20 and box.text == "0" and "at least one island" in s._status.text, "impossible: marked in its box, never in the spec (%s)" % s._status.text)
+	check(d.get_ok_button().disabled and "at least one island" in DialogReason.label_of(d).text, "Create is grey and says why")
+	box.text = "5"
+	box.text_submitted.emit(box.text)
+	check(s.spec()["count"] == 5 and s.error_text() == "" and s._status.text == "" and not d.get_ok_button().disabled, "put right: Create is back")
+	var peak: LineEdit = row_of(s, "Height")[1]
+	peak.text = "5000 m"
+	peak.text_submitted.emit(peak.text)
+	check("3,200 m" in s.error_text() and d.get_ok_button().disabled, "higher than the world goes: refused with the reason (%s)" % s.error_text())
+	pick(s, "volcano")
+	check(s.error_text() == "" and not d.get_ok_button().disabled, "another preset starts clean")
+	# a spec the generator refuses for a reason the boxes do not know: said, not a silently old picture
+	check(await wait_for(func() -> bool: return s._preview.texture != null and s._timer.is_stopped() and not s._thread.is_alive()), "the volcano is drawn")
+	await process_frame
+	s._spec["count"] = 3  # no parameter of a volcano
+	s._render_preview()
+	check(await wait_for(func() -> bool: return s.error_text() != ""), "a refused preview says why: " + s.error_text())
+	check(s._preview.modulate.a < 1.0 and d.get_ok_button().disabled, "its old picture is dimmed and Create is grey")
+	s._spec.erase("count")
+	s._render_preview()
+	check(await wait_for(func() -> bool: return s.error_text() == "") and s._preview.modulate.a == 1.0 and not d.get_ok_button().disabled, "drawn again: all clear")
+	d.queue_free()
 
 
 func test_new_args() -> void:

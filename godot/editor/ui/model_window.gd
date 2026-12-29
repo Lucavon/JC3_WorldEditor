@@ -40,7 +40,7 @@ static func set_windowed(b: ModelBrowser, on: bool, remember: bool = true) -> vo
 		b._dock_parent.get_tree().root.add_child(b.window)
 		b.window.visible = b.visible
 		if b.is_inside_tree():
-			var r := window_rect(remembered, usable_rect(b))
+			var r := window_rect(remembered, usable_rect(b), b.window.content_scale_factor)
 			b.opened_rect = r
 			b.window.size = r.size
 			b.window.position = r.position
@@ -74,11 +74,14 @@ static func windowed_pref() -> bool:
 
 
 ## Where the popped-out window goes: the remembered rect (else WINDOW_SIZE centred), moved and shrunk to lie fully inside
-## `usable` (the screen minus the taskbar; Rect2i() or smaller than WINDOW_MIN = unknown, e.g. headless: left as it is). Pure.
-static func window_rect(saved: Rect2i, usable: Rect2i) -> Rect2i:
+## `usable` (the screen minus the taskbar; Rect2i() or smaller than WINDOW_MIN = unknown, e.g. headless: left as it is). Rects are screen
+## pixels, `scale` is the Interface scale the two sizes are multiplied by. Pure.
+static func window_rect(saved: Rect2i, usable: Rect2i, scale: float = 1.0) -> Rect2i:
 	var r := saved
-	if r.size.x < WINDOW_MIN.x or r.size.y < WINDOW_MIN.y:
-		r = Rect2i(usable.position + (usable.size - WINDOW_SIZE) / 2, WINDOW_SIZE) if usable.has_area() else Rect2i(Vector2i.ZERO, WINDOW_SIZE)
+	var smallest := Vector2i(Vector2(WINDOW_MIN) * scale)
+	if r.size.x < smallest.x or r.size.y < smallest.y:
+		var fresh := Vector2i(Vector2(WINDOW_SIZE) * scale)
+		r = Rect2i(usable.position + (usable.size - fresh) / 2, fresh) if usable.has_area() else Rect2i(Vector2i.ZERO, fresh)
 	if usable.size.x < WINDOW_MIN.x or usable.size.y < WINDOW_MIN.y:
 		return r  # unknown or a headless 64 px viewport: nothing sensible to clamp to
 	var sz := Vector2i(mini(r.size.x, usable.size.x), mini(r.size.y, usable.size.y))

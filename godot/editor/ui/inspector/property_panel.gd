@@ -502,8 +502,8 @@ func refresh() -> void:
 			ed.set_mixed(true)
 			if reset_buttons.has(d["name"]):
 				(reset_buttons[d["name"]] as Button).visible = true
-		elif v is Absent:  # an unset optional value: its default, greyed, editable
-			ed.set_value(Schemas.default_value(d))
+		elif v is Absent:  # an unset optional value: the one in force (a preset's, else its default), greyed, editable
+			ed.set_value(Schemas.value_when_unset(source.schema(), source.get_value, d))
 			ed.set_dimmed(true)
 			if reset_buttons.has(d["name"]):
 				(reset_buttons[d["name"]] as Button).visible = false

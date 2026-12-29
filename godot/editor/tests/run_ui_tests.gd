@@ -33,6 +33,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(tmp)
 	test_ui0_tokens()
 	test_ui0_sources_clean()
+	test_ui0_popup_places()
 	test_ui0_icons()
 	test_ui0_prefs()
 	await test_ui0_main()
@@ -171,7 +172,9 @@ func test_ui0_prefs() -> void:
 	var path := tmp.path_join("prefs.cfg")
 	DirAccess.remove_absolute(path)
 	var p := EditorPrefs.new(path)
-	check(not p.is_document() and is_equal_approx(p.interface_scale(), 1.0), "default Interface scale 100 %, a non-document source")
+	check(not p.is_document() and p.interface_scale() == EditorPrefs.AUTO, "default Interface scale Auto, a non-document source")
+	var opts: Array = (EditorPrefs.def_of("interface_scale")["options"] as Array).map(func(o: Dictionary) -> float: return o["value"])
+	check(opts == EditorPrefs.SCALES, "the list offers Auto and the fixed steps: " + str(opts))
 	var got: Array = []
 	p.changed.connect(func(n: Array) -> void: got.append_array(n))
 	p.apply("interface_scale", 1.5)
@@ -215,9 +218,77 @@ func test_ui0_main() -> void:
 	await process_frame
 	check(main._prefs_dialog != null and main._prefs_dialog.panel.editors.has("interface_scale"), "Preferences shows the Interface scale row")
 	main._prefs_dialog.hide()
+	await _check_monitor_move(main, win, dlg)
 	Engine.remove_meta("jc3_prefs_path")
 	main.queue_free()
 	await process_frame
+
+
+## Interface scale "Auto": moved from a TV at 175 % to a monitor at 100 % (and back) the editor changes size with the monitor's Windows scale.
+func _check_monitor_move(main: Control, win: Window, dlg: Window) -> void:
+	check(is_equal_approx(EditorTheme.auto_scale(1.75, Vector2i(3840, 2112)), 1.75) and is_equal_approx(EditorTheme.auto_scale(1.0, Vector2i(2560, 1392)), 1.0),
+		"Auto = the monitor's Windows scale")
+	var small := EditorTheme.auto_scale(1.75, Vector2i(1920, 1032))
+	check(small > 1.0 and small < 1.75 and 1032 / small >= Shell.MIN_WINDOW.y, "never so large that the smallest window does not fit (%.2f at 1080p)" % small)
+	check(EditorTheme.auto_scale(1.0, Vector2i(1024, 700)) == 1.0, "never under 100 %")
+	EditorTheme.monitor_scale = 1.75
+	main.ctx.prefs.apply("interface_scale", EditorPrefs.AUTO)
+	check(is_equal_approx(win.content_scale_factor, 1.75) and is_equal_approx(EditorIcons.scale, 1.75), "on the TV: 175 %")
+	dlg.min_size = Vector2i(350, 175)
+	dlg.size = Vector2i(700, 350)
+	var icon := EditorIcons.icon("save")
+	var redrawn := [0]
+	icon.changed.connect(func() -> void: redrawn[0] += 1)
+	var tv_px := EditorIcons.rasterise("save", 18, Color.WHITE).get_width()
+	check(absi(tv_px - 31) <= 1, "icons have the TV's detail (%d px)" % tv_px)  # 18 x 1.75
+	var follower := win.get_node_or_null(NodePath(ScaleFollower.NODE_NAME))
+	check(follower != null and dlg.get_node_or_null(NodePath(ScaleFollower.NODE_NAME)) != null, "the main window and a dialog look for their monitor")
+	check(not win.get_children().has(follower), "the follower is not among the window's own children")
+	EditorTheme.monitor_scale = 1.0  # the other monitor
+	follower.notification(Node.NOTIFICATION_WM_POSITION_CHANGED)
+	await process_frame
+	await process_frame
+	check(is_equal_approx(win.content_scale_factor, 1.0) and is_equal_approx(dlg.content_scale_factor, 1.0), "moved to a monitor at 100 %: every window is at 100 %")
+	check(dlg.min_size == Vector2i(200, 100) and dlg.size == Vector2i(400, 200), "a hidden dialog's own size follows (%s, %s)" % [dlg.min_size, dlg.size])
+	check(redrawn[0] > 0 and icon == EditorIcons.icon("save") and icon.get_size() == Vector2(18, 18) and EditorIcons.rasterise("save", 18, Color.WHITE).get_width() == 18,
+		"the icon a control already has is drawn again")  # (the headless driver keeps a texture's first picture: get_image() cannot tell)
+	dlg.min_size = Shell.MIN_WINDOW
+	for i in 6:  # to the TV and back, three times
+		EditorTheme.monitor_scale = 1.75 if i % 2 == 0 else 1.0
+		follower.notification(Node.NOTIFICATION_WM_POSITION_CHANGED)
+		await process_frame
+		await process_frame
+	check(dlg.min_size == Shell.MIN_WINDOW, "three trips to the TV and back: the sizes are the same again (%s)" % dlg.min_size)
+	EditorTheme.monitor_scale = 1.5
+	win.focus_entered.emit()  # Windows' scale changed while the window stood still
+	await process_frame
+	await process_frame
+	check(is_equal_approx(win.content_scale_factor, 1.5), "a changed Windows scale is seen when the window gets the focus")
+	var late := AcceptDialog.new()
+	late.min_size = Vector2i(400, 200)
+	main.add_child(late)
+	check(is_equal_approx(late.content_scale_factor, 1.5) and late.min_size == Vector2i(600, 300), "a dialog made now has the scale and the size (%s)" % late.min_size)
+	main.ctx.prefs.apply("interface_scale", 1.0)
+	EditorTheme.monitor_scale = 2.0
+	follower.notification(Node.NOTIFICATION_WM_POSITION_CHANGED)
+	await process_frame
+	await process_frame
+	check(is_equal_approx(win.content_scale_factor, 1.0), "a fixed scale stays on every monitor")
+	EditorTheme.monitor_scale = 0.0
+
+
+## A window's position is in screen pixels, a control's in units of the Interface scale: adding them opens the menu in the wrong place on a scaled
+## monitor. `control.get_screen_transform() * point` is right.
+func test_ui0_popup_places() -> void:
+	print("UI-0: popups are placed in screen pixels")
+	var mixed := RegEx.create_from_string("get_mouse_position\\(\\)\\)? \\+ |get_screen_position\\(\\) \\+ |popup_centered\\(Vector2i\\(")
+	var bad: Array = []
+	for p: String in gd_files("res://ui"):
+		var lines := FileAccess.get_file_as_string(p).split("\n")
+		for i in lines.size():
+			if mixed.search(lines[i]) != null:
+				bad.append("%s:%d" % [p.trim_prefix("res://"), i + 1])
+	check(bad.is_empty(), "no canvas units added to screen pixels, no fixed dialog size: " + str(bad))
 
 
 # --- UI-1a: the action model, the overflow bar, the frame --------------------------------------------
@@ -1376,7 +1447,7 @@ func test_ui3_bar() -> void:
 	var shell: Shell = main.shell
 	shell.layout_path = tmp.path_join("layout_ui3bar.cfg")
 	var tsb: ToolSettingsBar = shell.settings_bar
-	check(tsb != null and tsb.get_parent() == shell.view_header.get_parent() and tsb.get_index() == shell.view_header.get_index() + 1, "the bar sits under the viewport header")
+	check(tsb != null and tsb.get_parent().get_parent() == shell.view_header.get_parent() and tsb.get_parent().get_index() == shell.view_header.get_index() + 1, "the bar sits under the viewport header")
 	if shell.is_mode_panel_collapsed():
 		shell.set_mode_panel_collapsed(false)
 	main.map.tools.set_tool_by_id("flatten")
@@ -2227,7 +2298,7 @@ func test_ui12_parts() -> void:
 	check(bool(prefs.get_value("palette_names")), "the first project: on")
 	prefs.apply("palette_names", false)
 	check(not bool(prefs.get_value("palette_names")), "the user's own choice wins")
-	# the start screen
+	# the start without a project: the project list (its own suite: run_pl_tests.gd)
 	var modes_path := tmp.path_join("modes_ui12.cfg")
 	DirAccess.remove_absolute(modes_path)
 	Engine.set_meta("jc3_modes_path", modes_path)
@@ -2237,19 +2308,18 @@ func test_ui12_parts() -> void:
 	for i in 6:
 		await process_frame
 	var bp: BuildPlay = main.build_play
-	check(main.ctx.actions.has_handler("file.start_screen") and main.shell.menus.item_texts("File").has("Start screen..."), "File > Start screen...")
+	check(main.ctx.actions.has_handler("file.start_screen") and main.shell.menus.item_texts("File").has("Projects..."), "File > Projects...")
+	var ss: ProjectList = bp.menu_ctl.list
+	ss.projects_dir = tmp.path_join("no_projects")
+	ss.game_dir = tmp.path_join("no_game")
 	bp.show_start()
-	var ss: StartScreen = bp.menu_ctl.start_screen
-	var proj := BuildRunner.workspace().path_join("build/ui_redesign/proj/hm_island.jc3proj")
-	ss.fill([proj])
-	var card: Button = ss.cards.get_child(0) if ss.cards.get_child_count() > 0 else null
-	check(card != null and (card.find_child("thumb", true, false) as TextureRect).texture is ImageTexture and not ss.empty_label.visible,
-		"a recent project is a card with its map picture (the island's heightmap until it is saved once)")
-	ss.fill([])
-	check(ss.empty_label.visible and ss.cards.get_child_count() == 0, "no projects yet: says to start with New island")
-	var buttons: Array = ss.find_children("file_*", "Button", true, false).map(func(b: Button) -> String: return b.text)
-	check(buttons == ["New island...", "Open project..."] and ss.find_child("help_handbook", true, false) != null, "New island, Open project, Handbook")
-	ss.hide()
+	check(main.shell.page() == ProjectList.PAGE and ss.is_visible_in_tree(), "it takes the map's place")
+	ss.entries = []
+	ss.fill()
+	check(ss.empty_box.visible and ss.cards.get_child_count() == 0 and ss._empty_new.visible and ss._empty_new.text == "New island...",
+		"no projects yet: says to start with New island")
+	var buttons: Array = ["file_new", "file_open", "help_handbook"].filter(func(n: String) -> bool: return ss.find_child(n, true, false) != null)
+	check(buttons.size() == 3, "New island, Open project, Handbook")
 	main.queue_free()
 	await process_frame
 	Engine.remove_meta("jc3_modes_path")

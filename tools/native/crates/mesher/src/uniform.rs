@@ -9,11 +9,11 @@ use jc3_core::{ControlMesh, ControlQuad, ControlVertex, HeightSampler};
 use jc3_surface::{slope_dirs, xz_pack};
 use std::collections::HashMap;
 
-/// `slope`: `directions == "slope"` (any other word is vertical, as in Python). `tan_from` / `tan_to` as in `MeshParams`. LOD 9 only: the patch is not an adaptive one, but
-/// the writers (`write_mesh`, RS-3) take LOD 9 meshes only, and nothing else is proved here.
+/// `slope`: `directions == "slope"` (any other word is vertical, as in Python). `tan_from` / `tan_to` as in `MeshParams`. LOD 9's own use is the
+/// slope directions; at LOD 10 .. 12 it is the rim ring of a patch a 3D sculpt reaches (`far`).
 pub fn uniform_mesh(h: &HeightSampler<'_>, patch: &Patch, grid: usize, slope: bool, tan_from: f64, tan_to: f64) -> Result<ControlMesh, MesherError> {
-    if patch.id.lod != 9 && patch.id.lod != 10 {
-        return Err(MesherError::new(Guard::NotLod9, "uniform_mesh: LOD 9 or 10 only (10: the rim ring of a sculpted LOD 10 patch)"));
+    if !(9..=12).contains(&patch.id.lod) {
+        return Err(MesherError::new(Guard::NotLod9, "uniform_mesh: LOD 9 to 12 only"));
     }
     if grid < 1 {
         return Err(MesherError::new(Guard::BadGrid, format!("uniform_mesh: grid {grid}")));

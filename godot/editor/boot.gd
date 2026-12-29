@@ -6,6 +6,8 @@ extends Control
 
 const MAIN_SCENE := "res://main.tscn"
 const MAIN_SCRIPT := "res://ui/main.gd"
+const LAYER_VAR := "__COMPAT_LAYER"
+const DPI_LAYER := "HighDpiAware"
 
 var main_script_path := MAIN_SCRIPT  ## tests point this at a script that cannot compile
 var _msg: Label
@@ -14,6 +16,7 @@ var _fix: Button
 
 func _ready() -> void:
 	limit_blas_threads()
+	set_dpi_layer(false)
 	var problem := script_problem(load(main_script_path))
 	if problem == "":
 		var packed: PackedScene = load(MAIN_SCENE)
@@ -29,6 +32,25 @@ func _ready() -> void:
 func limit_blas_threads() -> void:
 	if not OS.has_environment("OPENBLAS_NUM_THREADS"):
 		OS.set_environment("OPENBLAS_NUM_THREADS", "1")
+
+
+## start_editor.cmd starts the editor with Windows' HighDpiAware compatibility layer: Godot 4.8 only knows the primary monitor's scale (it asks
+## for system DPI awareness), so on a monitor with another scale Windows would stretch the finished picture (small or blurred). The layer is
+## inherited through the environment: off = the programs the editor starts (the game, Python) do not get it, on = for starting the editor again.
+func set_dpi_layer(on: bool) -> void:
+	var layers := dpi_layers(OS.get_environment(LAYER_VAR), on)
+	if layers != "":
+		OS.set_environment(LAYER_VAR, layers)
+	elif OS.has_environment(LAYER_VAR):
+		OS.unset_environment(LAYER_VAR)
+
+
+## The space-separated layer list `value` with or without ours; the user's own layers stay. Pure.
+static func dpi_layers(value: String, on: bool) -> String:
+	var out := Array(value.split(" ", false)).filter(func(l: String) -> bool: return l.to_lower() != DPI_LAYER.to_lower())
+	if on:
+		out.append(DPI_LAYER)
+	return " ".join(PackedStringArray(out))
 
 
 ## "" when the script compiles and can be instantiated; else why not.
@@ -79,5 +101,6 @@ func _fix_now() -> void:
 	if not user.is_empty():
 		args.append("--")
 		args.append_array(user)
+	set_dpi_layer(true)
 	OS.create_process(exe, args)
 	get_tree().quit()

@@ -254,7 +254,7 @@ def check_layer(proj, layer, entities=None, material=False, tmp=None):
     spans = []
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            if any(cv.get("terrain") == "follow" for cv in cvs):
+            if any(cv.get("terrain") == "follow" or cv.get("sculpt3d") for cv in cvs):
                 from steps import heightmap
                 text = heightmap.sculpt3d_text(b) if any(cv.get("sculpt3d") for cv in cvs) else ""
                 import sculpt3d_surface               # (a follow road through the layer's 3D sculpt: its floors, as the build)

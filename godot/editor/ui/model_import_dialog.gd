@@ -48,7 +48,7 @@ func setup(p_ctx: EditorContext, p_project_dir: Callable) -> void:
 	name = "model_import"
 	title = "Import model"
 	ok_button_text = "Import"
-	min_size = Vector2i(900, 560)
+	min_size = EditorTheme.dialog_px(Vector2i(900, 560), get_tree().root if is_inside_tree() else null)  # (in the tree already: screen pixels)
 	wrap_controls = true
 	var cols := HBoxContainer.new()
 	cols.name = "Columns"
@@ -231,7 +231,8 @@ func open(path := "") -> bool:
 		x_spin.value = o.x + 256.0
 		z_spin.value = o.y + 256.0
 	if is_inside_tree():
-		popup_centered(Vector2i(clampi(get_tree().root.size.x - 80, 900, 1100), clampi(get_tree().root.size.y - 80, 560, 700)))
+		var root := get_tree().root
+		popup_centered(EditorTheme.dialog_px(Vector2i(clampi(root.size.x - 80, 900, 1100), clampi(root.size.y - 80, 560, 700)), root))
 	if path != "":
 		choose_file(path)
 	elif is_inside_tree():

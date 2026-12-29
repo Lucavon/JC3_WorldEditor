@@ -132,10 +132,8 @@ pub fn apply_stroke(vol: &mut Volume, line: &str) -> Result<usize, KernelError> 
     brush.check().map_err(KernelError::Refused)?;
     vol.begin_stroke(brush);
     let n = dabs.len();
-    for d in dabs {
-        // a refused dab is skipped, as it was live (a log written by the kernel never holds one)
-        let _ = vol.dab(d);
-    }
+    // a refused dab is skipped, as it was live (a log written by the kernel never holds one)
+    let _ = vol.dabs(&dabs);
     vol.end_stroke();
     Ok(n)
 }
@@ -158,26 +156,31 @@ pub fn log_hash(text: &str) -> (u64, u32) {
 
 /// Replay a whole op log (text of `strokes.jsonl`). Returns the stroke count.
 pub fn replay(vol: &mut Volume, text: &str) -> Result<u32, KernelError> {
-    let mut n = 0;
+    let lines = log_lines(text);
+    for &(i, l) in &lines {
+        apply_line(vol, i, l)?;
+    }
+    Ok(lines.len() as u32)
+}
+
+/// The strokes of an op log: (line number from 0, the trimmed line).
+pub fn log_lines(text: &str) -> Vec<(usize, &str)> {
+    let mut lines: Vec<(usize, &str)> = text.lines().map(str::trim).enumerate().filter(|(_, l)| !l.is_empty()).collect();
     // a last line without its newline that is not even JSON is a write cut off by a crash or power cut: ignored (the stroke in
     // flight is lost, nothing else). Any other bad line is an error, with the strokes before it applied.
-    let torn = if text.ends_with('\n') { usize::MAX } else { text.lines().count().saturating_sub(1) };
-    for (i, l) in text.lines().enumerate() {
-        let l = l.trim();
-        if l.is_empty() {
-            continue;
-        }
-        if i == torn && serde_json::from_str::<serde_json::Value>(l).is_err() {
-            break;
-        }
-        apply_stroke(vol, l).map_err(|e| match e {
-            KernelError::BadInput(m) => KernelError::BadInput(format!("line {}: {m}", i + 1)),
-            KernelError::Refused(m) => KernelError::Refused(format!("line {}: {m}", i + 1)),
-            o => o,
-        })?;
-        n += 1;
+    if !text.ends_with('\n') && lines.last().is_some_and(|&(i, l)| i + 1 == text.lines().count() && serde_json::from_str::<serde_json::Value>(l).is_err()) {
+        lines.pop();
     }
-    Ok(n)
+    lines
+}
+
+/// `apply_stroke` for line `i` (from 0) of a log: an error names the line.
+pub fn apply_line(vol: &mut Volume, i: usize, line: &str) -> Result<(), KernelError> {
+    apply_stroke(vol, line).map(drop).map_err(|e| match e {
+        KernelError::BadInput(m) => KernelError::BadInput(format!("line {}: {m}", i + 1)),
+        KernelError::Refused(m) => KernelError::Refused(format!("line {}: {m}", i + 1)),
+        o => o,
+    })
 }
 
 const MAGIC: &[u8; 4] = b"S3DB";

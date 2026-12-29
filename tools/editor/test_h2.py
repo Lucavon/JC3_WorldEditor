@@ -44,9 +44,9 @@ class RuleTests(unittest.TestCase):
         want = {"terrain/jc3/patches/patch_09_11_43.streampatch": ("cmd", "reload terrain"),
                 "textures/landscape/horizon_7.ddsc": ("cmd", "world horizon"),
                 "terrain/global_heightfield.rawc": ("cmd", "world ghf"),
-                "terrain/water_gerstner_mod.rawc": ("restart", None),
-                "terrain/nv_water_cull_mask.rawc": ("restart", None),
-                "textures/water/water_mod.ddsc": ("restart", None),
+                "terrain/water_gerstner_mod.rawc": ("dll", "world water"),
+                "terrain/nv_water_cull_mask.rawc": ("dll", "world water"),
+                "textures/water/water_mod.ddsc": ("dll", "world water"),
                 "textures/ui/zoom3/162.ddsc": ("later", None),
                 "ai/tiles/11_43.navmeshc": ("navtile", None),     # LT-6R: `navreload` when the DLL has it, else manual (plan)
                 "locations/world_locations/jc3mod_island/island_house_a.nl": ("location", None)}
@@ -154,8 +154,8 @@ class SyncTests(unittest.TestCase):
 
     def test_2_shore_stroke(self):
         secs, ran, gen, doc = self.stroke("shore", SHORE)
-        restart = {r["path"] for r in doc["restart"]}
-        self.assertTrue({"terrain/water_gerstner_mod.rawc", "textures/water/water_mod.ddsc"} & restart, restart)
+        waves = {r["path"] for r in doc["restart"]} | {p for c in doc["commands"] if c["cmd"] == "world water" for p in c["why"]}
+        self.assertTrue({"terrain/water_gerstner_mod.rawc", "textures/water/water_mod.ddsc"} & waves, waves)
         self.assertIn("reload terrain", [c["cmd"] for c in doc["commands"]])
 
 

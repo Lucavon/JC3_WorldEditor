@@ -44,6 +44,18 @@ void TestGrammar() {
     std::string many = "4";
     for (size_t i = 0; i <= vs::kMaxRects; ++i) many += " 0 0 1 1";
     Check(!vs::Parse(many, &a, &err), "more than kMaxRects rects: refused");
+    // what changed along a long road: every rect arrives, in as many commands as it takes
+    std::vector<std::array<double, 4>> boxes;
+    for (int i = 0; i < 600; ++i) boxes.push_back({-6656.0 + i, 6144.0, -6600.5 + i, 6200.0});
+    const auto cmds = vs::Commands(boxes);
+    size_t n = 0;
+    bool same = true;
+    for (const std::string& c : cmds) {
+        same &= c.rfind("vegx ", 0) == 0 && vs::Parse(c.substr(5), &a, &err);
+        for (const vs::Rect& r : a.rects) same &= r.x0 == boxes[n][0] && r.z0 == boxes[n][1] && r.x1 == boxes[n][2] && r.z1 == boxes[n][3], ++n;
+    }
+    Check(cmds.size() == 3 && n == 600 && same, "Commands: 600 rects in 3 commands, each as given");
+    Check(vs::Commands({}).empty(), "Commands: no rect, no command (a bare vegx 4 is the whole landscape)");
 }
 
 void TestKeep() {
@@ -72,6 +84,10 @@ void TestKeep() {
     std::vector<Pos> none = {{&l9, 0, 0}};
     Check(vs::KeepMeeting(none.data(), none.data() + 1, rs, ox, oz, [](const Map* m) { return m->lod; }) == none.data(),
           "nothing meets: the list's new part is empty");
+    // trees come from the patch files, not from the ground: a vegx with rects leaves their maps alone
+    std::vector<Pos> trees = {{&l7, 134, 214}, {&l5, 536, 857}};
+    Pos* te = vs::KeepMeeting(trees.data(), trees.data() + 2, rs, ox, oz, [&](const Map* m) { return m == &l7 ? vs::kNotSampled : m->lod; });
+    Check(te == trees.data() + 1 && trees[0].map == &l5, "KeepMeeting: a map of stored plants is dropped though it meets, the sampled one stays");
     // a 65 km world (origin -32768): the same cell index means another place
     Check(!vs::Meets(rs, 33, 53, 9, -32768, -32768) && vs::Meets(rs, 65, 85, 9, -32768, -32768), "the origin decides the place (Europe)");
 }

@@ -11,3 +11,4 @@ jc3-core.workspace = true
 # the type fan_polygons hands it
 jc3-buffers = { path = "../buffers" }
 bytemuck.workspace = true
+rayon.workspace = true

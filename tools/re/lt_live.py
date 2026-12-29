@@ -19,10 +19,12 @@ Usage (from workspace/):
          "layers": [[paint layer id, props], ...], "rects": [[x0, z0, x1, z1], ...], "patches": [[PX, PZ], ...]}
             LT-5: the LOD 9 ground material of every patch the rects (world, the dabs since the last request) reach, plus the patches
             named, with the paint tiles in D/paint/<id>/<i>_<j>.png (lt_ground.py: the build's math, BUILD_DIR's saved LOD 9 pass);
-            one material-only payload (`material_duplex`, no bbox) per changed patch; reply like `delta`.
+            one material-only payload (`material_duplex`, no bbox) per changed patch; reply like `delta`. With "warm": true nothing is made
+            for the game: the patches named get the whole map a stroke on them starts from (seconds, once per patch), before the stroke.
         {"op": "roads", "stroke": N, "out": DIR, "build": BUILD_DIR, "layer": ID, "preview": bool, "changed": [entity ids],
          "entities": [the layer's road / rail entities as the editor holds them], "sculpt3d": PATH (optional: the layer's 3D sculpt log as
-         the editor holds it; a terrain-following road through a sculpted tunnel follows the bore floor, sculpt3d_surface; absent = the saved log)}
+         the editor holds it; a terrain-following road through a sculpted tunnel follows the bore floor, sculpt3d_surface; absent = the saved log),
+         "heights": [entity ids] (optional: the roads whose points the game shows)}
             RL-3 (docs/research/RL_roads_live.md §3.5a): the edited roads live. Preview: the changed road objects only (an RLP1 piece file for
             `rl set`). Final: also the ground: the corridor bake of the windows the old and the new corridors reach, from pads.npy + the live
             sculpt, composed into the TOTAL tiles (bake - heightmap.npy; the plain sculpt delta where no corridor reaches) -> LTP1 payloads,
@@ -42,6 +44,9 @@ Usage (from workspace/):
             the `warm` op (one per request), and edits nothing; it also plans the binding's junctions at those roads' nodes now
             ("warm_junctions": roads planned; RL-9: the first final op of the road does not wait for them). Every reply carries "material_pending": true when a final op moved a
             corridor whose material no `roads_material` op has made yet (RL-4).
+            Every reply (previews, "warm", an edit that waits for the settle) also has "heights": where the terrain-following roads named in the
+            request's "heights" lie, {id: {"at": [[x, z] of its points as sent], "y": [their world heights], "via": [the road's own world points
+            between two of them, per segment]}} (LiveRoads.heights): the game's handles stand there, not at the height the document keeps.
         {"op": "roads_release" [, "bind": {"build": BUILD_DIR, "layer": ID}]}
             RL-3 / RL-8: close every map of the build's files (the bound layer's pads.npy / heightmap.npy, the LOD 9 run's height field and
             the native patch worker holding it): Windows refuses to replace a mapped file, so the editor sends it before every build.
@@ -112,11 +117,6 @@ Usage (from workspace/):
                                                              "tiles": true also forgets the stored deltas (the file was rebuilt with them)
         {"op": "warm", "patches": [[PX, PZ], ...]}           decode the patches and build their ground model and texel enumeration now, so the
                                                              first click on them is as fast as the next ones (the editor asks while idle)
-        {"op": "s3d", "stroke": N, "out": DIR, "build": BUILD_DIR, "log": STROKES_JSONL [, "since": n] [, "patches": [[PX, PZ], ...]]}
-            S3D live == baked (build/s3d/board/b-k-eng-one-mesher.md, terrain_sculpt3d.LiveSculpt): the LOD 9 patches the strokes with n > since
-            reach (all strokes without "since"; "patches" names them instead), built by the build's own call on BUILD_DIR's saved LOD 9 pass with
-            --sculpt3d = the log; each payload is the .streampatch file the next build writes, byte for byte. Reply {"ok", "stroke",
-            "payloads": [{"x", "z", "path", "sha1"}], "ms"}. LOD 10-12 wait for the settle build.
         {"op": "s3d_ground", "ground": {"path", "cols", "rows", "x0", "z0", "step", "north_up"} | null [, "held": [[PX, PZ], ...]] [, "out": DIR, "stroke": N]}
             s3d-live-terrain (docs/sculpt3d.md "Live terrain on sculpted patches"): the base ground of the game's sculpt kernel (the "ground"
             block of the preview.json it loaded; null = it has none) and the LOD 9 patches its 3D sculpt shows. While a ground is set, every
@@ -138,6 +138,7 @@ payload's arrays: the worker assumes an applied payload until it hears `ack fals
 import argparse
 import base64
 import contextlib
+import copy
 import io
 import json
 import os
@@ -222,6 +223,7 @@ class RasterEdit:
 
     paint = []
     sites = None
+    s3d = None
 
     def __init__(self, ground, D, x0, z0):
         self.H = ground
@@ -248,6 +250,9 @@ class RasterEdit:
 
     def cleared(self, x, z):
         return np.zeros(np.asarray(x).shape, bool)
+
+    def sculpt_gone(self, x, y, z):
+        return np.zeros(np.asarray(x).size, bool)
 
     def painted(self, x, z):
         x = np.asarray(x)
@@ -456,6 +461,7 @@ class Worker:
         self.collision = collision
         self.tiles = {}              # (px, pz) -> float32 (256, 256) total delta vs the file (what the payloads are made from)
         self.sculpt = {}             # (px, pz) -> float32 (256, 256) the live sculpt delta (`delta` op); = the totals until a road layer is bound
+        self.sculpt_now = {}         # (px, pz) -> float32 (256, 256) the layer's sculpt itself, for the tiles that came with their baseline (LiveShape)
         self.sculpt_v = 0            # bumped on every sculpt change (the live ground of LiveRoads)
         self.roads = None            # RL-3: LiveRoads of the bound build / layer (the `roads` op binds it)
         self.states = {}             # (px, pz) -> PatchState
@@ -476,6 +482,7 @@ class Worker:
         self.s3d = None              # s3d-live-terrain: the game's sculpt kernel's base ground ({path, cols, rows, x0, z0, step, north_up}: the
                                      # preview.json "ground" block the editor sent): emit() writes it + the TOTAL tiles as a ground region
         self.s3d_held = set()        # (px, pz) the game's 3D sculpt shows (the last `s3d ground_region` reply): no array payload for them
+        self.baked = {}              # (px, pz) -> (path of the baked file the game shows there, {(px, pz): TOTAL tile} it was made with) (`baked` op)
         self._s3d_base = None        # ((path, mtime_ns, size), float32 rows x cols, row 0 = minimum z) of self.s3d
 
     def held_heightmap(self, bd):
@@ -533,7 +540,12 @@ class Worker:
             except OSError:
                 st = None
         if st is None:
-            data, tag, stamp = self.source(px, pz)
+            baked = self.baked.get((px, pz))
+            if baked is None:
+                data, tag, stamp = self.source(px, pz)
+            else:                                             # the live bake is what the game holds: the quick rounds move its vertices
+                with open(baked[0], "rb") as fh:
+                    data, tag, stamp = fh.read(), baked[0], None
             if data is None:
                 return None
             dec = decode(px, pz, data)
@@ -545,9 +557,15 @@ class Worker:
     def padded(self, px, pz):
         """Nodes of the 3 x 3 tiles round (px, pz) cropped to the patch + PAD nodes: (raster, x0, z0)."""
         big = np.zeros((3 * TILE, 3 * TILE), np.float32)
+        at = self.baked[(px, pz)][1] if (px, pz) in self.baked else {}      # (what the file the game holds there has in it already)
         for dz in (-1, 0, 1):
             for dx in (-1, 0, 1):
-                t = self.tiles.get((px + dx, pz + dz))
+                k = (px + dx, pz + dz)
+                t, b = self.tiles.get(k), at.get(k)
+                if t is not None and t is b:
+                    continue
+                if b is not None:
+                    t = (0.0 if t is None else t) - b
                 if t is not None:
                     big[(dz + 1) * TILE:(dz + 2) * TILE, (dx + 1) * TILE:(dx + 2) * TILE] = t
         a = TILE - PAD
@@ -592,12 +610,15 @@ class Worker:
                 "ms": round(1000 * (time.perf_counter() - t0), 1), "ms_ground": round(1000 * (t2 - t1), 1), "ms_math": round(1000 * (t3 - t2), 1)}
         return data, info
 
-    def delta(self, tiles, stroke=0, mode="set", out=None):
-        """Store the tiles ({(px, pz): raster}) and recompute every patch they reach. Returns the reply dict."""
+    def delta(self, tiles, stroke=0, mode="set", out=None, now=None, build=None, layer=None):
+        """Store the tiles ({(px, pz): raster}) and recompute every patch they reach. Returns the reply dict. now: {(px, pz): the layer's sculpt
+        itself} of the tiles whose raster is the difference from a baseline; build, layer: the build the game holds (bound when nothing is yet)."""
         if self.released:
             return self.refuse()
         t0 = time.perf_counter()
         r, extra, why = None, set(), None
+        if build and self.road_key is None:
+            self.road_key = (os.path.abspath(build), layer)
         if self.road_key is not None and tiles:
             try:                                              # (bound first: an install it finds forgets the stored totals, rl5 §8.4)
                 with contextlib.redirect_stdout(io.StringIO()):
@@ -611,6 +632,10 @@ class Worker:
             arr = np.asarray(arr, np.float32).reshape(TILE, TILE)
             self.sculpt[(px, pz)] = (self.sculpt.get((px, pz), 0) + arr).astype(np.float32) if mode == "add" else arr.copy()
             self.tiles[(px, pz)] = self.sculpt[(px, pz)].copy()
+            if now and mode != "add" and (px, pz) in now:
+                self.sculpt_now[(px, pz)] = np.asarray(now[(px, pz)], np.float32).reshape(TILE, TILE)
+            else:
+                self.sculpt_now.pop((px, pz), None)
             changed.add((px, pz))
         self.sculpt_v += 1
         if r is not None and changed:                         # RL-3: over a corridor the bed stays the bake's (the TOTAL tiles composed)
@@ -674,6 +699,10 @@ class Worker:
         the TOTAL tiles, the binding (its live roads are the build's now) and what the game holds of each patch beyond its file."""
         self.tiles.clear()
         self.sculpt.clear()
+        self.sculpt_now.clear()
+        for k in self.baked:                                  # (the install holds them: the next touch reads its file)
+            self.states.pop(k, None)
+        self.baked.clear()
         self.owed.clear()
         self.sculpt_v += 1
         if self.roads is not None:
@@ -692,6 +721,48 @@ class Worker:
         if r is None or self.released or r.stale():
             return None
         return r if self.base is None or self.base == (r.build, r.hash) else None   # (decision #4: no manifest needed, a build may be running)
+
+    def bake_inputs(self, req):
+        """`bake_inputs` op: the live state as the files a build pass reads, for lt_bake.py (LiveRoads.bake_inputs), and what changed since the last
+        call. Reply {"ok", "inputs": {...} | null, "settle": why there is none}: a vanilla-base layer (its live edit is the build's own math
+        already), a build without a saved pass, a build of the folder running."""
+        if self.released:
+            return dict(self.refuse(), inputs=None)
+        os.makedirs(req["out"], exist_ok=True)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                bd = os.path.abspath(req["build"])
+                bound = self.roads is not None and self.roads.build == bd      # (its layer stays: another one would drop its live roads)
+                r, extra = self.bind(bd, None if bound else req.get("layer"))
+            self.owed |= extra                                # (tiles a new binding composed: the next payloads carry them)
+            return {"ok": True, "inputs": r.bake_inputs(req["out"], req.get("log")), "settle": None}
+        except Settle as e:
+            return {"ok": True, "inputs": None, "settle": str(e)}
+
+    def set_baked(self, req):
+        """`baked` op: the game shows these patches (lt_bake.py's entries, made from the inputs `id`) from now on: the quick rounds move their
+        vertices, by what the tiles gained since those inputs. Everything the next click on them needs is made now (as `warm` does)."""
+        r, n = self.roads, 0
+        at = r.snaps.get(int(req["id"])) if r is not None else None
+        if at is None:
+            return {"ok": True, "baked": 0}
+        raws = {}
+        for p in req.get("patches", []):
+            k = (int(p["x"]), int(p["z"]))
+            if int(p["lod"]) != LOD:
+                continue
+            if k in self.states and self.states[k].mat_raw is not None:
+                raws[k] = self.states[k].mat_raw, self.states[k].normal_crc
+            self.baked[k] = (p["path"], {(k[0] + dx, k[1] + dz): at[(k[0] + dx, k[1] + dz)] for dx in (-1, 0, 1) for dz in (-1, 0, 1)
+                                         if (k[0] + dx, k[1] + dz) in at})
+            self.states.pop(k, None)
+            n += 1
+        w = self.warm([k for k in self.baked if k not in self.states]) if not self.released else {}
+        for k, (raw, normals) in raws.items():                # (the same ground, only painted: the paint goes on from the map it has, not from a whole new one)
+            st = self.states.get(k)
+            if st is not None and st.mat_base is not None and st.normal_crc == normals and raw.shape == st.mat_shape:
+                st.mat_raw = raw
+        return {"ok": True, "baked": n, "ms": w.get("ms", 0)}
 
     def roads_release(self, bind=None):
         """`roads_release` op: close the maps a build could not replace (the LOD 9 run's height field and the native patch worker holding it, the
@@ -817,6 +888,7 @@ class Worker:
                 rep = dict(settle, settle=str(e))
             except SystemExit as e:                          # (a builder tool's refusal must not end the resident worker)
                 rep = dict(settle, settle="the build's tools refuse the roads as they are: %s" % e)
+            rep["heights"] = self.road_heights(req)
         rep["material_pending"] = bool(self.roads is not None and self.roads.material_rects)   # RL-4: send `roads_material` next
         rep["graph"] = self.roads.graph_state() if self.roads is not None else None            # RL-7: "reload" -> `roads_graph`
         if extra:
@@ -827,6 +899,17 @@ class Worker:
         rep["ok"] = True
         rep.setdefault("ms", {})["op"] = round(1000 * (time.perf_counter() - t0), 1)
         return rep
+
+    def road_heights(self, req):
+        """The reply's `heights` (LiveRoads.heights) of a `roads` request, also when the edit itself waits for the settle; {} when they cannot be told."""
+        r = self.roads
+        if r is None or not req.get("heights"):
+            return {}
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return r.heights(req)
+        except (Settle, SystemExit):                          # (roads the build refuses as they are: the editor keeps the heights it has)
+            return {}
 
     def warm(self, patches):
         """Everything a patch's first click would otherwise wait for: the decode, the old-ground model and the texel enumeration (the editor asks
@@ -983,7 +1066,8 @@ class Worker:
         argv = lt_ground.pass_argv(bd)
         if r is not None and r.build == bd and argv is not None and not lt_ground.follows_corridors(argv):
             sites = r.write_sites()
-        return self.ground.ready(self.live_paint, sites, self.held_heightmap(bd))
+        live = r.live_hm if r is not None and r.build == bd and self.baked else None      # (the ground the baked patches were made on)
+        return self.ground.ready(self.live_paint, sites, live or self.held_heightmap(bd))
 
     def material(self, rects, patches, stroke, out, kind):
         """Material-only LTP1 payloads (`material_duplex`, no bbox) of every LOD 9 patch the world rects (x0, z0, x1, z1) reach, plus `patches`
@@ -998,6 +1082,9 @@ class Worker:
         cand |= {(int(q[0]), int(q[1])) for q in patches}
         files, skipped = [], []
         for px, pz in sorted(cand):
+            if self.sculpted(px, pz):                           # (its mesh is not this run's: the material would not fit it, and making it takes seconds)
+                skipped.append({"x": px, "z": pz, "skipped": "sculpted in 3D since the build: the finished patch brings its material"})
+                continue
             st = self.state(px, pz)
             if st is None or st.mat_base is None:
                 skipped.append({"x": px, "z": pz, "skipped": "no LOD 9 terrain patch with a material map"})
@@ -1039,6 +1126,12 @@ class Worker:
             files.append(info)
         return files, skipped
 
+    def sculpted(self, px, pz):
+        """Whether the ground of LOD 9 patch (px, pz) is another one than the build's by the 3D sculpt: the game shows its mesh, or strokes came or went since."""
+        import worldlayout
+        ox, oz = worldlayout.patch_origin(px, pz, 512)
+        return (px, pz) in self.s3d_held or self.roads is not None and any(b[0] <= ox + 512 and b[2] >= ox and b[1] <= oz + 512 and b[3] >= oz for b in self.roads.s3d_boxes)
+
     def paint(self, req):
         """LT-5 `paint` op: the ground material of every LOD 9 patch the rects reach, with the paint as the editor has it now (and the live road
         corridors, RL-4), as material-only LTP1 payloads (reply like `delta`)."""
@@ -1059,9 +1152,20 @@ class Worker:
             self.paint_defs = defs
         self.live_paint = spec_path
         self.material_ground(bd)
+        if req.get("warm"):                                   # the brush is over these patches: the map the first stroke starts from, nothing to send
+            for px, pz in req.get("patches", []):
+                st = None if self.sculpted(int(px), int(pz)) else self.state(int(px), int(pz))
+                if st is not None and st.mat_base is not None and st.mat_raw is None:
+                    try:
+                        st.mat_raw = self.ground.material(int(px), int(pz), None, None, st.normal_crc)[0]
+                    except Exception:                         # noqa: BLE001  (the stroke's own round says why)
+                        pass
+            return {"ok": True, "warm": req.get("patches", []), "ms": round(1000 * (time.perf_counter() - t0), 1)}
         pad = 8.0
         rects = [(float(r[0]) - pad, float(r[1]) - pad, float(r[2]) + pad, float(r[3]) + pad) for r in req.get("rects", [])]
         stroke = int(req.get("stroke", 0))
+        if self.roads is not None:
+            self.roads.touched += rects                       # (the live bake looks at the patches they reach)
         files, skipped = self.material(rects, req.get("patches", []), stroke, out, "paint")
         return {"ok": True, "stroke": stroke, "patches": files, "skipped": skipped, "full": full,
                 "ms": round(1000 * (time.perf_counter() - t0), 1)}
@@ -1370,6 +1474,19 @@ def without_new_joins(new, old):
     return out
 
 
+def drop_joins(cvs, names):
+    """The curves `cvs` without their junction rows to roads that are not in `names`."""
+    out = []
+    for cv in cvs:
+        rows = cv.get("junctions") or []
+        keep = [j for j in rows if (j.get("to") or {}).get("road") is None or j["to"]["road"] in names]
+        out.append(cv if len(keep) == len(rows) else dict(cv, junctions=keep))
+    return out
+
+
+OBJECTS_PER_BUNDLE = 64    # road objects per `lo add` file (the DLL takes 256; its answer names every object)
+
+
 def pack_pieces(stroke, layer, pieces, junctions=()):
     """An RLP1 piece file (RL doc §3.5a): "RLP1", u32 json_len, JSON {stroke, layer, pieces: [{oid, name, loc, world, spline {offset, n},
     arrays {ten names: {offset, n}}, fade, file_crc}]}, then per piece its spline (f32 x, y, z, w per control point, both handles) and its
@@ -1446,6 +1563,19 @@ def same_tree(a, b):
     return len(a) == len(b) and all(x.name == y.name and x.props == y.props and same_tree(x.children, y.children) for x, y in zip(a, b))
 
 
+def rlp1_props():
+    """The property hashes of a road piece that `rl set` writes (RLP1): world, spline, the ten arrays, the fade."""
+    import r6_build
+    return {r6_build.WORLD, r6_build.SPLINE, r6_build.FADE_MIN, r6_build.FADE_MAX} | {h for _, h, _ in r6_build.ROAD_ARRAYS}
+
+
+def same_beyond_rlp1(a, b):
+    """Two road pieces' nodes are the same object but for what `rl set` writes (class, flags, size, name, ..., children)."""
+    rlp1 = rlp1_props()
+    return (a.name == b.name and [p for p in a.props if p[0] not in rlp1] == [p for p in b.props if p[0] not in rlp1]
+            and same_tree(a.children, b.children))
+
+
 def is_junction_node(n):
     """A CJunctionObject of a roads location (RL-9: what the piece file's "junctions" re-pose)."""
     import junction_place
@@ -1512,6 +1642,77 @@ def _editor_path():
         sys.path.insert(0, ed)
 
 
+class LiveShape:
+    """The ground before any road with the live sculpt, as the build makes it: terrain_sites.bake's steps (the layer's source with the sculpt under
+    its seabed clamp and edge fade, the shore remap, the pads) on the tiles the editor changes. pads.npy + the sculpt delta is that ground only
+    where none of these acts: near the waterline the shore remap moved a drawn sandbar by up to 1.15 m at the settle (2026-12-28).
+
+    Everything is read when the binding is made (decision #4). `check` compares the build's own sculpt through here with pads.npy, tile by
+    tile, before the tile is used: a tile that does not come out as built (another version's build) keeps the plain delta."""
+
+    def __init__(self, hdir, hm):
+        import terrain_sculpt
+        import terrain_sites
+        with open(os.path.join(hdir, "bake.json"), encoding="utf-8") as fh:
+            spec = json.load(fh)
+        self.hm, self.shore, self.vanilla = hm, spec["shore"], spec["vanilla"]
+        self.st = terrain_sites.Sites(spec["sites"])
+        cells = tuple(spec["cells"])
+        self.H = terrain_sites.source(spec["src"], self.st.cell[0], self.st.cell[1], spec["hm_range"], cells, spec["fade"], spec["lower"], spec["vanilla"],
+                                      spec["sculpt"])
+        self.st.resolve(self.H)                               # (a pad without a height keeps the build's: the house on it stands there)
+        self.built = terrain_sculpt.Deltas(spec["sculpt"] or "", hm.x0, hm.z0, cells)
+        self.live = {}                                        # (i, j) of a sculpt tile -> the layer's sculpt there now (float32)
+        self.good = {}                                        # (px, pz) -> pads.npy came out of `nodes` with the build's sculpt
+
+    def built_tile(self, key):
+        n = -1 if not self.built or not (0 <= key[1] < self.built.index.shape[0] and 0 <= key[0] < self.built.index.shape[1]) else self.built.index[key[1], key[0]]
+        return None if n < 0 else self.built.stack[n]
+
+    def deltas(self, x0, z0, live):
+        """terrain_sculpt.Deltas of the sculpt tile whose first node is (x0, z0) and its next ones (what a query at the tile's nodes reads), or None."""
+        i, j = int(round((x0 - self.hm.x0) / STEP)) // TILE, int(round((z0 - self.hm.z0) / STEP)) // TILE
+        got = {}
+        for key in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)):
+            t = self.live.get(key) if live else None
+            t = self.built_tile(key) if t is None else t
+            if t is not None:
+                got[key] = t
+        d = copy.copy(self.built)
+        d.tiles, d.stack = got, np.stack(list(got.values())) if got else None
+        d.index = np.full((j + 2, i + 2), -1, np.int32)
+        for n, (a, b) in enumerate(got):
+            d.index[b, a] = n
+        return d if got else None
+
+    def nodes(self, x0, z0, live=True):
+        """Metres above sea (float32, row = z from z0) of the 256 x 256 nodes from (x0, z0), with the live sculpt or the build's."""
+        import terrain_gen
+        import terrain_sites
+        self.H.sculpt = self.deltas(x0, z0, live)
+        X, Z = np.meshgrid(x0 + STEP * np.arange(TILE), z0 + STEP * np.arange(TILE))
+        y = self.H(X, Z)
+        if self.shore and not self.vanilla:
+            y = terrain_gen.SEA + terrain_sites.shore(y - terrain_gen.SEA, *self.shore)
+        y = self.st.apply(y, X, Z, self.st.near_sites(X[0, 0], Z[0, 0], X[0, -1], Z[-1, 0]))
+        return (y - terrain_gen.SEA).astype(np.float32)
+
+    def effect(self, tile, box, p, sculpt, now=None):
+        """float64 (256, 256): what the live sculpt does to pads.npy on the tile (px, pz): `box` = LiveRoads.tile_box's, p = pads.npy there (row = z, NaN
+        off the layer), sculpt = the tile's plain delta, now = the layer's sculpt itself (None: the build's + the delta)."""
+        r0, c0, _ = box
+        x0, z0 = self.hm.x0 + STEP * c0, self.hm.z0 + self.hm.depth - STEP * (r0 + TILE - 1)
+        key = (c0 // TILE, int(round((z0 - self.hm.z0) / STEP)) // TILE)
+        on = ~np.isnan(p)
+        if tile not in self.good:
+            self.good[tile] = bool(np.array_equal(self.nodes(x0, z0, live=False)[on], p[on].astype(np.float32)))
+        if not self.good[tile]:
+            return np.asarray(sculpt, np.float64)
+        b = self.built_tile(key)
+        self.live[key] = np.asarray(now if now is not None else sculpt if b is None else b + sculpt, np.float32)
+        return np.where(on, self.nodes(x0, z0).astype(np.float64) - np.where(on, p, 0.0), 0.0)
+
+
 class LiveRoads:
     """RL-3: the roads of one built layer as the game holds them live, and the ground under them.
 
@@ -1523,7 +1724,9 @@ class LiveRoads:
 
         total = bake(pads + sculpt, live curves) - heightmap.npy
 
-    per node, which is the plain sculpt delta wherever no corridor reaches (bit for bit: there the node's sculpt value is taken as it is)."""
+    per node, which is the sculpt's effect wherever no corridor reaches (bit for bit: there the node's value is taken as it is). The effect is what the
+    layer's own bake makes of the sculpt (LiveShape: seabed, edge fade, shore remap, pads), the plain delta for a build without bake.json. The tiles
+    are float64, so heightmap.npy + total rounded to float32 is the heightmap the next build writes (live_heightmap)."""
 
     def __init__(self, worker, build_dir, layer_id=None, build_hash=None):
         _editor_path()
@@ -1555,18 +1758,25 @@ class LiveRoads:
         if not (os.path.exists(self.pads_path) and os.path.exists(self.h_path)):
             raise Settle("the build has no baked ground (pads.npy / heightmap.npy): the next Play builds it")
         self.open_files()
+        self.effects = {}         # (px, pz) -> (the sculpt tile it was made from, LiveShape.effect: float64)
+        self.shape = LiveShape(hdir, self.hm) if os.path.exists(os.path.join(hdir, "bake.json")) else None
         lst = os.path.join(hdir, "curves.txt")                # the build's order (the bake applies the curves in it)
         if os.path.exists(lst):
             names = [os.path.basename(l.strip())[:-len(".curve.json")] for l in open(lst, encoding="utf-8") if l.strip()]
         else:                                                 # a build before curves.txt: the project's order (heightmap.curves)
             ents = [e for e in self.layer["_entities"] if e["kind"] in ("road", "rail")]
             names = [cv["name"] for _, cv, _ in self.specs(ents)[1]] if ents else []
+            names = [n for n in names if os.path.exists(os.path.join(hdir, n + ".curve.json"))]    # (a road saved since the build is not one of its)
         self.cvs = [json.load(open(os.path.join(hdir, n + ".curve.json"))) for n in names]
         self.nets, self.classes = r6_track.resolve(self.cvs)
         spec = os.path.join(self.work, "tracks", "spec.json")
         spec = json.load(open(spec, encoding="utf-8")) if os.path.exists(spec) else {}
         self.cfgs = {c.get("entity", c.get("name")): c for c in spec.get("roads", [])}
         self.loc_cfg = spec.get("road_location")
+        self.built = {cv["name"] for cv in self.cvs}   # the roads and rails of the installed build; any other road of `cvs` was drawn since (its objects: `added`)
+        self.added = {}           # oid -> {"loc", "node", "crc", "road"} of the pieces of drawn roads: objects the game got as such (`lo add`), as sent
+        self.rows, self.sent_rows = None, {}     # the installed location index's rows; location -> (lo, hi) of the row sent for the added pieces
+        self.stand_in = {}        # location the game does not have (the layer's first road, a cell's) -> the live location its pieces stand in until the settle
         self.members = {}         # curve name -> (key, CorridorMember, reach box (r0, r1, c0, c1) or None, tiles its ground lies on)
         self.files = {}           # location -> {oid: road_values} of the installed .nl (the build's out)
         self.raw = {}             # location -> that .nl's bytes as read (what the game loaded: R2a `roads_held` compares a new build with it)
@@ -1587,14 +1797,27 @@ class LiveRoads:
         self.sites_written = None  # (sites_v, path) of the live sites file last written
         self.material_rects = []  # world rects round the corridor changes no `roads_material` op has made yet (RL-4)
         self.veg_rects = []       # the same rects no `roads_veg` op has looked at yet (RL-10)
+        self.touched = []         # world rects paint and road corridors changed since the last bake_inputs()
+        self.seen = {}            # TOTAL tile -> the array the last bake_inputs() handed over
+        # the inputs' number (from the clock: lt_bake.py outlives a restarted worker and must not take its first inputs for ones it has seen), every
+        # box changed since the bind, the last inputs
+        self.bake_id, self.bake_all, self.bake_last = int(time.time()) * 10, [], None
+        self.s3d_boxes = []                                   # where strokes of the 3D sculpt came or went since the build (bake_inputs)
+        self.snaps = {}           # inputs number -> the TOTAL tiles in them (`baked`)
+        self.live_hm = None       # the live heightmap file of the last inputs
+        self.live_prev = None     # the one before it (lt_bake may still read it; the next version removes it)
+        self.s3d_log = None       # the 3D sculpt log (bytes) of the last inputs
+        self.patch_keys = self.read_patch_keys()
         self.graph = None         # RL-7: (adf, lib, decoded values, index of the network's first edge) of the live road graph
         self.graph_roads = set()  # roads whose graph edges changed since the last `roads_graph` write
         self.graph_reload = False  # a graph node moved since then (the game needs the graph before the settle)
         self.graph_off = None     # why the graph cannot follow live any more (until the next bind): the settle writes it
         self.seq = 0
         self.ground_v = None
+        self._beds = None         # (the curves they are of, log bytes): beds()
         self._surf = None         # (key, sculpt3d_surface.Surfaces) of the follow roads' 3D sculpt (surfaces())
         self._s3d_text = None     # ((path, mtime, size), text) of the last log file the editor sent
+        self._laid = None         # (request, sub-build, specs, curves) of the lines the last `roads` op laid: heights()
         t0 = time.perf_counter()
         self.index(self.cvs, self.nets, commit=True)
         import road_rules
@@ -1614,6 +1837,107 @@ class LiveRoads:
             with open(netp, encoding="utf-8") as fh:
                 self.net_gids = [gid for r in json.load(fh)["roads"] for gid in r["edges"]]
         self.ms_bind = round(1000 * (time.perf_counter() - t0), 1)
+
+    # -- the live bake's inputs (lt_bake.py)
+    def read_patch_keys(self):
+        """{patch name: inputs key (terrain_gen.patch_inputs)} of the files of the build the game holds, from its terrain passes' reports; {} for a
+        vanilla-base layer. Read at the bind: a later build of the folder replaces the reports, the game keeps its files."""
+        d, out = os.path.join(self.work, "terrain"), {}
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else ():
+            if name.startswith("gen_") and name.endswith(".json") and not name.endswith(".args.json"):
+                with open(os.path.join(d, name), encoding="utf-8") as f:
+                    out.update({p.split(".")[0]: os.path.basename(e["cache"]).split(".")[1] for p, e in json.load(f).items() if e.get("cache")})
+        p = os.path.join(d, "sculpt3d.jsonl")
+        self.s3d_built = open(p, "rb").read() if os.path.exists(p) else b""
+        return out
+
+    def bake_inputs(self, out, log_path=None):
+        """The live state as a build pass's inputs, files in `out`: {"id", "hash" (the build the game holds), "dir" (the folder with work/terrain),
+        "keys" (read_patch_keys as a file), "boxes" (world boxes changed since the last call), "all" (since the bind), "heightmap" or "tiles" (a
+        mapped layer), "sites", "paint", "sculpt3d"}; an input that is the build's own is left out. The same dict again when nothing changed."""
+        import sculpt_log
+        import terrain_sculpt3d
+        if not self.patch_keys:
+            raise Settle("the build has no generated terrain passes (a vanilla-base layer, or built before the patch cache)")
+        new, self.touched = [list(b) for b in self.touched], []
+        moved = [k for k in set(self.w.tiles) | set(self.seen) if self.w.tiles.get(k) is not self.seen.get(k)]
+        for k in moved:                                       # the box of the nodes that moved (node [j, i] at x + 2 i, z + 2 j)
+            d = np.asarray(self.w.tiles.get(k, 0.0), np.float64) - np.asarray(self.seen.get(k, 0.0), np.float64)
+            j, i = np.nonzero(d.any(1))[0], np.nonzero(d.any(0))[0]
+            if len(j):
+                ox, oz, _size = tgv.patch_box(LOD, *k)
+                new.append([ox + STEP * int(i[0]), oz + STEP * int(j[0]), ox + STEP * int(i[-1]), oz + STEP * int(j[-1])])
+        log = self.s3d_log
+        if log_path:                                          # (the logs in the order of steps/sculpt3d.py `logs`; the beds of the roads as they are now)
+            log = sculpt_log.joined([os.path.join(self.work, "heightmap", "tunnels.jsonl"), log_path, self.beds()])
+            a, b = ((self.s3d_built if self.s3d_log is None else self.s3d_log).splitlines(), log.splitlines())
+            n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+            a, b = a[n:], b[n:]                               # (what the two have in common before and after a change is the same ground)
+            n = next((i for i, (x, y) in enumerate(zip(a[::-1], b[::-1])) if x != y), min(len(a), len(b)))
+            a, b = a[:len(a) - n], b[:len(b) - n]
+            boxes = [list(v) for v in (terrain_sculpt3d.stroke_box(json.loads(t)) for t in a + b if t.strip()) if v is not None]
+            new += boxes
+            self.s3d_boxes += [v for v in boxes if v not in self.s3d_boxes]
+        if not new and self.bake_last is not None:
+            return self.bake_last
+        self.bake_id += 1
+        inp = {"id": self.bake_id, "hash": self.hash, "dir": os.path.dirname(self.work), "boxes": new}
+        self.bake_all += [b for b in new if b not in self.bake_all]
+        inp["all"] = list(self.bake_all)
+        inp["keys"] = os.path.join(out, "patch_keys_%s.json" % str(self.hash)[:12])
+        if not os.path.exists(inp["keys"]):
+            with open(inp["keys"], "w", encoding="utf-8") as f:
+                json.dump(self.patch_keys, f)
+
+        def fresh(name, write, old=None):                     # (a new name per version: lt_bake may still read the last one)
+            p = os.path.join(out, "%s_%d_%d%s" % (name, os.getpid(), self.bake_id, ".npz" if write == self.live_tiles else ".npy"))
+            write(p)
+            for q in (old, old + ".json") if old else ():
+                with contextlib.suppress(OSError):
+                    os.remove(q)
+            return p
+
+        mapped = self.hm.mapped
+        self.seen = dict(self.w.tiles)
+        if not self.seen:
+            pin = self.w.held_heightmap(self.build)
+            if pin is not lt_ground.KEEP:
+                inp["heightmap"] = pin
+        elif mapped:
+            pin = self.w.held_heightmap(self.build)
+            if pin is not lt_ground.KEEP:
+                inp["heightmap"] = pin
+            inp["tiles"] = fresh("live_tiles", self.live_tiles)
+        else:
+            if moved or self.live_hm is None:
+                old, self.live_prev = self.live_prev, self.live_hm
+                self.live_hm = fresh("live_hm", self.live_heightmap, old)
+            inp["heightmap"] = self.live_hm
+        self.sites_out = self.sites_out or out
+        for k, v in (("sites", self.write_sites()), ("paint", self.w.live_paint)):
+            if v is not lt_ground.KEEP:
+                inp[k] = v
+        self.s3d_log = log
+        if log is not None and log != self.s3d_built:
+            import hashlib
+            inp["sculpt3d"] = None
+            if log.strip():
+                inp["sculpt3d"] = os.path.join(out, "live_sculpt3d_%s.jsonl" % hashlib.sha1(log).hexdigest()[:12])
+                if not os.path.exists(inp["sculpt3d"]):
+                    with open(inp["sculpt3d"], "wb") as f:
+                        f.write(log)
+        self.snaps[self.bake_id] = self.seen
+        for k in sorted(self.snaps)[:-8]:
+            del self.snaps[k]
+        self.bake_last = inp
+        return inp
+
+    def beds(self):
+        """The strokes that plane the live roads' strips into sculpted ground, as log bytes (r6_track.bed_strokes; as built: work/heightmap/beds.jsonl)."""
+        import r6_track
+        if self._beds is None or self._beds[0] is not self.cvs:
+            self._beds = (self.cvs, r6_track.stroke_lines(r6_track.bed_strokes(self.cvs, self.nets)).encode("utf-8"))
+        return self._beds[1]
 
     # -- the build's files (mapped while bound and shared: a build replaces them under the maps, decision #4)
     def open_files(self):
@@ -1709,8 +2033,29 @@ class LiveRoads:
         """The ground the bake starts from: pads.npy plus the live sculpt (an HM; the plain pads while nothing is sculpted)."""
         if self.w.sculpt_v != self.ground_v:
             self.ground_v = self.w.sculpt_v
-            self._ground = self.hm.with_nodes(self.overlay(self.hm.a, self.w.sculpt)) if self.w.sculpt else self.hm
+            self._ground = self.hm.with_nodes(self.overlay(self.hm.a, {k: self.effect(k) for k in self.w.sculpt})) if self.w.sculpt else self.hm
         return self._ground
+
+    def effect(self, tile):
+        """What the live sculpt of a tile does to pads.npy there (float64, row = z), None where nothing is sculpted: LiveShape.effect, kept while the
+        tile's sculpt is the same array."""
+        s = self.w.sculpt.get(tile)
+        if s is None:
+            return None
+        e = self.effects.get(tile)
+        if e is None or e[0] is not s:
+            if self.shape is None:
+                v = np.asarray(s, np.float64)
+            else:
+                box = self.tile_box(*tile)
+                p = np.full((TILE, TILE), np.nan)
+                q0, q1 = max(0, -box[0]), min(TILE, self.hm.rows - box[0])
+                s0, s1 = max(0, -box[1]), min(TILE, self.hm.cols - box[1])
+                if q0 < q1 and s0 < s1:
+                    p[q0:q1, s0:s1] = self.hm.a[box[0] + q0:box[0] + q1, box[1] + s0:box[1] + s1]
+                v = self.shape.effect(tile, box, p[::-1], s, self.w.sculpt_now.get(tile))
+            e = self.effects[tile] = (s, v)
+        return e[1]
 
     def surfaces(self, path, b, cvs):
         """sculpt3d_surface.Surfaces of the layer's 3D sculpt over the live ground (None: no stroke), for the follow roads among `cvs`: the log the
@@ -1727,13 +2072,7 @@ class LiveRoads:
         else:
             from steps import heightmap
             text = heightmap.sculpt3d_text(b)
-        for cv in cvs:
-            if cv.get("kind") == "road" and cv.get("terrain") == "follow":
-                key = sculpt3d_surface.follow_key(cv["points"], text)
-                if key:
-                    cv["sculpt3d"] = key
-                else:
-                    cv.pop("sculpt3d", None)
+        sculpt3d_surface.mark(cvs, text)
         if not text.strip():
             return None
         k = (sculpt3d_surface.digest(text), self.ground_v, id(self._ground))
@@ -1742,6 +2081,35 @@ class LiveRoads:
                 self._surf[1].close()
             self._surf = (k, sculpt3d_surface.Surfaces(self.ground(), text))
         return self._surf[1]
+
+    def live_heightmap(self, path):
+        """Write the heightmap the next build makes of the live state to `path` (.npy, float32, its extent sidecar with it): heightmap.npy with the TOTAL
+        tiles. (A mapped layer is too big to write per edit: live_tiles.)"""
+        import shutil
+        a = np.array(self.h, np.float32)
+        for r, c, nodes in self.total_nodes():
+            a[r:r + nodes.shape[0], c:c + nodes.shape[1]] = nodes
+        np.save(path, a)
+        if os.path.exists(self.h_path + ".json"):
+            shutil.copyfile(self.h_path + ".json", path + ".json")
+
+    def total_nodes(self):
+        """[(row, column, float32 nodes)] of the TOTAL tiles on the layer: heightmap.npy + the tile, rounded as the bake rounds."""
+        out = []
+        for (px, pz), t in self.w.tiles.items():
+            r0, c0, _ = self.tile_box(px, pz)
+            q0, q1 = max(0, -r0), min(TILE, self.hm.rows - r0)
+            s0, s1 = max(0, -c0), min(TILE, self.hm.cols - c0)
+            if q0 < q1 and s0 < s1:
+                h = np.asarray(self.h[r0 + q0:r0 + q1, c0 + s0:c0 + s1], np.float64)
+                out.append((r0 + q0, c0 + s0, (h + np.asarray(t, np.float64)[::-1][q0:q1, s0:s1]).astype(np.float32)))
+        return out
+
+    def live_tiles(self, path):
+        """The nodes of live_heightmap as blocks (npz: "at" rows / columns, "n<k>" nodes), for a mapped layer (lt_bake.overlay)."""
+        nodes = self.total_nodes()
+        with open(path, "wb") as f:
+            np.savez(f, at=np.array([(r, c) for r, c, _ in nodes], np.int64).reshape(-1, 2), **{"n%d" % k: a for k, (_, _, a) in enumerate(nodes)})
 
     def live_nodes(self):
         """The heightmap the game shows now, as nodes: heightmap.npy plus the TOTAL tiles."""
@@ -1814,7 +2182,7 @@ class LiveRoads:
                 p = np.asarray(self.hm.a[a0:a1, b0:b1], np.float64)
                 h = np.asarray(self.h[a0:a1, b0:b1], np.float64)
                 j0, j1, i0, i1 = R0 - (a1 - 1), R0 - a0 + 1, b0 - tc0, b1 - tc0          # tile rows j1-1 .. j0 = node rows a0 .. a1-1
-                s = self.w.sculpt.get((px, pz))
+                s = self.effect((px, pz))
                 d = np.zeros(p.shape) if s is None else np.asarray(s, np.float64)[j0:j1, i0:i1][::-1]
                 g = p + d
                 b = g.copy()
@@ -1822,11 +2190,11 @@ class LiveRoads:
                     u0, u1, v0, v1 = max(a0, q0), min(a1, q1), max(b0, e0), min(b1, e1)
                     if u0 < u1 and v0 < v1:
                         b[u0 - a0:u1 - a0, v0 - b0:v1 - b0] = a[u0 - q0:u1 - q0, v0 - e0:v1 - e0]
-                tot = np.where((b == g) & (h == p), d, b.astype(np.float32).astype(np.float64) - h).astype(np.float32)
+                tot = np.where((b == g) & (h == p), d, b.astype(np.float32).astype(np.float64) - h)
                 t = touched.get((px, pz))
                 if t is None:
                     t = self.w.tiles.get((px, pz))
-                    t = np.zeros((TILE, TILE), np.float32) if t is None else t.copy()
+                    t = np.zeros((TILE, TILE)) if t is None else np.array(t, np.float64)
                 t[j0:j1, i0:i1] = tot[::-1]
                 touched[(px, pz)] = t
         return touched
@@ -1868,6 +2236,103 @@ class LiveRoads:
             self.w.tiles.update(got)
             return set(got)
 
+    # -- roads drawn since the install
+    def drawn(self, name):
+        """The road `name` is not in the installed build: its pieces are objects this binding makes (and may take away again)."""
+        return name not in self.built
+
+    def line_changes(self, new, live):
+        """(names new to the binding, names it has that are gone) of the curves `new`. Raises Settle for what does not follow live: a line of the
+        installed build that is gone, a new rail, another order; and any new road when the request cannot take objects (`live` false)."""
+        was, now = [cv["name"] for cv in self.cvs], [cv["name"] for cv in new]
+        fresh, gone = [n for n in now if n not in was], [n for n in was if n not in now]
+        if ([n for n in was if n in now] != [n for n in now if n in was] or any(not self.drawn(n) for n in gone)
+                or (fresh and (not live or any(cv["kind"] != "road" for cv in new if cv["name"] in fresh)))):
+            raise Settle("roads or rails were added, removed or reordered")
+        return fresh, gone
+
+    def row(self, loc):
+        """The row of location `loc` in the location index the game loaded (the first --root holding it, as `installed`), or None."""
+        import propfile
+        import r6_build
+        if self.rows is None:
+            rel = self.loc_cfg["index"].split("/")
+            p = next((q for q in (os.path.join(r, *rel) for r in self.w.roots) if os.path.isfile(q)), os.path.join(self.build, "out", *rel))
+            self.rows = {}
+            if os.path.isfile(p):
+                with open(p, "rb") as fh:
+                    self.rows = propfile.Reader(fh.read()).node()["children"]
+        return self.rows.get(r6_build.HX(loc))
+
+    def grown_rows(self, pieces):
+        """The index rows the locations of `pieces` need now (objects_place.grown_row + "title"), those the game has left out: a location streams
+        by its row's box and distances, so a road drawn or moved outside the built box must grow it. Returns (rows, {loc: box})."""
+        import objects_place
+        import r6_build
+        rows, boxes = [], {}
+        for loc in sorted({p["loc"] for p in pieces}):
+            D = np.vstack([p["dense"] for p in pieces if p["loc"] == loc])
+            r = self.row(loc)
+            if r is None and loc not in self.sent_rows:       # (the stand-in's row is written with it)
+                continue
+            lo, hi = self.sent_rows.get(loc) or objects_place.row_values(r)[:2]
+            if (D.min(0) < lo).any() or (D.max(0) > hi).any():              # (a piece just inside needs no new row: the reset it brings is not free)
+                nlo, nhi = np.minimum(lo, D.min(0) - r6_build.ROW_MARGIN), np.maximum(hi, D.max(0) + r6_build.ROW_MARGIN)
+                boxes[loc] = (nlo, nhi)
+                rows.append(dict(objects_place.grown_row(r, loc, nlo, nhi), title=self.stand_in.get(loc, loc)))
+        return rows, boxes
+
+    def write_stand_ins(self, pieces, where):
+        """For each location of the drawn `pieces` the game does not have (no index row: the layer's first road, a cell's): an empty live location
+        (live_house.FOLDER, a name no session used) in the game's dropzone and its index row (a small world.bin for `world locadd`). The settle writes the
+        real one; the editor takes this one away then. Returns ([{"title", "files", "locadd"}], {location: title}, {location: box})."""
+        import secrets
+        import live_house
+        import propfile
+        import r6_build
+        from asset_test import sarc_write
+        new, titles, boxes = [], {}, {}
+        for loc in sorted({p["loc"] for p in pieces}):
+            if self.row(loc) is not None or loc in self.stand_in:
+                continue
+            D = np.vstack([p["dense"] for p in pieces if p["loc"] == loc])
+            lo, hi = D.min(0) - r6_build.ROW_MARGIN, D.max(0) + r6_build.ROW_MARGIN
+            title = "%sroads_%s" % (live_house.FOLDER, secrets.token_hex(6))
+            nl = os.path.join(where["dir"], *(title + ".nl").split("/"))
+            row = os.path.join(where["dir"], *where["path"].strip("/").split("/"), title.rsplit("/", 1)[1] + ".locadd.bin")
+            for f, data in ((nl, sarc_write([(title + ".blo", r6_build.roads_blo([]), None)])),
+                            (row, propfile.write_node({"values": {}, "children": {r6_build.HX(title): r6_build.index_row(title, lo, hi)}}))):
+                os.makedirs(os.path.dirname(f), exist_ok=True)
+                with open(f, "wb") as fh:
+                    fh.write(data)
+            new.append({"title": title, "file": nl, "locadd": row})
+            titles[loc], boxes[loc] = title, (lo, hi)
+        return new, titles, boxes
+
+    def write_bundles(self, pieces, where):
+        """The entity bundles that make the road objects `pieces` (`lo add LOCATION BUNDLE keep replace each`): per location, OBJECTS_PER_BUNDLE at
+        most, each the bytes the build writes into the location's .blo. where = the request's "bundles": {"dir": the game's dropzone, "path":
+        the VFS folder in it}; a file's name is its content's hash (the game keeps the first bytes it saw under a name). Returns [{"loc",
+        "bundle" (VFS path), "file", "oids", "stand_in": the location is a live one (write_stand_ins)}]."""
+        import hashlib
+        import r6_build
+        from asset_test import sarc_write
+        out = []
+        for loc in sorted({p["loc"] for p in pieces}):
+            mine = [p for p in pieces if p["loc"] == loc]
+            for i in range(0, len(mine), OBJECTS_PER_BUNDLE):
+                part = mine[i:i + OBJECTS_PER_BUNDLE]
+                blo = r6_build.roads_blo([p["node"] for p in part])
+                vfs = "%s/roads_%s" % (where["path"].strip("/"), hashlib.sha1(loc.encode() + blo).hexdigest()[:16])
+                f = os.path.join(where["dir"], *(vfs + ".ee").split("/"))
+                os.makedirs(os.path.dirname(f), exist_ok=True)
+                with open(f + ".tmp", "wb") as fh:
+                    fh.write(sarc_write([(vfs + ".epe", blo, 0)]))
+                os.replace(f + ".tmp", f)                       # (the game never sees half a file)
+                out.append({"loc": self.stand_in.get(loc, loc), "bundle": vfs + ".ee", "file": f, "oids": [p["oid"] for p in part],
+                            "stand_in": loc in self.stand_in})
+        return out
+
     # -- the road graph (RL-7)
     def graph_change(self, moved, new, nets, classes):
         """A final op changes the graph edges of the moved roads (lengths, samples, RoadInfos: kept for the next `roads_graph` op). True when a
@@ -1885,11 +2350,13 @@ class LiveRoads:
                     out.append(None if x is not None and x["src"] == "vanilla" else np.asarray(cl["pos"], np.float32).tobytes())
             return out
         node, roads = False, set()
+        old = {cv["name"]: k for k, cv in enumerate(self.cvs)}
         for k in moved:
-            if new[k]["kind"] != "road":
+            if new[k]["kind"] != "road" or self.drawn(new[k]["name"]):      # (a drawn road gets its edges with the settle's graph)
                 continue
             roads.add(new[k]["name"])
-            node = node or ends(self.cvs[k], self.nets[k], self.classes) != ends(new[k], nets[k], classes)
+            o = old[new[k]["name"]]
+            node = node or ends(self.cvs[o], self.nets[o], self.classes) != ends(new[k], nets[k], classes)
         return roads, node
 
     def graph_state(self):
@@ -1936,7 +2403,7 @@ class LiveRoads:
             ms["decode"] = round(1000 * (time.perf_counter() - t0), 1)
         adf, lib, vals, first, count = self.graph
         t1 = time.perf_counter()
-        road_idx = [k for k, cv in enumerate(self.cvs) if cv["kind"] == "road"]
+        road_idx = [k for k, cv in enumerate(self.cvs) if cv["kind"] == "road" and not self.drawn(cv["name"])]
         only = [j for j, k in enumerate(road_idx) if self.cvs[k]["name"] in self.graph_roads]
         plan = r6_build.road_pieces([self.cfgs[self.cvs[k]["name"]] for k in road_idx], self.loc_cfg, curves=[self.cvs[k] for k in road_idx],
                                     only=only)
@@ -1986,12 +2453,13 @@ class LiveRoads:
         shown = [(name, e) for name, e in entries.items() if json.loads(json.dumps(e)) != json.loads(json.dumps(self.corridor(name)))]
         return shown, rects
 
-    def corridors_commit(self, changes):
+    def corridors_commit(self, changes, gone=()):
         """Keep corridor_changes() as the live corridors and their rects for the next `roads_material` op. An entry equal to the build's own
-        leaves the live set (an undo back to the build's line: the build's sites.json is the live one again, rl-roleplay N2). Returns the
-        number of corridors changed."""
+        leaves the live set (an undo back to the build's line: the build's sites.json is the live one again, rl-roleplay N2), as those of the
+        drawn roads that are `gone` do. Returns the number of corridors changed."""
         own = self.build_sites()[1]
         shown, rects = changes
+        self.touched += rects
         self.material_rects += [tuple(r) for r in rects]
         self.veg_rects += [tuple(r) for r in rects]
         for name, e in shown:
@@ -1999,9 +2467,10 @@ class LiveRoads:
                 self.live_corridors.pop(name, None)
             else:
                 self.live_corridors[name] = e
-        if shown:
+        went = [n for n in gone if self.live_corridors.pop(n, None) is not None]
+        if shown or went:
             self.sites_v += 1
-        return len(shown)
+        return len(shown) + len(went)
 
     def write_sites(self):
         """The path of the live sites file (the build's sites.json with the live corridors in place of theirs, lt_ground.live_sites), written
@@ -2057,7 +2526,8 @@ class LiveRoads:
         it loaded (the bytes `installed` read) with the pieces this binding sent, which the DLL confirms (`status`: the `rl status` reply,
         every kept entry with the loaded object's live CRC); else why not. Every bundle entry but the .blo, the .blo's root and every object
         must be the loaded file's, except on a road piece the values RLP1 sets (`world`, `spline`, the ten arrays, the fade), which must be
-        the ones the game holds: the sent piece's (kept by the DLL with live = kept = its CRC), or the loaded file's (no kept entry)."""
+        the ones the game holds: the sent piece's (kept by the DLL with live = kept = its CRC), or the loaded file's (no kept entry). The
+        pieces of drawn roads are the game's own objects already (`added`, `lo add`): the new file must hold each of them, as sent."""
         _editor_path()
         import objects_map
         import r6_build
@@ -2073,10 +2543,23 @@ class LiveRoads:
         a, b = rtpc.parse(a_blo), rtpc.parse(b_blo)
         if a.name != b.name or a.props != b.props:
             return "the .blo's root changed"
-        if len(a.children) != len(b.children):
-            return "objects were added or removed (%d -> %d)" % (len(a.children), len(b.children))
-        rlp1 = {r6_build.WORLD, r6_build.SPLINE, r6_build.FADE_MIN, r6_build.FADE_MAX} | {h for _, h, _ in r6_build.ROAD_ARRAYS}
-        for x, y in zip(a.children, b.children):
+        live = {o: v for o, v in self.added.items() if v["loc"] == loc}
+        theirs = {objects_map.oid_hex(y): y for y in b.children}
+        for oid, v in sorted(live.items()):
+            y, s, held = theirs.pop(oid, None), status.get(oid), self.held[oid]
+            if y is None:
+                return "road piece %s was drawn since: the new file does not have it" % oid
+            if oid in self.unsure:
+                return "road piece %s may not be in the game (`ack` false)" % oid
+            if not is_road_node(y) or not same_beyond_rlp1(v["node"], y) or piece_key(held) != piece_key(r6_build.road_values(y)):
+                return "road piece %s: the new file has other values than the game shows (an edit newer or older than the build)" % oid
+            want = held["crc"] if held["crc"] != v["crc"] else None      # (the values `lo add` made: no kept `rl set`; one that went back to them: either)
+            if not isinstance(s, dict) or str(s.get("live")).lower() != held["crc"] or (s.get("kept") is not None or want) and str(s.get("kept")).lower() != held["crc"]:
+                return "road piece %s: the game does not confirm the piece sent (rl status %s)" % (oid, s)
+        if len(a.children) != len(theirs):
+            return "objects were added or removed (%d -> %d)" % (len(a.children), len(theirs))
+        rlp1 = rlp1_props()
+        for x, y in zip(a.children, theirs.values()):
             oid = objects_map.oid_hex(x)
             if oid != objects_map.oid_hex(y) or x.name != y.name or not same_tree(x.children, y.children):
                 return "the objects are not the same ones in the same order (at %s)" % oid
@@ -2167,7 +2650,7 @@ class LiveRoads:
         """RL-9: plan the binding's junctions at the nodes of the roads `ids` (entity ids) and their neighbours now (the `roads` op with
         "warm": a road selected, the editor idle), so that road's first final op does not (0.5 s on Europe). Returns the roads planned."""
         names = {e["name"] for e in entities if e.get("id") in ids}
-        rcurves = [cv for cv in self.cvs if cv["kind"] == "road"]
+        rcurves = [cv for cv in self.cvs if cv["kind"] == "road" and not self.drawn(cv["name"])]
         if not names or any(cv["name"] not in self.cfgs for cv in rcurves):
             return 0
         touched = set(names)
@@ -2181,14 +2664,18 @@ class LiveRoads:
             self.old_objects([self.cfgs[n] for n in order], order, only)
         return len(only)
 
-    def junctions_live(self, cfgs, rcurves, plan, only):
+    def junctions_live(self, cfgs, rcurves, plan, only, built):
         """RL-9 (build/rl9/contract.md): junction_place.live_entries for this op: old = the binding's road curves (their plan objects
-        kept per node, computed once per road for the nodes it meets), new = the edit (`plan`, r6_build.road_pieces(only=...)). Returns
+        kept per node, computed once per road for the nodes it meets), new = the edit (`plan`, r6_build.road_pieces(only=...)). built: how
+        many of rcurves (the first ones) are the installed build's: a drawn road meets no junction before the settle. Returns
         (live_entries' result, {oid: installed junction values} of the locations the old objects lie in, {oid: old plan object})."""
         import junction_place
         import r6_build
-        order = tuple(cv["name"] for cv in rcurves)
-        ocurves, objs, onets, ocls = self.old_objects(cfgs, order, only)
+        only = [j for j in only if j < built]
+        if not only:
+            return {"entries": [], "settle": [], "uncut": []}, {}, {}
+        order = tuple(cv["name"] for cv in rcurves[:built])
+        ocurves, objs, onets, ocls = self.old_objects(cfgs[:built], order, only)
         split = self.loc_cfg.get("split") == "cell"
 
         def loc_of(pos):
@@ -2228,6 +2715,44 @@ class LiveRoads:
                         out.append(p)
         return out
 
+    def heights(self, req):
+        """{entity id: {"at": [[x, z] of each control point as the request has it], "y": [its world height], "via": [per segment [[x, y, z], ...], the road's own
+        world points between its two]}} of the terrain-following roads among `req["heights"]` (ids). The document keeps such a road's points at the height they were drawn at; the road lies where
+        follow_curves put it, on sculpted rock far above them: there the editor shows the points in the game. Taken from the lines this very request laid, else
+        (a road that is only selected) from the binding's, which the game shows, while its points are the same; else the road is followed now."""
+        import r6_track
+        want = set(req["heights"])
+        laid = self._laid if self._laid is not None and self._laid[0] is req else None
+        self._laid = None
+        if laid is None:
+            b, cs, _ = self.specs(saved_types([e for e in req.get("entities") or [] if e.get("kind") in ("road", "rail")]))
+            lines = self.cvs
+        else:
+            _, b, cs, lines = laid
+        lines = {cv["name"]: cv for cv in lines}
+        points = {e["id"]: e["props"]["points"] for e in req["entities"] if e["id"] in want}
+        rows, todo = [], []
+        for f, spec, _ in cs:
+            if f["id"] not in want or not r6_track.curve_follows(spec):
+                continue
+            P, idx = r6_track.follow_points(spec)
+            cv = lines.get(spec["name"])
+            if cv is not None and cv.get("structures"):
+                continue                                      # (laid on a bridge deck by the build, not on the ground)
+            Q = np.asarray(cv["points"], float) if cv is not None else P[:0]
+            if len(Q) != len(P) or np.abs(Q[:, [0, 2]] - P[:, [0, 2]]).max() > 0.05:   # (a joined end lies on the other road's point, to the document's cm)
+                cv = json.loads(json.dumps(spec))
+                todo.append(cv)
+            rows.append((f["id"], idx, cv))
+        if todo:
+            r6_track.follow_curves(self.ground(), todo, sculpt=self.surfaces(req.get("sculpt3d"), b, todo))
+        out = {}
+        for eid, idx, cv in rows:
+            P = cv["points"]
+            ends = idx[1:] + ([len(P)] if r6_track.curve_closed(cv) else [])
+            out[eid] = {"at": [[q[0], q[-1]] for q in points[eid]], "y": [P[i][1] for i in idx], "via": [P[i + 1:j] for i, j in zip(idx, ends)]}
+        return out
+
     # -- the op
     def edit(self, req, stroke, out):
         """The `roads` op (contract §3.5a). Returns the reply dict (without "ok"); raises Settle when the edit is not live."""
@@ -2249,19 +2774,32 @@ class LiveRoads:
         if any(i["severity"] == "error" for i in issues):
             raise Settle("the build refuses the roads as they are: " + "; ".join(i["msg"] for i in issues if i["severity"] == "error"))
         new = [json.loads(json.dumps(cv)) for _, cv, _ in cs]
-        names = [cv["name"] for cv in new]
-        if names != [cv["name"] for cv in self.cvs]:
-            raise Settle("roads or rails were added, removed or reordered")
-        for k, (f, _, _) in enumerate(cs):
-            if self.cvs[k].get("structures"):                 # laid on a bridge deck by the build (the bridges are not in the request)
+        flat = {f["name"]: (f, cp) for f, _, cp in cs}
+        mine = {cv["name"]: cv for cv in self.cvs}
+        fresh, gone = self.line_changes(new, req.get("bundles"))
+        if fresh and not self.loc_cfg:                        # the layer's first road: where the settle will put it
+            from steps import tracks
+            self.loc_cfg = tracks.road_location(b)
+        if preview and (fresh or gone):                       # objects come and go with the final op: until then the lines the game shows
+            by = {cv["name"]: cv for cv in new}
+            new = drop_joins([by[n] if n in by else json.loads(json.dumps(cv)) for n, cv in mine.items()], set(mine))
+        for k, cv in enumerate(new):
+            f, was = flat.get(cv["name"], (None,))[0], mine.get(cv["name"])
+            if f is None or was is None:
+                continue
+            if was.get("structures"):                         # laid on a bridge deck by the build (the bridges are not in the request)
                 if f["id"] in changed_ids:
                     raise Settle("%s %s lies on a bridge deck" % (f["kind"], f["name"]))
-                new[k] = json.loads(json.dumps(self.cvs[k]))
-            elif self.cvs[k].get("bores") and f["id"] not in changed_ids:
-                new[k]["bores"] = self.cvs[k]["bores"]        # RD-11: bored by the build (r6_track bores); an edited road is cut live, the settle bores it again
+                new[k] = json.loads(json.dumps(was))
+            elif was.get("bores") and f["id"] not in changed_ids:
+                cv["bores"] = was["bores"]                    # RD-11: bored by the build (r6_track bores); an edited road is cut live, the settle bores it again
         ground = self.ground()
-        if any(r6_track.curve_follows(cv) for cv in new):
-            r6_track.follow_curves(ground, new, sculpt=self.surfaces(req.get("sculpt3d"), b, new))
+        surf = self.surfaces(req.get("sculpt3d"), b, new)
+        if surf is not None or any(r6_track.curve_follows(cv) for cv in new):
+            r6_track.follow_curves(ground, new, sculpt=surf)
+        self._laid = (req, b, cs, new)
+        if preview and gone:
+            new = [mine[cv["name"]] if cv["name"] in gone else cv for cv in new]
         try:
             nets, classes = r6_track.resolve(new)
         except SystemExit as e:
@@ -2283,17 +2821,20 @@ class LiveRoads:
         td = time.perf_counter()
         changed = set(r6_track.curve_diff((self.cvs, self.nets, self.classes), (new, nets, classes)).changed)    # review #6
         ms["diff"] = round(1000 * (time.perf_counter() - td), 1)
-        mine = {cv["name"]: cv for cv in self.cvs}
         new = [cv if cv["name"] in changed else mine[cv["name"]] for cv in new]   # (an unchanged curve keeps the binding's object: the
         moved = [k for k in range(len(new)) if new[k]["name"] in changed]         #  member cache and curve_diff then compare nothing)
-        if joined and not moved:
-            raise Settle("a junction was added or removed")   # (the join alone: nothing moved, nothing to show until the settle)
-        if not moved and not self.pending and not self.resend:   # (a drag that ended where it began still sends its roads back: pending;
+        redo = {f["name"] for f, _ in flat.values() if f["id"] in changed_ids and self.drawn(f["name"])}   # (a drawn road's flags, look, ... are its objects': made again)
+        if not moved and not self.pending and not self.resend and (preview or not (redo or gone)):   # (a drag that ended where it began still sends its roads back: pending;
                                                                      #  pieces the game may not hold: resend)
+            if joined:
+                raise Settle("a junction was added or removed")   # (the join alone: nothing moved, nothing to show until the settle)
             return {"stroke": stroke, "pieces": None, "payloads": [], "skipped": [], "issues": [], "settle": None, "ms": ms, "sent": [],
                     "sent_junctions": []}
         for k in moved:
-            o, n_ = self.cvs[k], new[k]
+            n_ = new[k]
+            if self.drawn(n_["name"]):
+                continue                                      # (its objects are made again as they are now)
+            o = mine[n_["name"]]
             what = "%s %s" % (n_["kind"], n_["name"])
             if n_["kind"] != "road":
                 raise Settle("%s: rails follow at the next start (a train route keeps its graph copy)" % what)
@@ -2309,25 +2850,34 @@ class LiveRoads:
         # the road objects: every piece of the roads that changed and of the roads that share a junction with them (its fades)
         t1 = time.perf_counter()
         road_idx = [k for k, cv in enumerate(new) if cv["kind"] == "road"]
-        mv = {new[k]["name"] for k in moved} | self.pending | self.resend
+        built = [k for k in road_idx if not self.drawn(new[k]["name"])]
+        road_idx, nb = built + [k for k in road_idx if k not in set(built)], len(built)      # the installed build's roads first: the plan numbers them as the build does
+        mv = {new[k]["name"] for k in moved} | self.pending | self.resend | redo
         touched = set(mv)
         for cl in classes.values():
             nm = {new[i]["name"] for i, _ in cl["members"]}
             if nm & mv and len(cl["members"]) > 1:
                 touched |= nm
-        missing = [new[k]["name"] for k in road_idx if new[k]["name"] not in self.cfgs]
+        missing = [new[k]["name"] for k in built if new[k]["name"] not in self.cfgs]
         if missing:
             raise Settle("road %s is not in the installed build" % ", ".join(missing))
-        cfgs = [self.cfgs[new[k]["name"]] for k in road_idx]
+        cfgs = [self.cfgs[new[k]["name"]] for k in built]
+        if nb < len(road_idx):
+            from steps import tracks
+            for k in road_idx[nb:]:
+                f, cp = flat.get(new[k]["name"], (None, None))
+                cfgs.append({"entity": new[k]["name"], "name": new[k]["name"]} if f is None else tracks.road_cfg(b, f, new[k], cp))   # (none: gone, in a preview)
         rcurves = [new[k] for k in road_idx]
-        only = [j for j, k in enumerate(road_idx) if new[k]["name"] in touched]
-        for k in road_idx:
+        only = [j for j, k in enumerate(road_idx) if new[k]["name"] in touched and new[k]["name"] in flat]
+        old = {cv["name"]: k for k, cv in enumerate(self.cvs)}
+        for k in built:
+            o = old[new[k]["name"]]
             if new[k]["name"] in touched and (len(r6_track.net_segments(new[k], nets[k])) !=
-                                              len(r6_track.net_segments(self.cvs[k], self.nets[k]))):
+                                              len(r6_track.net_segments(self.cvs[o], self.nets[o]))):
                 raise Settle("road %s gets another number of objects (its segments over its points)" % new[k]["name"])
         plan = r6_build.road_pieces(cfgs, self.loc_cfg, curves=rcurves, only=only)
         tj = time.perf_counter()
-        jl, jfiles, jobjs = self.junctions_live(cfgs, rcurves, plan, only)       # RL-9: the junction models at the reached nodes
+        jl, jfiles, jobjs = self.junctions_live(cfgs, rcurves, plan, only, nb)   # RL-9: the junction models at the reached nodes
         by_piece = {(p["road"], p["piece"]): p for p in plan["pieces"]}
         for ri, si, side in jl["uncut"]:                     # F1: a junction that appears only at the settle: its arms keep the
             p = by_piece.get((ri, si))                       # installed fade of that end (no 24 m alpha-0 hole until then)
@@ -2347,8 +2897,16 @@ class LiveRoads:
             if e["oid"] in self.unsure or not same_junction(held, e):
                 jsend.append(dict(e, crc=("%08x" % junction_crc(e)) if e["show"] else e.get("file_crc")))
         ms["junctions"] = round(1000 * (time.perf_counter() - tj), 1)
-        send = []
+        send, make, there = [], [], set()                     # `rl set`; the objects of drawn roads to make; those that stay
         for p in plan["pieces"]:
+            if p["road"] >= nb:                               # a drawn road: its pieces are objects of the binding's own
+                a = self.added.get(p["oid"])
+                if a is None or a["loc"] != p["loc"] or p["oid"] in self.unsure or not same_beyond_rlp1(a["node"], p["node"]):
+                    make.append(p)
+                elif piece_key(self.held[p["oid"]]) != piece_key(p):
+                    send.append(dict(p, file_crc=a["crc"]))    # (the value it streams in with again: the registered bundle's)
+                there.add(p["oid"])
+                continue
             held = self.held_value(p["oid"], p["loc"])
             if held is not None and held.get("loc", p["loc"]) != p["loc"]:
                 raise Settle("road %s: piece %d moves to another LOD 12 cell's location" % (cfgs[p["road"]].get("entity"), p["piece"]))
@@ -2356,6 +2914,10 @@ class LiveRoads:
                 f = self.installed(p["loc"]).get(p["oid"])
                 send.append(dict(p, file_crc=f["crc"] if f else None))
         ms["pieces"] = round(1000 * (time.perf_counter() - t1), 1)
+        again = {cfgs[j]["entity"] for j in only if j >= nb} | set(gone)
+        drop = [o for o, a in self.added.items() if a["road"] in again and o not in there]
+        if preview:
+            make, drop = [], []                               # (objects are made and taken by the final op)
         path = None
         if send or jsend:
             self.seq += 1
@@ -2367,16 +2929,30 @@ class LiveRoads:
                "sent": [{"oid": p["oid"], "name": p["name"], "n": int(len(p["spline"]))} for p in send],
                "sent_junctions": [{"oid": e["oid"], "name": e.get("name"), "show": bool(e["show"])} for e in jsend],
                # RL-9 (build/rl9/contract.md §4): the junction models that cannot follow live (they come with the settle's files)
-               "junctions_settle": [dict(x) for x in jl["settle"]]}
+               "junctions_settle": [dict(x) for x in jl["settle"]],
+               # the objects of drawn roads, before the pieces: {"rm": [oid], "rows": [index row a road left: `world locbox`], "new": [live location:
+               # `world locadd`], "add": [bundle: `lo add`]}, in this order
+               "objects": None}
         def commit_pieces():                                  # (once the op cannot fail any more: review #3)
             for e in jsend:
                 self.jroads[e["oid"]] = set(jobjs[e["oid"]]["roads"]) if e["oid"] in jobjs else set()
             for q in send:
                 self.held[q["oid"]] = {k: q[k] for k in ("oid", "name", "world", "spline", "arrays", "fade", "loc", "crc")}
                 self.road_of[q["oid"]] = cfgs[q["road"]]["entity"]
+            for o in drop:
+                for d in (self.added, self.held, self.road_of):
+                    d.pop(o, None)
+            for q in make:
+                if q["loc"] not in self.stand_in:
+                    self.installed(q["loc"])                  # (holds() compares the settle's file with the one the game loaded)
+                self.held[q["oid"]] = {k: q[k] for k in ("oid", "name", "world", "spline", "arrays", "fade", "loc", "crc")}
+                self.added[q["oid"]] = {k: q[k] for k in ("loc", "node", "crc")}
+            for q in plan["pieces"]:
+                if q["oid"] in self.added:                    # (also the road's new name after a rename)
+                    self.added[q["oid"]]["road"] = self.road_of[q["oid"]] = cfgs[q["road"]]["entity"]
             for e in jsend:
                 self.jheld[e["oid"]] = {k: e.get(k) for k in ("show", "world", "palette", "crc")}
-            self.unsure -= {q["oid"] for q in send} | {e["oid"] for e in jsend}
+            self.unsure -= {q["oid"] for q in send + make} | {e["oid"] for e in jsend} | set(drop)
             self.resend = self.resend_roads()
         if preview:                                           # the game shows these roads' preview until a final op (or the settle)
             commit_pieces()
@@ -2401,19 +2977,7 @@ class LiveRoads:
         try:
             t3 = time.perf_counter()
             spans = []
-            ln = self.lines
-            was = (ln.cvs, ln.nets, {k: ln.done[k] for k in moved if k in ln.done}, {k: ln.boxes[k] for k in moved if k in ln.boxes})
-
-            def lines_back():
-                ln.cvs, ln.nets = was[0], was[1]
-                for k in moved:
-                    ln.forget(k)
-                ln.done.update(was[2])
-                ln.boxes.update(was[3])
-            undo.append(lines_back)
-            ln.cvs, ln.nets = new, nets                       # the crossing hint's dense lines: the moved curves' made again
-            for k in moved:
-                ln.forget(k)
+            ln = self.lines.follow(new, nets, {new[k]["name"] for k in moved})     # the crossing hint's dense lines: the moved curves' made again
             # review #6: every road whose rule answers the edit can change (the settle's own rule), not only the moved ones
             check = road_rules.affected(new, nets, d.record(nodes=d.node_boxes(ground)), ground.px, lines=ln)
             w = road_window.window(ground, new, nets, classes, keys=keys, block=ROAD_BLOCK, members=mem, rest=self.live_nodes(),
@@ -2453,6 +3017,14 @@ class LiveRoads:
                         self.w.states.pop(k, None)
             undo.append(states_back)
             em = self.w.emit(cand, stroke, out, t5)
+            rows, boxes = self.grown_rows(plan["pieces"])
+            new_locs, titles, b2 = self.write_stand_ins(make, req["bundles"]) if make else ([], {}, {})
+            boxes.update(b2)
+            self.stand_in.update(titles)
+            if make or drop or rows:
+                rep["objects"] = {"rm": sorted(drop), "rows": rows, "new": new_locs,
+                                  "add": self.write_bundles(make, req["bundles"]) if make else []}
+                self.sent_rows.update(boxes)
         except BaseException:
             for u in reversed(undo):
                 u()
@@ -2460,13 +3032,14 @@ class LiveRoads:
         # the op went through: what the game will hold from here on
         commit_pieces()
         self.pending = set()
+        self.lines = ln
         self.graph_roads |= g_roads
         self.graph_reload = self.graph_reload or g_node
         self.cvs, self.nets, self.classes = new, nets, classes
         self.members = {new[k]["name"]: e for k, e in ents_new.items()}
         self.corridors = w["corridors"]
         self.sites_out = out
-        rep["corridors_moved"] = self.corridors_commit(changes)
+        rep["corridors_moved"] = self.corridors_commit(changes, gone)
         rep["payloads"], rep["skipped"], rep["s3d_regions"] = em["patches"], em["skipped"], em["s3d_regions"]
         rep["tiles"] = sorted([list(t) for t in tiles])
         rep["blocks"] = len(keys)
@@ -2506,22 +3079,6 @@ def dab_tiles(x, z, sigma, height, reach=4.0):
 
 # ---------------------------------------------------------------- CLI
 
-_S3D = {}
-
-
-def _s3d(req):
-    """The `s3d` op (module docstring): terrain_sculpt3d.LiveSculpt, one per build folder, kept warm between strokes."""
-    import terrain_sculpt3d
-    t0 = time.perf_counter()
-    os.makedirs(req["out"], exist_ok=True)
-    with contextlib.redirect_stdout(io.StringIO()):            # (terrain_gen prints; stdout is the reply channel)
-        L = _S3D.setdefault(os.path.abspath(req["build"]), terrain_sculpt3d.LiveSculpt()).ready(req["build"], req["log"], req["out"])
-        pts = [tuple(p) for p in req["patches"]] if req.get("patches") else L.touched(req.get("since"))
-        res = L.build(pts)
-    return {"ok": True, "stroke": int(req.get("stroke", 0)), "payloads": [{"x": px, "z": pz, "path": path, "sha1": sha} for px, pz, path, sha in res],
-            "ms": round(1000 * (time.perf_counter() - t0), 1)}
-
-
 def serve(w):
     for line in sys.stdin:
         line = line.strip()
@@ -2531,15 +3088,16 @@ def serve(w):
             req = json.loads(line)
             op = req.get("op")
             if op == "delta":
-                tiles = {}
+                tiles, now = {}, {}
                 for t in req["tiles"]:
                     a = np.load(t["npy"]) if "npy" in t else np.frombuffer(base64.b64decode(t["b64"]), "<f4")
                     if t.get("base_b64"):
+                        now[(int(t["x"]), int(t["z"]))] = a
                         a = a.astype(np.float32).reshape(TILE, TILE) - np.frombuffer(base64.b64decode(t["base_b64"]), "<f4").reshape(TILE, TILE)
                     tiles[(int(t["x"]), int(t["z"]))] = a
                 if not req.get("out"):
                     raise ValueError("delta needs an out folder (payloads are files)")
-                rep = w.delta(tiles, int(req.get("stroke", 0)), req.get("mode", "set"), req["out"])
+                rep = w.delta(tiles, int(req.get("stroke", 0)), req.get("mode", "set"), req["out"], now, req.get("build"), req.get("layer"))
             elif op == "resend":
                 if not req.get("out"):
                     raise ValueError("resend needs an out folder")
@@ -2552,6 +3110,12 @@ def serve(w):
                 if not req.get("out") or not req.get("build"):
                     raise ValueError("roads needs an out folder and the build folder")
                 rep = w.roads_op(req)
+            elif op == "bake_inputs":
+                if not req.get("out") or not req.get("build"):
+                    raise ValueError("bake_inputs needs an out folder and the build folder")
+                rep = w.bake_inputs(req)
+            elif op == "baked":
+                rep = w.set_baked(req)
             elif op == "roads_release":
                 rep = w.roads_release(req.get("bind"))
             elif op == "roads_rebind":
@@ -2576,10 +3140,6 @@ def serve(w):
                     rep = w.roads_veg(req)
             elif op == "veg_ack":
                 rep = w.veg_ack(req)
-            elif op == "s3d":
-                if not req.get("out") or not req.get("build") or not req.get("log"):
-                    raise ValueError("s3d needs an out folder, the build folder and the log")
-                rep = _s3d(req)
             elif op == "s3d_ground":
                 rep = w.set_s3d(req.get("ground"), req.get("held"), req.get("out"), int(req.get("stroke", 0)))
             elif op == "s3d_held":
@@ -2597,7 +3157,7 @@ def serve(w):
                 rep = {"ok": True, "patches": [{"x": k[0], "z": k[1], "src": s.tag, "edited": s.edited} for k, s in sorted(w.states.items())],
                        "tiles": len(w.tiles), "sculpt": len(w.sculpt), "roots": w.roots, "pid": os.getpid(), "released": w.released,
                        "roads": None if w.roads is None else {"build": w.roads.build, "layer": w.roads.layer["id"], "curves": len(w.roads.cvs),
-                                                               "held": len(w.roads.held), "ms_bind": w.roads.ms_bind,
+                                                               "held": len(w.roads.held), "added": len(w.roads.added), "ms_bind": w.roads.ms_bind,
                                                                "live_corridors": len(w.roads.live_corridors),
                                                                "material_pending": bool(w.roads.material_rects)},
                        "veg": dict(w.veg_counts(), blocks=len(w.veg_sent), files=len(w.veg_files))}

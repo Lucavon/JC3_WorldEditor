@@ -161,6 +161,7 @@ func setup(p_ctx: EditorContext) -> void:
 	_build()
 	register_channel("height", "Sculpt", HeightChannel.new())
 	register_channel("ground", "Paint", SurfaceChannel.new())  # M1 / V1: the paint layers (look and vegetation are the layer's)
+	(channel("ground") as SurfaceChannel).ground = channel("height") as HeightChannel
 
 
 # --- tools and channels ------------------------------------------------------------------------
@@ -301,6 +302,29 @@ func run_key(action: String) -> bool:
 	return tool != null and tool.run_set_key(action)
 
 
+## Why the ground cannot be painted here, whoever asks (the map's tools, the game's Paint tool: GamePaint); "" = it can.
+func paint_refusal() -> String:
+	var l := island_layer()
+	if l == "":
+		return "No island to work on: File > New project makes one"
+	if str(ctx.doc.get_prop(l, "terrain.base")) == "vanilla":
+		return "Painting works on new islands; a vanilla-base layer keeps the game's own ground (not yet)"
+	return ""
+
+
+## Ends the running stroke of a channel, drawn over the world rect `rect`: ONE undo step. False = it changed nothing.
+func commit_stroke(ch: BrushChannel, rect: Rect2) -> bool:
+	var cmd: Command = ch.end_stroke()
+	if cmd != null and ctx.doc.frozen:
+		cmd.undo(ctx.doc)  # frozen meanwhile: no undo step may be missing for a changed ground
+		cmd = null
+	if cmd == null:
+		return false
+	ctx.doc.execute(cmd)
+	note_stroke(rect)
+	return true
+
+
 ## The tool committed a stroke over `rect` (world).
 func note_stroke(rect: Rect2) -> void:
 	last_stroke = rect
@@ -367,6 +391,17 @@ func select_ground_layer(i: int) -> bool:
 	data_sets.select_layer(ls[i])
 	post(Messages.INFO, "Paint layer: " + ctx.doc.display_name(ls[i]))
 	return true
+
+
+## All looks a paint layer can have: the Tool panel opens (from its rail too) with the list of them down.
+func show_looks() -> void:
+	ctx.shell.set_mode_panel_collapsed(false)
+	ctx.shell.show_tab("brush")
+	await get_tree().process_frame  # the panel gets its place first: the list opens under it
+	await get_tree().process_frame
+	var list := find_child("layer_list", true, false)
+	if list != null and (list.look as OptionButton).is_visible_in_tree():
+		(list.look as OptionButton).show_popup()
 
 
 ## Alt+click / Pick layer: the layer just picked is the selected one.

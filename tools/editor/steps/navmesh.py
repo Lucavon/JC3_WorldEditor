@@ -88,10 +88,7 @@ def plan(b):
     layer_dials(b)
     fl = floor(b)
     tv = tile_values(b)
-    if not tv:                                   # B2c: a layer wholly outside the engine's tile square has no tiles: no step, no old output
-        shutil.rmtree(b.stage("navmesh"), ignore_errors=True)
-        if os.path.exists(b.d("navmesh", "stamp.json")):
-            os.remove(b.d("navmesh", "stamp.json"))
+    if not tv:                                   # B2c: a layer wholly outside the engine's tile square has no tiles: no step
         print("navmesh: no tile of this layer lies inside the %d x %d tile square: nothing to build" % (worldlayout.NAV_TILES, worldlayout.NAV_TILES),
               flush=True)
         return

@@ -167,7 +167,7 @@ func open(p_projects_dir: String) -> void:
 	custom_btn.button_pressed = have > 0
 	_choose("custom" if have > 0 else "world")
 	if is_inside_tree():
-		popup_centered(NewProjectDialog.fit_size(get_tree().root.size))
+		popup_centered(EditorTheme.dialog_px(NewProjectDialog.fit_size(get_tree().root.size), get_tree().root))
 	name_edit.grab_focus()
 
 

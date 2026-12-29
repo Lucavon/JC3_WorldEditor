@@ -20,7 +20,7 @@ const MOUSE := "mouse"
 const GAME := "game"  ## UI-8b: keys that act on the connected game (Tab, Shift+C, Alt+1/2/3); active while a provider says so
 const CONTEXT_TITLES := {"global": "Anywhere", "map": "Map", "objects": "Objects mode", "terrain": "Terrain mode", "paint": "Paint mode",
 	"scatter": "Scatter mode", "place": "While placing / drawing", "brush": "While brushing", "game": "While the game is connected",
-	"mouse": "Mouse"}
+	"projects": "In the project list", "mouse": "Mouse"}
 ## Keys matched by their place on the keyboard, not by the character they type (layout-independent).
 const PHYSICAL := [KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
 const OVERRIDES_FILE := "user://shortcuts.cfg"
@@ -30,6 +30,9 @@ static var layout_override: Dictionary = {}
 ## id, label, keys ("Ctrl+Shift+Z"; several = alternatives), context. Order = order in Help > Shortcuts.
 const DEFAULTS := [
 	["file.save", "Save the project", ["Ctrl+S"], "global"],
+	["file.start_screen", "Projects: open, export and manage your projects", ["Ctrl+O"], "global"],
+	["project.open", "Open the selected project", ["Enter"], "projects"],
+	["project.close_list", "Back to the map", ["Escape"], "projects"],
 	["edit.undo", "Undo", ["Ctrl+Z"], "global"],
 	["edit.redo", "Redo", ["Ctrl+Y", "Ctrl+Shift+Z"], "global"],
 	["edit.copy", "Copy the selection", ["Ctrl+C"], "global"],

@@ -90,8 +90,20 @@ func slots_used() -> int:
 
 ## The VFS path of a model's bundle: editor/live/p<project name hash>/<model key hash>.ee (one per model key).
 func bundle_path(key: String) -> String:
-	var proj := str((ctx.doc.meta.get("project", {}) as Dictionary).get("name", "project"))
-	return "editor/live/p%s/%s.ee" % [proj.sha1_text().left(10), key.sha1_text().left(16)]  # (a folder per project; core does not reach into ui/)
+	return "%s/%s.ee" % [bundle_folder(ctx.doc), key.sha1_text().left(16)]
+
+
+## The VFS folder of the live bundles of `doc`'s project (props here, new roads in LiveRoads).
+static func bundle_folder(doc: Document) -> String:
+	var proj := str((doc.meta.get("project", {}) as Dictionary).get("name", "project"))
+	return "editor/live/p%s" % proj.sha1_text().left(10)  # (a folder per project; core does not reach into ui/)
+
+
+## The `world locbox` line that gives location `title` the index row `r` ({lo, hi, near, far}: objects_place.grown_row).
+static func locbox_line(title: String, r: Dictionary) -> String:
+	var lo: Array = r["lo"]
+	var hi: Array = r["hi"]
+	return "world locbox %s %.2f %.2f %.2f %.2f %.2f %.2f %.1f %.1f" % [title, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], float(r["near"]), float(r["far"])]
 
 
 ## The location the build writes the entity into, "" = not known yet: always the builder's own rule (steps/props.py bucket + naming, through
@@ -454,10 +466,7 @@ func _grid_resolved(res: Dictionary, t: Thread) -> void:
 			_title_of[_title_key(id)] = str(got[id])
 	var rows: Dictionary = res.get("rows", {})
 	for title: String in rows:
-		var r: Dictionary = rows[title]
-		var lo: Array = r["lo"]
-		var hi: Array = r["hi"]
-		var line := "world locbox %s %.2f %.2f %.2f %.2f %.2f %.2f %.1f %.1f" % [title, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], float(r["near"]), float(r["far"])]
+		var line := locbox_line(title, rows[title])
 		if str(_row_sent.get(title, "")) != line and ctx.link != null and ctx.link.is_connected_to_game():
 			_row_sent[title] = line
 			ctx.link.request(line)

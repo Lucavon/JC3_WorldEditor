@@ -19,6 +19,12 @@ const FONT_SMALL := 13  ## secondary text
 const FONT_MIN := 12  ## nothing is smaller (status bar, tags)
 const ROW := 24  ## form row height
 const RADIUS := 4
+const MIN_WINDOW := Vector2i(1100, 650)  ## plan §8: the smallest supported main window, at 100 %
+const AUTO := EditorPrefs.AUTO  ## the Interface scale "Auto": every window has the Windows scale of the monitor it is on
+
+static var _wanted := 1.0  ## the Interface scale in force: a factor, or AUTO
+static var _main_id := 0  ## the main window's instance id: icons are rasterised for its scale
+static var monitor_scale := 0.0  ## tests: the Windows scale every monitor reports (0 = ask Windows)
 
 ## The colour tokens. dim and the state colours reach WCAG AA (>= 4.5:1) on panel and header (tests check it; error is #ee6a5f,
 ## a step lighter than the plan's #e85a50, which had 3.95:1 on the header).
@@ -68,18 +74,87 @@ static func apply(win: Window, scale: float = 1.0) -> void:
 		tree.node_added.connect(_on_node_added)
 
 
-## The Interface scale (Edit > Preferences): the window's content_scale_factor; icons re-rasterise at the new size.
+## The Interface scale (Edit > Preferences) of the main window `win` and every window below it: a factor, or AUTO.
 static func set_scale(win: Window, scale: float) -> void:
-	EditorIcons.scale = scale
-	EditorIcons.clear_cache()
-	win.content_scale_factor = scale
-	for w in win.find_children("*", "Window", true, false):
-		(w as Window).content_scale_factor = scale
+	_wanted = scale
+	_main_id = win.get_instance_id()
+	_follow_monitor.call_deferred(_main_id)  # (a node cannot get a child while the scene is being added to it)
+	rescale(win)
+
+
+## Gives `win` and the windows below it the scale they should have now. The main window's scale is also the icons'.
+static func rescale(win: Window) -> void:
+	_scale_window(win, wanted_scale(win))
+	if win.get_instance_id() == _main_id:
+		EditorIcons.set_scale(win.content_scale_factor)
+	for w: Window in win.find_children("*", "Window", true, false):  # (parents come before their children)
+		_scale_window(w, wanted_scale(w))
+
+
+## The scale `w` should have: the preference's factor; with AUTO that of its monitor. A menu, a tooltip and a window that is not shown
+## yet have the scale of the window they belong to (they open on its monitor).
+static func wanted_scale(w: Window) -> float:
+	if _wanted > 0.0:
+		return _wanted
+	var owner_win := w.get_parent().get_window() if w.get_parent() != null else null
+	if owner_win != null and (not w.visible or w.get_flag(Window.FLAG_POPUP) or w.is_embedded()):
+		return owner_win.content_scale_factor
+	return auto_scale(monitor_scale if monitor_scale > 0.0 else DisplayServer.screen_get_scale(w.current_screen), DisplayServer.screen_get_usable_rect(w.current_screen).size)
+
+
+## AUTO on a monitor with Windows' scale `os_scale` and `usable` pixels beside the taskbar (0 = unknown): Windows' scale, but not so large
+## that the smallest supported main window no longer fits (a small laptop screen at 175 %). Pure.
+static func auto_scale(os_scale: float, usable: Vector2i) -> float:
+	var fits := os_scale
+	if usable.x > 0 and usable.y > 0:
+		var room := Vector2(usable - TITLE_ROOM) / Vector2(MIN_WINDOW)
+		fits = minf(room.x, room.y)
+	return maxf(1.0, minf(os_scale, fits))
+
+
+## A window's own sizes are screen pixels while its content is scaled: they change with the scale. A window that is on screen keeps its size
+## (the user's); only its smallest size follows.
+static func _scale_window(w: Window, scale: float, entering: bool = false) -> void:
+	var ratio := scale / maxf(w.content_scale_factor, 0.01)
+	if is_equal_approx(ratio, 1.0):
+		return
+	w.content_scale_factor = scale
+	if w.get_flag(Window.FLAG_POPUP):  # fits itself to its content; a drop-down's row limit is a size
+		w.max_size = Vector2i((Vector2(w.max_size) * ratio).round())
+		return
+	w.min_size = _on_screen(Vector2(w.min_size) * ratio, w)
+	if entering or not w.visible:
+		w.size = _on_screen(Vector2(w.size) * ratio, w)
+
+
+## The size in screen pixels for a dialog laid out as `size` at 100 %, never larger than the screen `root` is on. For popup_centered(size) of
+## the dialogs with a size of their own, and for a size set on a window that is already in the tree (one set before is scaled when it enters).
+static func dialog_px(size: Vector2i, root: Window) -> Vector2i:
+	return _on_screen(Vector2(size) * EditorIcons.scale, root)
+
+
+const TITLE_ROOM := Vector2i(16, 48)  ## what a window's frame and title bar need of a screen
+
+
+## `px` in whole pixels (rounded: cut off, a size would lose a pixel on every trip to another monitor and back), no larger than `win`'s screen.
+static func _on_screen(px: Vector2, win: Window) -> Vector2i:
+	var area := DisplayServer.screen_get_usable_rect(win.current_screen).size if win != null else Vector2i.ZERO
+	var whole := Vector2i(px.round())
+	return whole if area.x <= 0 or area.y <= 0 else whole.min(area - TITLE_ROOM)
 
 
 static func _on_node_added(n: Node) -> void:
 	if n is Window:
-		(n as Window).content_scale_factor = EditorIcons.scale
+		_scale_window(n, wanted_scale(n), true)
+		if not (n as Window).get_flag(Window.FLAG_POPUP):
+			_follow_monitor.call_deferred(n.get_instance_id())
+
+
+## The window with this instance id (it may be gone by now) looks for another monitor from now on.
+static func _follow_monitor(id: int) -> void:
+	var w := instance_from_id(id) as Window
+	if w != null and not w.is_queued_for_deletion() and w.get_node_or_null(NodePath(ScaleFollower.NODE_NAME)) == null:
+		w.add_child(ScaleFollower.new(), false, Node.INTERNAL_MODE_BACK)
 
 
 # --- the Theme ------------------------------------------------------------------------------------

@@ -676,9 +676,9 @@ TREELINE = (480, 620)   # m above sea where forest fades out (was 260-360 for th
                         # mountain was bare above that); trees thin out on cliffs anyway (gradient term)
 
 
-def forest_cover(H, x, z, seed):
+def forest_cover(H, x, z, seed, rule=True):
     """Far-forest coverage 0..1 (texture alpha; the shader drops texels below 0.5): above the beach, below the treeline,
-    not on cliffs, broken into stands and clearings by noise."""
+    not on cliffs, broken into stands and clearings by noise. rule False = the painted layers' canopy alone."""
     h = H(x, z) - SEA
     e = 4.0
     grad = np.hypot(H(x + e, z) - H(x - e, z), H(x, z + e) - H(x, z - e)) / (2 * e)
@@ -693,7 +693,7 @@ def forest_cover(H, x, z, seed):
         can = cl.blend(S, cl.canopy)
         c = (smoothstep(cl.blend(S, cl.fo_lo), cl.blend(S, cl.fo_hi), h) * (1 - smoothstep(cl.blend(S, cl.tl_lo), cl.blend(S, cl.tl_hi), h))
              * (1 - smoothstep(0.55, 0.85, grad)) * smoothstep(-0.12, 0.08, stands + 0.15 - 0.45 * (1 - can)) * smoothstep(0.0, 0.1, can))
-    c = np.clip((c - 0.5) * 3 + 0.5, 0, 1)
+    c = np.clip((c - 0.5) * 3 + 0.5, 0, 1) if rule else np.zeros(np.shape(c))
     paint = getattr(H, "paint", None)
     if paint is not None:                                      # V1: the painted layers' canopy (terrain_paint.Paint.cover)
         c = paint.cover(c, x, z, h, np.degrees(np.arctan(grad)), H.seed)
@@ -739,14 +739,30 @@ def bc3_encode(alpha, rgb=None):
     return out.tobytes()
 
 
+def forest_ground(H, x, z, seed):
+    """The ground the far canopy lies over: H, and under a 3D sculpt the land without it where no canopy grows on the rock. The canopy has one height every 32 m,
+    the highest within 24 m: a tower's bare top pulled the forest at its foot up into spikes as high as the tower (2026-12-29). Ground dug away stays H."""
+    h = np.asarray(H(x, z))
+    solid = getattr(H, "solid", None)
+    if solid is None:
+        return h
+    k = np.flatnonzero(solid.covers(x, z))
+    if not len(k):
+        return h
+    X, Z, out = np.ravel(x)[k], np.ravel(z)[k], h.ravel().copy()
+    bare = forest_cover(H, X, Z, seed, rule=not CANOPY_PAINTED) < 0.5
+    out[k[bare]] = np.minimum(out[k[bare]], H.base(X[bare], Z[bare]))
+    return out.reshape(h.shape)
+
+
 def build_forest(fm, vb, H, cell_x, cell_z, seed):
     """Fill ForestMesh `fm` and VegetationDataBuffer `vb` (decoded from the template) for one LOD 12 cell."""
     x0, z0 = worldlayout.cell_origin(cell_x, cell_z)
-    # Y: max of H on an 8 m grid over each vertex's +-24 m square.
+    # Y: max of the ground on an 8 m grid over each vertex's +-24 m square.
     m = FOREST_REACH // 8
     c = np.arange(-FOREST_REACH, CELL12 + FOREST_REACH + 1, 8.0)
     gx, gz = np.meshgrid(x0 + c, z0 + c)
-    hm = H(gx, gz)
+    hm = forest_ground(H, gx, gz, seed)
     win = np.lib.stride_tricks.sliding_window_view(hm, (2 * m + 1, 2 * m + 1)).max(axis=(2, 3))
     y = win[::4, ::4]
     assert y.shape == (FOREST_N, FOREST_N)
@@ -766,7 +782,7 @@ def build_forest(fm, vb, H, cell_x, cell_z, seed):
     # Coverage at texel centres.
     t = (np.arange(FOREST_TEX) + 0.5) * (CELL12 / FOREST_TEX)
     tx, tz = np.meshgrid(x0 + t, z0 + t)
-    cov = forest_cover(H, tx, tz, seed)
+    cov = forest_cover(H, tx, tz, seed, rule=not CANOPY_PAINTED)
     alpha = np.round(cov * 255).astype(np.uint8)
     old = bytes(vb["Buffer"].data)
     assert old[:4] == b"DDS " and old[84:88] == b"DXT5" and len(old) == 128 + FOREST_TEX * FOREST_TEX
@@ -811,6 +827,8 @@ RIDGE_MAX_PER_TILE = 250  # vanilla 100-260 per LOD 11 tile
 #   treeline       [lo, hi] m above sea where the far canopy and the baked trees fade out
 #   lod10_materials  write the MaterialDuplex at LOD 10 and a vanilla-style colour tint (R9_terrain B8 / B9; off = today)
 #   small_plants   density factor of the baked LOD 9 small plants / bushes (billboards 40-450 m; T4, SMALL_PLANTS); 0 = none = today
+#   paint_ground   {class: [[id, weight], ...]}: the ground a painted biome look of that class gets where the palette's own is bare (PAINT_GROUND)
+#   canopy         "painted" = the far forest shows the painted layers' canopy only (CANOPY_PAINTED; absent = the rule's and theirs)
 LOD10_MATERIALS = False
 TREE_DENSITY = 1.0
 _LEGACY = {"MAT": dict(MAT), "ALBEDO": dict(ALBEDO), "VARIANTS": {c: list(v) for c, v in VARIANTS.items()},
@@ -869,13 +887,25 @@ def tree_mix(entries):
 
 CLIMATE = None            # CZ2: the parsed terrain.climate (terrain_climate.parse), or None
 _FIXED = None             # the layer's own MATS, captured at the first patch (climate_scope)
+PAINT_GROUND = {}         # {class: [[material, weight], ...]}: what a painted biome look is made of where the island's own class is bare
+CANOPY_PAINTED = False    # the far forest shows the painted canopy only (vegetation.far_forest off, but a painted layer has one)
+
+
+def standard_ground(cls, species="oak"):
+    """[[material, weight], ...] of surface class cls as an island without a palette has it (the forest: of that species)."""
+    if cls == "forest" and SPECIES[species]:
+        return [[m, w] for m, w in SPECIES[species]]
+    v = _LEGACY["VARIANTS"].get(cls)
+    return [[m, w] for m, w, _a in v] if v else [[_LEGACY["MAT"][cls], 1.0]]
 
 
 def apply_style(style):
     """Reset the constants to today's and apply a style dict (see above). Called in the main process and every pool worker."""
-    global TREELINE, TREES_FOREST, TREE_DENSITY, LOD10_MATERIALS, SMALL_PLANTS, AUDIO, AUDIO_AREAS, CLIMATE, _FIXED
+    global TREELINE, TREES_FOREST, TREE_DENSITY, LOD10_MATERIALS, SMALL_PLANTS, AUDIO, AUDIO_AREAS, CLIMATE, _FIXED, PAINT_GROUND, CANOPY_PAINTED
     style = style or {}
     CLIMATE, _FIXED = None, None
+    PAINT_GROUND = {c: [[int(m), float(w)] for m, w in v] for c, v in (style.get("paint_ground") or {}).items()}
+    CANOPY_PAINTED = style.get("canopy") == "painted"
     SMALL_PLANTS = float(style.get("small_plants", 0.0))
     AUDIO = bool(style.get("audio", False))
     AUDIO_AREAS = []
@@ -1021,8 +1051,21 @@ def _slope(H, x, z, e=3.0):
     return np.hypot(H(x + e, z) - H(x - e, z), H(x, z + e) - H(x, z - e)) / (2 * e)
 
 
+def _drawn(keep, cap, lot):
+    """The candidates `keep` thinned to `cap`: those with the smallest `lot` (one draw per candidate). As every draw of _instances / _plants, it
+    belongs to the candidate and not to its place among the kept: one plant more or less leaves all the others as they are, so an edit changes
+    the plants it reaches and not the whole tile (and what the live copy shows next to it stays, docs/research/LT_live_terrain.md §7)."""
+    return np.sort(keep[np.argsort(lot[keep], kind="stable")[:cap]]) if len(keep) > cap else keep
+
+
+def _pick(hashes, weights, u):
+    """One of `hashes` per draw u in [0, 1), by the weights."""
+    w = np.cumsum(np.asarray(weights, float))
+    return np.asarray(list(hashes), np.uint32)[np.minimum(np.searchsorted(w / w[-1], u, side="right"), len(w) - 1)]
+
+
 def _instances(H, ox, oz, size, seed, ridge):
-    """World (x, y, z), object hash, packed rotation for one tile; deterministic per tile."""
+    """World (x, y, z), object hash, packed rotation for one tile; deterministic per tile, each tree by its own candidate's draws (_drawn)."""
     rng = np.random.default_rng([seed, 7, int(ox) - worldlayout.OX, int(oz) - worldlayout.OZ, int(ridge)])
     paint = getattr(H, "paint", None)
     # V1: painted trees above vanilla forest density need a finer candidate grid (g x the candidates, acceptance / g)
@@ -1086,33 +1129,28 @@ def _instances(H, ox, oz, size, seed, ridge):
     if getattr(H, "waters", None) is not None:
         p = p * (H.waters.mask(x, z, h + SEA) < 0.01)          # WVEG: none under water
     keep = np.flatnonzero((rng.random(len(x)) < p) & (h > 1.0))
-    if len(keep) > cap:
-        keep = np.sort(rng.choice(keep, cap, replace=False))
+    lot, kind, yaw, tilt, ta = rng.random((5, len(x)))
+    keep = _drawn(keep, cap, lot)
     if cl is not None:                                         # CZ2: a zone by its share at the tree, then that zone's mix
-        obj = cl.pick_trees(cl.pick(x[keep], z[keep]), rng.random(len(keep)), ridge)
+        obj = cl.pick_trees(cl.pick(x[keep], z[keep]), kind[keep], ridge)
         some = obj != 0
         keep, obj = keep[some], obj[some]
     elif mix:
-        hashes = np.array(list(mix), np.uint32)
-        w = np.array(list(mix.values()), float)
-        obj = rng.choice(hashes, len(keep), p=w / w.sum())
+        obj = _pick(mix, list(mix.values()), kind[keep])
     else:
         obj = np.zeros(len(keep), np.uint32)
     if parts:                                                  # V1: whose tree each one is, by the share of p (own generator)
         r2 = np.random.default_rng([seed, 13, int(ox) - worldlayout.OX, int(oz) - worldlayout.OZ])
         P = np.stack([rule_p[keep] if mix else np.zeros(len(keep))] + [q[keep] for q, _ in parts], -1)
         cum = np.cumsum(P, -1) / np.maximum(P.sum(-1, keepdims=True), 1e-12)
-        src = (r2.random(len(keep))[:, None] > cum).sum(-1)
+        whose, kind = r2.random((2, len(x)))
+        src = (whose[keep][:, None] > cum).sum(-1)
         for n, (_, m) in enumerate(parts, 1):
             sel = np.flatnonzero(src == n)
             if len(sel):
-                hs = np.array(list(m), np.uint32)
-                ww = np.array(list(m.values()), float)
-                obj[sel] = r2.choice(hs, len(sel), p=ww / ww.sum())
+                obj[sel] = _pick(m, list(m.values()), kind[keep[sel]])
     ok = tree_room(H, x[keep], z[keep], (ox, oz, ox + size, oz + size))
-    yaw = rng.uniform(0, 2 * math.pi, len(keep))
-    tilt = np.radians(rng.uniform(0, 3, len(keep)))
-    ta = rng.uniform(0, 2 * math.pi, len(keep))
+    yaw, tilt, ta = yaw[keep] * 2 * math.pi, np.radians(tilt[keep] * 3), ta[keep] * 2 * math.pi
     out = []
     for k, i in enumerate(keep):
         if not ok[k]:
@@ -1223,8 +1261,24 @@ def plant_room(H, x, z, hgt):
     return ok
 
 
-def _plants(H, ox, oz, size, seed, ch):
-    """(x, y, z, NameHash, rotation) of the baked channel-`ch` small plants of the tile at (ox, oz), `size` m wide."""
+def _plant_ground(H, ox, oz, size):
+    """The ground material the small plants of the tile at (ox, oz) stand on, on a coarse lattice, as build_patch classifies it (class memberships -> material weights -> strongest)."""
+    m = int(math.ceil(size / PLANT_LATTICE))
+    lc = (np.arange(m) + 0.5) * (size / m)
+    lx, lz = np.meshgrid(ox + lc, oz + lc)
+    eps = 1.0
+    hx = H(lx + eps, lz) - H(lx - eps, lz)
+    hz = H(lx, lz + eps) - H(lx, lz - eps)
+    ny = 2 * eps / np.sqrt(hx * hx + hz * hz + 4 * eps * eps)
+    cover = forest_cover(H, lx, lz, H.seed)
+    lh = H(lx, lz) - SEA
+    mem = memberships(lh, ny, cover, lx, lz, H.seed, getattr(H, "sites", None), getattr(H, "waters", None), getattr(H, "coast", None))
+    return np.array(MATS, np.int64)[painted_weights(H, mem, lx, lz, lh, ny).argmax(-1)]
+
+
+def _plants(H, ox, oz, size, seed, ch, mat=None):
+    """(x, y, z, NameHash, rotation) of the baked channel-`ch` small plants of the tile at (ox, oz), `size` m wide. mat: `_plant_ground` of the tile, the same for both channels."""
+    mat = _plant_ground(H, ox, oz, size) if mat is None else mat
     rng = np.random.default_rng([seed, 11, int(ox) - worldlayout.OX, int(oz) - worldlayout.OZ, ch])
     dens = max(SMALL_PLANTS, 0.0)
     paint = getattr(H, "paint", None)
@@ -1237,38 +1291,25 @@ def _plants(H, ox, oz, size, seed, ch):
     gx, gz = np.meshgrid(ox + c, oz + c)
     x = np.clip((gx + rng.uniform(-0.45, 0.45, gx.shape) * sp).ravel(), ox + 0.05, ox + size - 0.05)
     z = np.clip((gz + rng.uniform(-0.45, 0.45, gz.shape) * sp).ravel(), oz + 0.05, oz + size - 0.05)
-    # ground material on a coarse lattice, as build_patch classifies it (class memberships -> material weights -> strongest)
-    m = int(math.ceil(size / PLANT_LATTICE))
-    lc = (np.arange(m) + 0.5) * (size / m)
-    lx, lz = np.meshgrid(ox + lc, oz + lc)
-    eps = 1.0
-    hx = H(lx + eps, lz) - H(lx - eps, lz)
-    hz = H(lx, lz + eps) - H(lx, lz - eps)
-    ny = 2 * eps / np.sqrt(hx * hx + hz * hz + 4 * eps * eps)
-    cover = forest_cover(H, lx, lz, H.seed)
-    lh = H(lx, lz) - SEA
-    mem = memberships(lh, ny, cover, lx, lz, H.seed, getattr(H, "sites", None), getattr(H, "waters", None), getattr(H, "coast", None))
-    mat = np.array(MATS, np.int64)[painted_weights(H, mem, lx, lz, lh, ny).argmax(-1)]
+    m, eps = len(mat), 1.0
     ci = np.minimum(((x - ox) / (size / m)).astype(int), m - 1)
     cj = np.minimum(((z - oz) / (size / m)).astype(int), m - 1)
     cm = mat[cj, ci]
     tab = {int(v): plant_slots(int(v), ch) for v in np.unique(cm)}
     hsh = np.array([tab[int(v)][r] for v, r in zip(cm, rng.integers(0, 512, len(x)))], np.int64)
+    hgt = H(x, z)
     if paint is not None and paint.reach(box):                 # V1: density (1 - S) rule + sum s_i plants_i, on a grid for g
-        hc = H(x, z) - SEA
+        hc = hgt - SEA
         gr = np.hypot(H(x + eps, z) - H(x - eps, z), H(x, z + eps) - H(x, z - eps)) / (2 * eps)
         sh = paint.veg_shares(x, z, hc, np.degrees(np.arctan(gr)), H.seed, box)
         if sh or g != max(1.0, dens):
             S = sum(s for _, s in sh) if sh else 0
             keep_p = (dens * (1 - S) + sum(s * paint.veg(k)["plants"] for k, s in sh)) / g
-    hgt = H(x, z)
     p = np.where(hsh >= 0, keep_p, 0.0) * plant_room(H, x, z, hgt)         # none in clearings, under water or at the sea
     keep = np.flatnonzero(rng.random(len(x)) < p)
-    if len(keep) > PLANT_MAX_PER_TILE:
-        keep = np.sort(rng.choice(keep, PLANT_MAX_PER_TILE, replace=False))
-    yaw = rng.uniform(0, 2 * math.pi, len(keep))
-    tilt = np.radians(rng.uniform(0, PLANT_TILT_MAX, len(keep)))
-    ta = rng.uniform(0, 2 * math.pi, len(keep))
+    lot, yaw, tilt, ta = rng.random((4, len(x)))
+    keep = _drawn(keep, PLANT_MAX_PER_TILE, lot)
+    yaw, tilt, ta = yaw[keep] * 2 * math.pi, np.radians(tilt[keep] * PLANT_TILT_MAX), ta[keep] * 2 * math.pi
     out = []
     for k, i in enumerate(keep):
         qy = np.array([0, math.sin(yaw[k] / 2), 0, math.cos(yaw[k] / 2)])
@@ -1281,11 +1322,11 @@ def _plants(H, ox, oz, size, seed, ch):
 def plant_lists(idp, H, seed):
     """[(layer, instances)] of the two small-plant layers of InstanceDataPatch `idp` (a LOD 7 tile; PatchX/Z already set)."""
     ox, oz = worldlayout.patch_origin(idp["PatchX"], idp["PatchZ"], 128)
-    out = []
+    out, mat = [], _plant_ground(H, ox, oz, 128)
     for L in idp["InstanceDataLayers"]:
         ch = dict(SMALL_LAYERS).get(L["Name"])
         assert ch is not None, "template plant layer %r" % L["Name"]
-        out.append((L, _plants(H, ox, oz, 128, seed, ch)))
+        out.append((L, _plants(H, ox, oz, 128, seed, ch, mat)))
     return out
 
 
@@ -1308,18 +1349,21 @@ def fill_plant_tiles(tiles, H, seed, px, pz):
 
 def cap_plants(lists, cap, seed, px, pz):
     """Thin [(idp, [(layer, instances)])] of one LOD 9 file to at most `cap` instances in all (each list by the same factor, a
-    deterministic random subset); unchanged when within the cap."""
+    deterministic random subset by a draw of each plant's own place, as _drawn); unchanged when within the cap."""
     total = sum(len(pts) for _, ls in lists for _, pts in ls)
     if total <= cap:
         return lists
-    rng = np.random.default_rng([seed, 17, px, pz])
+    a, b, c = (int(v) | 1 for v in np.random.default_rng([seed, 17, px, pz]).integers(0, 1 << 63, 3))
     f = cap / total
     out = []
     for idp, ls in lists:
         row = []
         for L, pts in ls:
             k = int(len(pts) * f)
-            row.append((L, [pts[i] for i in np.sort(rng.choice(len(pts), k, replace=False))] if k < len(pts) else pts))
+            at = np.array([(p[0], p[2]) for p in pts], np.float64).reshape(-1, 2).view(np.uint64)
+            lot = (at[:, 0] * np.uint64(a)) ^ (at[:, 1] * np.uint64(b))          # (products wrap: a hash of the place)
+            lot = (lot ^ (lot >> np.uint64(31))) * np.uint64(c)
+            row.append((L, [pts[i] for i in _drawn(np.arange(len(pts)), k, lot)]))
         out.append((idp, row))
     return out
 
@@ -1470,6 +1514,12 @@ CACHE_MARGIN = {9: 96.0, 10: 32.0, 11: 32.0, 12: 128.0}
 # The zones a patch's climate loads (climate_scope) are chosen from this margin: it decides MATS and so the bytes, which the key's margin must
 # never do. Fixed at the values the reference was made with; the key's margin may grow past it, never fall below (test_cache_keys).
 CLIMATE_MARGIN = {9: 32.0, 10: 32.0, 11: 32.0, 12: 96.0}
+# S3D: how far outside its box a 3D sculpt can change a patch. LOD 10-12 mesh a sculpt with the LOD 9 mesher on the world shrunk to 1 : 2^(LOD - 9) at most
+# (crates/mesher far.rs): FAR_REACH m there (a cell of the coarsest grid mirrored across the border, and the mesher's FINE), and it reads the ground as far as a
+# LOD 9 patch does (CACHE_MARGIN[9]) there.
+FAR_REACH = 64.0 + 14.0
+SCULPT_MARGIN = {9: CACHE_MARGIN[9], **{lod: FAR_REACH * 2 ** (lod - 9) for lod in (10, 11, 12)}}
+SCULPT_GROUND = {lod: max(CACHE_MARGIN[lod], CACHE_MARGIN[9] * 2 ** (lod - 9)) for lod in (9, 10, 11, 12)}
 CACHE_KEEP = 3          # versions kept per patch (undo / redo of an edit hits the cache)
 WORKER_GB = 0.5         # a pool worker's peak, for OP-5's memory limit of --jobs 0 (the runner process is one, at about 1 GB)
 TOOLS = os.path.normpath(os.path.join(WS, "tools"))
@@ -1526,6 +1576,22 @@ def key_pad(H):
     return pad
 
 
+def sculpt_reach(H, lod, px, pz):
+    """S3D: the digest of the layer's 3D sculpt when a stroke lies within SCULPT_MARGIN of the patch, else "": what decides that the patch is built over the sculpt
+    (`sculpt_groups`) and that its key holds it (`patch_inputs`)."""
+    digest = getattr(H, "sculpt3d_digest", None)
+    if digest is None:
+        return ""
+    size, m = 512 * 2 ** (lod - 9), SCULPT_MARGIN[lod]
+    ox, oz = worldlayout.patch_origin(px, pz, size)
+    return digest((ox - m, oz - m, ox + size + m, oz + size + m))
+
+
+def key_reach(H, lod):
+    """The farthest (m) from its box that `patch_inputs` hashes heights for a patch of this LOD."""
+    return (SCULPT_GROUND if getattr(H, "sculpt3d_digest", None) else CACHE_MARGIN)[lod] + key_pad(H)
+
+
 def patch_inputs(H, lod, px, pz, flags):
     """The data half of a patch's key (20 hex digits), or None when the heightfield has no region digest (procedural island): the options, and the heightmap
     pixels, sites, paint, water boxes, folds and climate raster within CACHE_MARGIN of the box. The coast reads water further out than that
@@ -1536,8 +1602,12 @@ def patch_inputs(H, lod, px, pz, flags):
     ox, oz = worldlayout.patch_origin(px, pz, size)
     m = CACHE_MARGIN[lod]
     box = (ox - m, oz - m, ox + size + m, oz + size + m)
+    s3d = sculpt_reach(H, lod, px, pz)
+    # (the ground a sculpted patch is meshed on: the heights and the folds, whose column top the far LODs take)
+    g = SCULPT_GROUND[lod] if s3d else m
+    ground = (ox - g, oz - g, ox + size + g, oz + size + g)
     pad = key_pad(H)
-    wide = box if not pad else (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad)
+    wide = ground if not pad else (ground[0] - pad, ground[1] - pad, ground[2] + pad, ground[3] + pad)
     h = hashlib.sha1(b"patch_inputs %d\n" % KEY_VERSION)
     h.update(repr((lod, px, pz, flags, H.seed, os.path.splitext(H.path)[1])).encode() + layout_sig().encode())
     h.update(H.region_digest(*wide).encode())
@@ -1549,10 +1619,10 @@ def patch_inputs(H, lod, px, pz, flags):
     waters = getattr(H, "waters", None)
     if waters is not None and waters.digest(wide):            # WVEG: only patches a water box reaches (the coast windows see boxes `pad` further out)
         h.update(b"waters" + waters.digest(wide).encode())
-    if getattr(H, "cliffs_digest", None) and H.cliffs_digest(box):    # T6c: only patches a fold reaches
-        h.update(b"cliffs" + H.cliffs_digest(box).encode())
-    if getattr(H, "sculpt3d_digest", None) and H.sculpt3d_digest(box):    # S3D: only patches a stroke reaches
-        h.update(b"sculpt3d" + H.sculpt3d_digest(box).encode())
+    if getattr(H, "cliffs_digest", None) and H.cliffs_digest(ground):    # T6c: only patches a fold reaches
+        h.update(b"cliffs" + H.cliffs_digest(ground).encode())
+    if s3d:                                                    # S3D: only patches a stroke reaches
+        h.update(b"sculpt3d" + s3d.encode())
     climate = getattr(H, "climate", None)
     if climate is not None:                                    # CZ2: the raster values the patch reads
         h.update(b"climate" + climate.digest(box).encode())
@@ -2059,6 +2129,12 @@ def _pool(a, tasks, jobs, run=frozenset()):
                 w["p"].terminate()
 
 
+def sculpt_grid(grid):
+    """The grid of the LOD 10-12 passes of a layer with a 3D sculpt for the asked one: 8, 16 or 32 cells, the next one up. The far LODs mesh a sculpt with 32 m quads
+    of the shrunk world next to the grid's cells (crates/mesher far.rs), so a cell must hold a whole number of them; 12 and 24 do not."""
+    return next((g for g in (8, 16) if grid <= g), 32)
+
+
 def prepare(argv):
     """(a, opts, H) from terrain_gen.py arguments: the run dict the pool workers get, the options and the heightfield (main();
     LT-5: the live material worker rebuilds a build pass's run from its saved argv). Applies the style and the mesh options (globals)."""
@@ -2100,6 +2176,9 @@ def prepare(argv):
          "cliffs": opts["--cliffs"], "timings": os.path.abspath(opts["--timings"]) if opts["--timings"] else ""}
     if opts["--sculpt3d"]:                                     # S3D (absent = today's run dict)
         a["sculpt3d"] = opts["--sculpt3d"]
+        import terrain_sculpt3d
+        if "9" not in opts["--lods"].split(",") and terrain_sculpt3d.load(a["sculpt3d"]).strip():
+            a["grid"] = sculpt_grid(a["grid"])
     apply_style(a["style"])                                    # --style FILE: palette / species / trees / LOD 10 (apply_style)
     a["flags"] = (a["grid"], forest, soft, trees, mix_all, a["spike"], a["hm_range"]) + (
         ("style", hashlib.sha1(json.dumps(a["style"], sort_keys=True).encode()).hexdigest()) if a["style"] else ())
@@ -2167,19 +2246,13 @@ class _NativeTally:
 
 
 def sculpt_groups(a, H, tasks):
-    """S3D: [(run dict, H, tasks)] of a run. With a 3D sculpt the patches no stroke reaches (the box patch_inputs hashes: their key leaves the sculpt
+    """S3D: [(run dict, H, tasks)] of a run. With a 3D sculpt the patches no stroke reaches (`sculpt_reach`: their key leaves the sculpt
     out, so their bytes must not depend on it) are built over the plain heightfield, the others over the sculpted one: every query of a patch
     over the sculpt's field goes through the kernel's volume, and a network of road tunnels spreads that volume's bounds over half of Europe
     (RD-11: LOD 9 at 240 instead of about 2,000 patches a minute). One group, as before, without a sculpt or when every patch is reached."""
-    reach = getattr(H, "sculpt3d_digest", None)
-    if reach is None:
+    if getattr(H, "sculpt3d_digest", None) is None:
         return [(a, H, tasks)]
-    hit = []
-    for t in tasks:
-        size = 512 * 2 ** (t[0] - 9)
-        ox, oz = worldlayout.patch_origin(t[1], t[2], size)
-        m = CACHE_MARGIN[t[0]]
-        hit.append(bool(reach((ox - m, oz - m, ox + size + m, oz + size + m))))
+    hit = [bool(sculpt_reach(H, *t[:3])) for t in tasks]
     plain = [t for t, h in zip(tasks, hit) if not h]
     if not plain:
         return [(a, H, tasks)]

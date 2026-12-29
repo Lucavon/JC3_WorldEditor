@@ -746,8 +746,8 @@ void TestHandlesDrag() {
         const bool r1 = rh::Motion(&fd, v, L.pts[1].x, L.pts[1].y - 4, true);
         const bool r2 = rh::Motion(&fd, v, L.pts[1].x, L.pts[1].y - 60, true);
         rh::OnRay(&fd, true, hp, o, dir);
-        Check(r1 && r2 && !fd.vmode && !fd.vertical && Near(fd.pos[1], 0, 0) && rh::EvEdit("end", fd).find("\"vertical\":false") != std::string::npos,
-              "handles: F1 Alt on a ground road: no vertical drag, a terrain drag (rays asked), the height stays, the event is not vertical");
+        Check(r1 && r2 && !fd.vmode && !fd.vertical && Near(fd.pos[1], hp[1], 0) && rh::EvEdit("end", fd).find("\"vertical\":false") != std::string::npos,
+              "handles: F1 Alt on a ground road: no vertical drag, a terrain drag (rays asked), the height is the ground's, the event is not vertical");
         rh::HRequest gq;
         std::string gerr;
         Check(rh::ParseHandles(W({"rl", "handles", "g", "0", "0", "0", "1", "0", "0", "ground=1", "label=Beach"}), &gq, &gerr) && gq.road.ground &&
@@ -810,6 +810,98 @@ void TestHandlesDrag() {
           "handles: Shift on a point = remove (one end event, no drag)");
     rh::Hit none;
     Check(!rh::Begin(&rd2, road, none, v, 0, 0, false, 12), "handles: no hit, no drag");
+}
+
+// A road on a sculpted rock (2026-12-29: its points and its line were drawn on the old ground under the rock, and a point sprang back from the
+// release until the editor's answer, 5 s later).
+void TestHandlesOnGround() {
+    const gz::View v = TestView();
+    const float o[3] = {0, 10, 50}, dir[3] = {0, -0.196f, -0.98f};
+    rh::HRequest q;
+    std::string err;
+    // the point takes the ground's height with it (ground=1); a graded road's keeps its own
+    for (const bool ground : {true, false}) {
+        rh::Road r = TestRoad();
+        r.ground = ground;
+        const rh::RoadLayout L = rh::BuildLayout(r, v);
+        rh::Drag d;
+        rh::Begin(&d, r, rh::HitTestView({r}, {L}, v, L.pts[1].x, L.pts[1].y, false), v, L.pts[1].x, L.pts[1].y, false, 7);
+        rh::Motion(&d, v, L.pts[1].x + 40, L.pts[1].y, false);
+        const float rock[3] = {2.0f, 6.5f, -9.0f};
+        rh::OnRay(&d, true, rock, o, dir);
+        Check(Near(d.pos[1], ground ? 6.5f : 0.0f, 0) && Near(d.pos[0], 2.0f, 0) && Near(rh::WithDrag(d).pts[1].p[1], d.pos[1], 0),
+              ground ? "on rock: the dragged point stands on the rock under the cursor" : "on rock: a graded road's point keeps its own height");
+        const float sky[3] = {0, 10, 50}, up[3] = {0, 0.3f, -0.95f};
+        rh::OnRay(&d, false, sky, o, up);
+        Check(Near(d.pos[1], ground ? 6.5f : 0.0f, 0), "on rock: a ray past the ground changes no height");
+    }
+    // via=: the road between two points
+    Check(rh::ParseHandles(W({"rl", "handles", "r1", "-10", "0", "0", "10", "0", "0", "20", "0", "0", "ground=1", "via=0:-10,8,0,10,8,0", "seen=12", "label=x"}), &q, &err) &&
+              q.road.via.size() == 2 && q.road.via[0].size() == 2 && q.road.via[1].empty() && Near(q.road.via[0][1].p[1], 8, 0) && q.has_seen && q.seen == 12,
+          "handles: via= and seen=");
+    const rh::Road over = q.road;
+    for (const char* bad : {"via=2:0,0,0", "via=0:0,0", "via=0", "via=x:0,0,0", "seen=-1", "seen=x"})
+        Check(!rh::ParseHandles(W({"rl", "handles", "r1", "0", "0", "0", "1", "0", "0", "2", "0", "0", bad}), &q, &err), (std::string("handles: refused: ") + bad).c_str());
+    float m[3];
+    rh::SegPath(over, 0).Point(0.5f, m);
+    Check(Near(m[0], 0, 1e-4f) && Near(m[1], 8, 1e-4f), "handles: the middle of a segment is the middle of the way over the rock");
+    const rh::RoadLayout OL = rh::BuildLayout(over, v);
+    float mx = 0, my = 0, md = 0;
+    gz::ProjectPx(v, m, &mx, &my, &md);
+    Check(OL.mids[0].on && Near(OL.mids[0].x, mx, 0.1f) && Near(OL.mids[0].y, my, 0.1f), "handles: its \"+\" stands there");
+    rh::Drag in;
+    Check(rh::Begin(&in, over, rh::HitTestView({over}, {OL}, v, mx, my, false), v, mx, my, false, 3) && in.op == rh::Op::kInsert && Near(in.start[1], 8, 1e-3f),
+          "handles: a point put in there starts there");
+    const float up_px[3] = {-10, 5, 0};
+    gz::ProjectPx(v, up_px, &mx, &my, &md);
+    const rh::Hit side = rh::HitTestView({over}, {OL}, v, mx, my, true);
+    Check(side.kind == rh::HitKind::kSegment && side.index == 0 && Near(side.t, 5.0f / 36.0f, 0.01f), "handles: Shift on the line follows it up the rock");
+    // the "via" lists stay with their segments
+    rh::Road lp;
+    lp.id = "loop", lp.closed = true;
+    for (int i = 0; i < 4; ++i) {
+        rh::Point pt;
+        pt.p[0] = static_cast<float>(i % 3 ? 10 : 0), pt.p[2] = static_cast<float>(i > 1 ? 10 : 0);
+        lp.pts.push_back(pt);
+        lp.via.push_back(std::vector<rh::P3>(static_cast<size_t>(i) + 1));
+    }
+    const auto sizes = [](const rh::Road& r) {
+        std::string t;
+        for (const auto& w : r.via) t += static_cast<char>('0' + w.size());
+        return t;
+    };
+    rh::Road op = lp;
+    op.closed = false, op.via.pop_back();
+    const auto after = [&](const rh::Road& r, rh::Op o2, int i) {
+        rh::Drag g;
+        g.active = true, g.snap = r, g.op = o2, g.index = i;
+        const rh::Road w = rh::WithDrag(g);
+        return sizes(w) + (w.via.size() == rh::SegmentCount(w) ? "" : "!");
+    };
+    Check(after(lp, rh::Op::kMove, 0) == "0230" && after(op, rh::Op::kMove, 0) == "023" && after(op, rh::Op::kMove, 3) == "120" && after(op, rh::Op::kInsert, 2) == "1003" &&
+              after(lp, rh::Op::kInsert, 4) == "12300" && after(op, rh::Op::kExtend, 0) == "0123" && after(op, rh::Op::kExtend, 4) == "1230" &&
+              after(op, rh::Op::kRemove, 0) == "23" && after(op, rh::Op::kRemove, 1) == "03" && after(op, rh::Op::kRemove, 3) == "12" && after(lp, rh::Op::kRemove, 0) == "230",
+          "handles: a changed point straightens its own segments only");
+    // what the handles show between the release and the editor's answer
+    rh::Road end = TestRoad(), other = TestRoad();
+    end.snap_m = 4;
+    other.id = "road_2", other.passive = true;
+    for (rh::Point& pt : other.pts) pt.p[0] += 3, pt.p[1] = 7;
+    rh::Drag g;
+    g.active = true, g.snap = end, g.op = rh::Op::kMove, g.index = 1;
+    g.pos[0] = 3, g.pos[1] = 7, g.pos[2] = -12;
+    rh::Road w = rh::AfterGesture({end, other}, g);
+    Check(Near(w.pts[1].p[2], -12, 0) && Near(w.pts[1].p[1], 7, 0) && w.pts[1].flag == '-', "released: the point stays where it was let go");
+    g.index = 2, g.pos[0] = 12, g.pos[2] = -20;
+    w = rh::AfterGesture({end, other}, g);
+    Check(Near(w.pts[2].p[0], 13, 0) && w.pts[2].flag == rh::kJunction, "released: an end that joins lies on the point it joins");
+    g.op = rh::Op::kRemove, g.index = 1;
+    w = rh::AfterGesture({end, other}, g);
+    Check(w.pts.size() == 2 && Near(w.pts[1].p[2], -20, 0), "released: a removed point is gone");
+    g.snap = w;
+    Check(rh::AfterGesture({w}, g).pts.size() == 2, "released: a road of two points keeps them (the editor refuses it too)");
+    Check(rh::Stale(true, 3, 4) && !rh::Stale(true, 4, 4) && !rh::Stale(true, 5, 4) && !rh::Stale(false, 0, 4) && !rh::Stale(true, 0, 0),
+          "released: a line the editor wrote before it saw the gesture is old");
 }
 
 void TestHandlesPickAndDraw() {
@@ -1142,8 +1234,74 @@ void TestEndCaches() {
     Check(fixed.rays == rays, "Z1 with the rule: an unchanged road streaming in again keeps its samples (no ray)");
 }
 
+// The ground under an end that stays where it is: when its samples are to be taken again.
+void TestEndGround() {
+    const std::vector<float> ps = RoadPoints({20, 0});
+    const rc::RoadView v = View(ps, {}, {});
+    float s[rc::kGroundRays][3], e[rc::kGroundRays][3];
+    rc::GroundPoints(v, false, s);
+    rc::GroundPoints(v, true, e);
+    const float up = EndSim::kY + rc::kRayUp;
+    Check(s[1][0] == 0 && s[1][1] == up && s[1][2] == 0 && s[13][0] == 20 && std::fabs(s[0][2]) == 6 && s[0][2] == -s[2][2],
+          "end ground: the start's rays: points 1 to 2, on the middle and at both edges, 1.5 m over the curve");
+    Check(e[1][0] == 120 && e[13][0] == 140, "end ground: the end's rays: points n-3 to n-2");
+
+    auto heights = [](float y) {
+        std::vector<float> h(rc::kGroundRays, y);
+        return h;
+    };
+    rc::EndGround g;
+    Check(!g.Look(0) && !g.Look(0), "end ground: no collision there: nothing to look at");
+    Check(!g.Look(7) && g.Look(7) && !g.Look(7), "end ground: new bodies are looked at once, one physics step after they came");
+    Check(!g.Take(heights(50.0f).data()), "end ground: the first look is what the samples are taken on: no reset");
+    Check(!g.Look(8) && g.Look(8) && !g.Take(heights(50.01f).data()), "end ground: a finished patch with the same ground there: no reset");
+    Check(!g.Look(9) && g.Look(9) && g.Take(heights(49.0f).data()), "end ground: the rock is planed 1 m lower: the samples are taken again");
+    Check(!g.Look(10) && g.Look(10) && !g.Take(heights(49.0f).data()), "end ground: and not a second time for the same ground");
+    std::vector<float> one = heights(49.0f);
+    one[2] = NAN;
+    Check(!g.Look(11) && g.Look(11) && g.Take(one.data()), "end ground: no ground within the ray at one edge (rock over it): other ground");
+    Check(!g.Look(12) && g.Look(12) && !g.Take(one.data()), "end ground: still none there: the same");
+    Check(!g.Look(0) && !g.Look(0) && !g.Look(12) && g.Look(12) && g.Take(heights(49.0f).data()), "end ground: streamed out and in again with other ground: again");
+    Check(!g.Look(13) && !g.Look(14) && g.Look(14), "end ground: two changes in two steps: looked at after the last");
+}
+
+// The asphalt of a road that is gone: what to do with it, and the move out of the drawn list.
+void TestGoneRoads() {
+    using S = rm::GoneStep;
+    rm::GoneRoad now, later;
+    now.road = later.road = 0x1000, later.later = true;
+    Check(rm::StepGone(now, true, false, true) == S::kWait, "gone: its road is still registered (the object goes in a later frame): wait");
+    Check(rm::StepGone(now, false, false, false) == S::kTake, "gone: no road has the id: its mesh goes, whatever else loads");
+    Check(rm::StepGone(now, false, true, false) == S::kBack && rm::StepGone(now, true, true, true) == S::kBack,
+          "gone: made again under its id (undo): the engine replaces the mesh");
+    Check(rm::StepGone(later, false, false, false) == S::kWait && rm::StepGone(later, false, false, true) == S::kTake,
+          "rl gone: only when the roads in its place have their meshes");
+    Check(rm::StepGone(later, false, true, true) == S::kBack, "rl gone: a road with the id is there after all");
+
+    struct Entry {
+        uint64_t block, road, count, weight;
+    };
+    static_assert(sizeof(Entry) == 0x20, "SRoad");
+    Entry v[5], out[5] = {};
+    for (uint64_t i = 0; i < 5; ++i) v[i] = Entry{100 + i, 200 + i, 300 + i, 400 + i};
+    const char some[5] = {0, 1, 0, 1, 0};
+    Check(rm::TakeElements(reinterpret_cast<uint8_t*>(v), 5, sizeof(Entry), some, reinterpret_cast<uint8_t*>(out)) == 2, "two of five taken");
+    Check(v[0].block == 100 && v[1].block == 102 && v[2].block == 104 && v[2].weight == 404 && v[1].road == 202, "the others close up in their order (sorted by weight)");
+    Check(out[0].block == 101 && out[1].block == 103 && out[1].weight == 403 && out[0].count == 301 && !out[2].block, "the taken ones, whole, in their order");
+    const char none[3] = {0, 0, 0}, all[3] = {1, 1, 1};
+    Check(rm::TakeElements(reinterpret_cast<uint8_t*>(v), 3, sizeof(Entry), none, reinterpret_cast<uint8_t*>(out)) == 0 && v[2].block == 104, "none taken: as it was");
+    Check(rm::TakeElements(reinterpret_cast<uint8_t*>(v), 3, sizeof(Entry), all, reinterpret_cast<uint8_t*>(out)) == 3 && out[2].block == 104, "all taken");
+
+    rm::Request r;
+    std::string err;
+    Check(rm::ParseCommand(W({"rl", "gone", "0123456789ab", "1"}), &r, &err) && r.cmd == rm::Cmd::kGone && r.oids.size() == 2 && r.oids[1].second == 1, "rl gone OID OID");
+    Check(!rm::ParseCommand(W({"rl", "gone"}), &r, &err) && !rm::ParseCommand(W({"rl", "gone", "q"}), &r, &err), "rl gone: refused without / with a bad OID");
+}
+
 int main(int argc, char** argv) {
     TestEndCaches();
+    TestEndGround();
+    TestGoneRoads();
     TestParse();
     TestRefusals();
     TestEngineBits();
@@ -1153,6 +1311,7 @@ int main(int argc, char** argv) {
     TestHandlesLayout();
     TestHandlesHit();
     TestHandlesDrag();
+    TestHandlesOnGround();
     TestHandlesPickAndDraw();
     TestGraph();
     TestJunctionCrc();

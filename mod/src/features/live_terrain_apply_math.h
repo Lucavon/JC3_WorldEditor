@@ -164,6 +164,24 @@ private:
     }
 };
 
+// MAGIC (4 bytes) | u32 json_len | JSON object (UTF-8) | data: the header and the data after it. The one header reader of the live payload files
+// (LTP1 below, RLP1 in live_roads_math.h, LTB1 in sculpt3d_bake_math.h).
+constexpr size_t kMaxPayload = 64u << 20;
+inline bool OpenBlobFile(const std::vector<uint8_t>& file, const char* magic, Json* j, const uint8_t** data, uint64_t* blob, std::string* err) {
+    const std::string m = magic;
+    if (file.size() < 8 || memcmp(file.data(), magic, 4)) return *err = "not an " + m + " file (magic)", false;
+    if (file.size() > kMaxPayload) return *err = m + " file too big (" + std::to_string(file.size()) + " B)", false;
+    uint32_t jl = 0;
+    memcpy(&jl, file.data() + 4, 4);
+    if (jl == 0 || 8ull + jl > file.size()) return *err = m + " json_len " + std::to_string(jl) + " past the end of the file", false;
+    JsonReader rd(reinterpret_cast<const char*>(file.data() + 8), jl);
+    if (!rd.Parse(j, err)) return *err = m + " " + *err, false;
+    if (j->kind != Json::kObj) return *err = m + " header is not a JSON object", false;
+    *data = file.data() + 8 + jl;
+    *blob = file.size() - 8 - jl;
+    return true;
+}
+
 // --- LTP1 (LT §6.1a): "LTP1" | u32 json_len | JSON | raw array bytes (offsets count from the first byte after the JSON) ----------
 struct PayloadArray {
     std::string name;
@@ -183,8 +201,6 @@ struct Payload {
     float bbox[6] = {};
     std::vector<uint8_t> raw;  // the whole file (arrays point into it)
 };
-
-constexpr size_t kMaxPayload = 64u << 20;
 
 inline bool Int(const Json* j, long long lo, long long hi, long long* out) {
     if (!j || j->kind != Json::kNum || j->num != std::floor(j->num) || j->num < static_cast<double>(lo) || j->num > static_cast<double>(hi))
@@ -212,15 +228,10 @@ inline bool Crc(const Json& j, uint32_t* out) {
 
 inline bool ParsePayload(std::vector<uint8_t> file, Payload* p, std::string* err) {
     *p = Payload{};
-    if (file.size() < 8 || memcmp(file.data(), "LTP1", 4)) return *err = "not an LTP1 file (magic)", false;
-    if (file.size() > kMaxPayload) return *err = "payload too big (" + std::to_string(file.size()) + " B)", false;
-    uint32_t jl = 0;
-    memcpy(&jl, file.data() + 4, 4);
-    if (jl == 0 || 8ull + jl > file.size()) return *err = "LTP1 json_len " + std::to_string(jl) + " past the end of the file", false;
     Json j;
-    JsonReader rd(reinterpret_cast<const char*>(file.data() + 8), jl);
-    if (!rd.Parse(&j, err)) return false;
-    if (j.kind != Json::kObj) return *err = "LTP1 header is not a JSON object", false;
+    const uint8_t* data = nullptr;
+    uint64_t blob = 0;
+    if (!OpenBlobFile(file, "LTP1", &j, &data, &blob, err)) return false;
     long long v;
     if (!Int(j.Get("lod"), 9, 12, &v)) return *err = "LTP1: lod missing or not 9..12", false;
     p->lod = static_cast<int>(v);
@@ -242,7 +253,6 @@ inline bool ParsePayload(std::vector<uint8_t> file, Payload* p, std::string* err
         }
     const Json* arrs = j.Get("arrays");
     if (!arrs || arrs->kind != Json::kArr) return *err = "LTP1: arrays missing", false;
-    const uint64_t blob = file.size() - 8 - jl;
     for (const Json& a : arrs->arr) {
         const Json* n = a.Get("name");
         long long off, size;
@@ -270,8 +280,9 @@ inline bool ParsePayload(std::vector<uint8_t> file, Payload* p, std::string* err
         if (p->bbox[0] > p->bbox[3] || p->bbox[1] > p->bbox[4] || p->bbox[2] > p->bbox[5]) return *err = "LTP1: bbox min > max", false;
         p->has_bbox = true;
     }
+    const size_t head = static_cast<size_t>(data - file.data());
     p->raw = std::move(file);
-    const uint8_t* data = p->raw.data() + 8 + jl;
+    data = p->raw.data() + head;
     for (auto& a : p->arrays) {
         a.bytes = data + a.offset;
         a.crc = live_terrain_math::Crc32(0, a.bytes, static_cast<size_t>(a.size));

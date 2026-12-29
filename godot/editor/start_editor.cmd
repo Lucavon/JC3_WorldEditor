@@ -15,6 +15,10 @@ rem The import is a Godot run of its own: it writes its engine log beside the ot
 if not exist "%~dp0..\..\build\logs" mkdir "%~dp0..\..\build\logs"
 echo Preparing the map editor (refreshing Godot's import cache: seconds, or a few minutes on the first start)...
 "%GODOT_CONSOLE%" --headless --path "%~dp0." --log-file "%~dp0..\..\build\logs\import__godot.log" --import >nul 2>&1
+rem Godot only knows the primary monitor's scale; on a monitor with another one Windows would stretch the editor's picture (tiny or blurred). This layer
+rem gives it each monitor's real pixels. boot.gd takes it out of the environment again, so the game and the tools do not inherit it.
+if defined __COMPAT_LAYER set "__COMPAT_LAYER=%__COMPAT_LAYER% HighDpiAware"
+if not defined __COMPAT_LAYER set "__COMPAT_LAYER=HighDpiAware"
 start "" "%GODOT%" --path "%~dp0." -- %*
 exit /b 0
 

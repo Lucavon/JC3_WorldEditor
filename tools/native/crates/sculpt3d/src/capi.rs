@@ -47,6 +47,11 @@ unsafe fn obj<'a, T>(p: *mut T, what: &str) -> Result<&'a mut T, KernelError> {
     p.as_mut().ok_or_else(|| bad(&format!("{what}: null")))
 }
 
+/// `obj` to read only: calls that take the volume this way may run at the same time on several threads, while none changes it.
+unsafe fn shared<'a, T>(p: *const T, what: &str) -> Result<&'a T, KernelError> {
+    p.as_ref().ok_or_else(|| bad(&format!("{what}: null")))
+}
+
 unsafe fn v3(p: *const f64, what: &str) -> Result<V3, KernelError> {
     if p.is_null() {
         return Err(bad(&format!("{what}: null")));
@@ -219,7 +224,7 @@ pub unsafe extern "C" fn s3d_ground_callback(v: *mut Volume, f: Option<HeightsFn
         let f = f.ok_or_else(|| bad("callback: null"))?;
         v.ground = Ground::Callback { f, user };
         v.ground_key = key;
-        v.ground_gen += 1;
+        v.new_ground();
         Ok(())
     })
 }
@@ -230,7 +235,7 @@ pub unsafe extern "C" fn s3d_ground_flat(v: *mut Volume, h: f64, key: u64) -> i3
         let v = obj(v, "volume")?;
         v.ground = Ground::Flat(h);
         v.ground_key = key;
-        v.ground_gen += 1;
+        v.new_ground();
         Ok(())
     })
 }
@@ -256,6 +261,38 @@ pub unsafe extern "C" fn s3d_stroke_dab(v: *mut Volume, d: *const S3dDab) -> i32
         // refused (code 2, the reason in s3d_last_error): the stroke goes on without this dab
         v.dab(Dab { p: d.p, n: d.n, d: d.d }).map_err(KernelError::Refused)?;
         Ok(())
+    })
+}
+
+/// `n` points of the running stroke in order: the same as `n` calls of `s3d_stroke_dab`, but a whole stroke's field (`WHOLE_STROKE`, extrude) is rebuilt once.
+/// `box` (6 doubles x0, y0, z0, x1, y1, z1; may be NULL) = the world box of what this call changed, bricks that went back to their old state included; x0 > x1 when
+/// nothing did. Code 2: at least one point was refused (`s3d_last_error`: the last one's reason) and left out; the others are in, and `box` holds.
+#[no_mangle]
+pub unsafe extern "C" fn s3d_stroke_dabs(v: *mut Volume, n: u64, d: *const S3dDab, changed: *mut f64) -> i32 {
+    guard(|| {
+        let v = obj(v, "volume")?;
+        if !changed.is_null() {
+            for i in 0..6 {
+                *changed.add(i) = if i < 3 { 1.0 } else { -1.0 };
+            }
+        }
+        if v.stroke.is_none() {
+            return Err(bad("dabs without a stroke"));
+        }
+        if n == 0 {
+            return Ok(());
+        }
+        if d.is_null() || n > isize::MAX as u64 / std::mem::size_of::<S3dDab>() as u64 {
+            return Err(bad(&format!("dabs: null, or {n} of them")));
+        }
+        let dabs: Vec<Dab> = std::slice::from_raw_parts(d, n as usize).iter().map(|d| Dab { p: d.p, n: d.n, d: d.d }).collect();
+        let res = v.dabs(&dabs);
+        if let (Some(b), false) = (v.changed_box(), changed.is_null()) {
+            for (i, x) in b.iter().enumerate() {
+                *changed.add(i) = *x;
+            }
+        }
+        res.map_err(KernelError::Refused)
     })
 }
 
@@ -415,7 +452,8 @@ pub unsafe extern "C" fn s3d_field(v: *mut Volume, p: *const f64, d: *mut f64, g
 }
 
 /// March a ray through the field: the first point where it enters rock, within `max_dist`. `*hit` = 1 if found; `pos` and
-/// `nrm` (unit, rock → air) are written then.
+/// `nrm` (unit, rock → air) are written then. While an extrude or a whole dig, tunnel or fill stroke is drawn the ray meets the rock as it
+/// was before the stroke: the hand works on the surface it started from, not on the growing shape.
 #[no_mangle]
 pub unsafe extern "C" fn s3d_raycast(v: *mut Volume, o: *const f64, dir: *const f64, max_dist: f64, pos: *mut f64, nrm: *mut f64, hit: *mut i32) -> i32 {
     guard(|| {
@@ -444,6 +482,24 @@ pub unsafe extern "C" fn s3d_raycast(v: *mut Volume, o: *const f64, dir: *const 
 
 /// Sphere-trace (steps of 0.9·|d|, at least half a voxel, at most 4 m), then bisect the crossing.
 pub fn raycast(v: &Volume, o: V3, d: V3, max_dist: f64) -> Option<(V3, V3)> {
+    if v.stroke.as_ref().is_some_and(|s| s.brush.on_old_surface()) {
+        let f = |p: V3| v.field_before(p);
+        let e = 0.5 * v.vs;
+        march(v.vs, o, d, max_dist, f, |p| {
+            std::array::from_fn(|c| {
+                let (mut a, mut b) = (p, p);
+                a[c] += e;
+                b[c] -= e;
+                f(a) - f(b)
+            })
+        })
+    } else {
+        march(v.vs, o, d, max_dist, |p| v.field(p), |p| v.gradient(p))
+    }
+}
+
+/// `raycast` over any field: `f` its distance, `grad` its gradient, `vs` the voxel size.
+fn march(vs: f64, o: V3, d: V3, max_dist: f64, f: impl Fn(V3) -> f64, grad: impl Fn(V3) -> V3) -> Option<(V3, V3)> {
     // bad input: no hit (s3d_raycast refuses it first); the march is at most MAX_RAY / (vs / 2) steps
     let unit = (crate::dot(d, d) - 1.0).abs() < 1e-6;
     if !(unit && o.iter().all(|c| c.is_finite() && c.abs() < 1e6) && max_dist.is_finite() && max_dist <= crate::volume::MAX_RAY) {
@@ -451,26 +507,26 @@ pub fn raycast(v: &Volume, o: V3, d: V3, max_dist: f64) -> Option<(V3, V3)> {
     }
     let at = |t: f64| crate::add(o, crate::scale(d, t));
     let mut t = 0.0;
-    let mut f0 = v.field(o);
+    let mut f0 = f(o);
     if f0 < 0.0 {
-        return Some((o, crate::norm(v.gradient(o))));
+        return Some((o, crate::norm(grad(o))));
     }
     while t < max_dist {
-        let step = (f0.abs() * 0.9).clamp(v.vs * 0.5, 4.0);
+        let step = (f0.abs() * 0.9).clamp(vs * 0.5, 4.0);
         let t1 = (t + step).min(max_dist);
-        let f1 = v.field(at(t1));
+        let f1 = f(at(t1));
         if f1 < 0.0 {
             let (mut a, mut b) = (t, t1);
             for _ in 0..24 {
                 let m = 0.5 * (a + b);
-                if v.field(at(m)) < 0.0 {
+                if f(at(m)) < 0.0 {
                     b = m;
                 } else {
                     a = m;
                 }
             }
             let p = at(b);
-            return Some((p, crate::norm(v.gradient(p))));
+            return Some((p, crate::norm(grad(p))));
         }
         if t1 >= max_dist {
             break;
@@ -479,6 +535,21 @@ pub fn raycast(v: &Volume, o: V3, d: V3, max_dist: f64) -> Option<(V3, V3)> {
         f0 = f1;
     }
     None
+}
+
+/// How far (m, x and z) a change of the field in the world box x0..x1, z0..z1 that reaches down to `y0` (or to the sculpt's lowest point there now, whichever is
+/// lower) can alter the meshes of the sculpted LOD 9 patches: the patches within it are previewed again, so both sides of a border stay equal. High rock takes its
+/// layers from the lowest rock it hangs together with, so this grows with the rock's height over the change.
+#[no_mangle]
+pub unsafe extern "C" fn s3d_mesh_reach(v: *mut Volume, x0: f64, y0: f64, z0: f64, x1: f64, z1: f64, out: *mut f64) -> i32 {
+    guard(|| {
+        let v: &Volume = shared(v, "volume")?;
+        if out.is_null() {
+            return Err(bad("mesh_reach: null out"));
+        }
+        *out = v.mesh_reach([x0, z0, x1, z1], y0).max(jc3_mesher::sculpt::FINE);
+        Ok(())
+    })
 }
 
 /// The chunk columns (cx, cz pairs; chunk = 32 m) whose field may have changed since the last call (the boxes of strokes, undo / redo, replay, optimize
@@ -551,7 +622,7 @@ const _: () = assert!(std::mem::size_of::<S3dPreviewOpts>() == 40);
 #[no_mangle]
 pub unsafe extern "C" fn s3d_patch_preview(v: *mut Volume, lod: i32, px: i32, pz: i32, ox: f64, oz: f64, o: *const S3dPreviewOpts, out: *mut *mut crate::preview::PreviewMesh) -> i32 {
     guard(|| {
-        let v = obj(v, "volume")?;
+        let v: &Volume = shared(v, "volume")?;
         if out.is_null() {
             return Err(bad("out: null"));
         }
@@ -638,14 +709,35 @@ pub unsafe extern "C" fn s3d_preview_read_dirs(p: *const crate::preview::Preview
     })
 }
 
+/// `*out` = 1 when the newest stroke moved the surface anywhere by `least` m or more, else 0: what the tool tells a user whose stroke did nothing.
+#[no_mangle]
+pub unsafe extern "C" fn s3d_stroke_moved(v: *mut Volume, least: f64, out: *mut i32) -> i32 {
+    guard(|| {
+        let v = obj(v, "volume")?;
+        *out.as_mut().ok_or_else(|| bad("out: null"))? = v.moved(least) as i32;
+        Ok(())
+    })
+}
+
+/// Keep the mesher's searches of the field from one `s3d_patch_preview` / `s3d_solve_texels` to the next (0 = off, the default): a live edit's step then
+/// costs what it changed, not the whole patch. The meshes and texels are the same, bit for bit; up to some 200 MB.
+#[no_mangle]
+pub unsafe extern "C" fn s3d_keep_searches(v: *mut Volume, on: i32) -> i32 {
+    guard(|| {
+        obj(v, "volume")?.keep_searches(on != 0);
+        Ok(())
+    })
+}
+
 /// The bake's texel solve over this volume and its ground (`jc3_core::solid::solve`, as the writer's `mesh_loop` calls it): `n` texels, `b` / `dv`
-/// = 3 x n world bases and directions; out `d` (n, along the direction), `nrm` (3 x n, unit) and `res` (n, residual m). Runs on the volume's
-/// pool in chunks of 1024 texels (the solve is per texel, so the chunks give the same values). The live converter's `PmSolveFn`
+/// = 3 x n world bases and directions; out `d` (n, along the direction), `nrm` (3 x n, unit) and `res` (n, residual m). `off` = `nquads` + 1 offsets
+/// into the texels: a quad's are solved together and kept with the volume's searches (`s3d_keep_searches`); null: chunks of 1024 (the solve is per
+/// texel, so any split gives the same values). Runs on the volume's pool. The live converter's `PmSolveFn`
 /// (`PmIn::solve_fn`, `solve_user` = the volume): call it on the thread that owns the volume, between strokes.
 #[no_mangle]
-pub unsafe extern "C" fn s3d_solve_texels(v: *mut Volume, n: u64, b: *const f64, dv: *const f64, d: *mut f64, nrm: *mut f64, res: *mut f64) -> i32 {
+pub unsafe extern "C" fn s3d_solve_texels(v: *mut Volume, n: u64, nquads: u64, off: *const u64, b: *const f64, dv: *const f64, d: *mut f64, nrm: *mut f64, res: *mut f64) -> i32 {
     guard(|| {
-        let v: &Volume = obj(v, "volume")?;
+        let v: &Volume = shared(v, "volume")?;
         let n = n as usize;
         if n == 0 {
             return Ok(());
@@ -661,12 +753,21 @@ pub unsafe extern "C" fn s3d_solve_texels(v: *mut Volume, n: u64, b: *const f64,
         let dd = std::slice::from_raw_parts(dv as *const V3, n);
         let mut flat = [0f32; 4];
         let h = crate::preview::ground_sampler(v, &mut flat)?;
-        let parts: Vec<(Vec<f64>, Vec<V3>, Vec<f64>)> = v.run(|| {
+        let cuts: Vec<usize> = match (off.is_null(), nquads as usize) {
+            (true, _) | (_, 0) => (0..n).step_by(1024).chain([n]).collect(),
+            (_, q) if q <= n => std::slice::from_raw_parts(off, q + 1).iter().map(|&o| o as usize).collect(),
+            (_, q) => return Err(bad(&format!("solve_texels: {q} quads for {n} texels"))),
+        };
+        if cuts[0] != 0 || cuts[cuts.len() - 1] != n || cuts.windows(2).any(|w| w[0] > w[1]) {
+            return Err(bad("solve_texels: the quads' offsets do not split the texels"));
+        }
+        let parts: Vec<_> = v.run(|| {
             use rayon::prelude::*;
-            bb.par_chunks(1024).zip(dd.par_chunks(1024)).map(|(b, d)| jc3_core::solid::solve(v, &h, b, d)).collect()
+            cuts.par_windows(2).with_min_len(8.min(cuts.len())).map(|w| jc3_core::solid::solve_quad(v, &h, &bb[w[0]..w[1]], &dd[w[0]..w[1]])).collect()
         });
         let mut at = 0usize;
-        for (pd, pn, pr) in parts {
+        for part in parts {
+            let (pd, pn, pr) = &*part;
             for i in 0..pd.len() {
                 *d.add(at + i) = pd[i];
                 *res.add(at + i) = pr[i];
@@ -684,12 +785,11 @@ pub unsafe extern "C" fn s3d_solve_texels(v: *mut Volume, n: u64, b: *const f64,
 /// live converter's `PmGroundFn` (`PmIn::ground_fn`, user = the volume; S3D-ENG). op 0: `heightsurface::displace` per tile (`tile_off` =
 /// ntiles + 1 offsets into the n texels; `a` / `b` = 3 x n patch-local bases / directions; `out` = d, n). op 1: `heightsurface::normal` at
 /// each point (`a` = 3 x n patch-local points, `b` = eps per point; `out` = 3 x n). `ox` / `oz` make the points world, as in the writer. Runs
-/// on the calling thread (~10 ms for a whole LOD 9 patch; on the volume's pool it took 4x longer); call it on the thread that owns the volume,
-/// between strokes.
+/// on the volume's pool, many tiles a thread; call it on the thread that owns the volume, between strokes.
 #[no_mangle]
 pub unsafe extern "C" fn s3d_ground_texels(v: *mut Volume, op: u32, n: u64, ntiles: u64, tile_off: *const u64, ox: f64, oz: f64, a: *const f64, b: *const f64, out: *mut f64) -> i32 {
     guard(|| {
-        let v: &Volume = obj(v, "volume")?;
+        let v: &Volume = shared(v, "volume")?;
         let n = n as usize;
         if n == 0 {
             return Ok(());
@@ -713,21 +813,36 @@ pub unsafe extern "C" fn s3d_ground_texels(v: *mut Volume, op: u32, n: u64, ntil
                     return Err(bad("ground_texels: tile offsets"));
                 }
                 let dv = std::slice::from_raw_parts(b as *const V3, n);
-                let mut d = Vec::new();
-                for w in off.windows(2) {
-                    let (s, e) = (w[0] as usize, w[1] as usize);
-                    jc3_surface::displace(&h, ox, oz, &pa[s..e], &dv[s..e], &mut d);
-                    std::ptr::copy_nonoverlapping(d.as_ptr(), out.add(s), d.len());
+                let parts: Vec<Vec<f64>> = v.run(|| {
+                    use rayon::prelude::*;
+                    // (tiles by the hundred: one is a few texels)
+                    (0..ntiles as usize)
+                        .into_par_iter()
+                        .step_by(128)
+                        .map(|t| {
+                            let (mut all, mut d) = (Vec::new(), Vec::new());
+                            for w in off[t..=(t + 128).min(ntiles as usize)].windows(2) {
+                                let (s, e) = (w[0] as usize, w[1] as usize);
+                                jc3_surface::displace(&h, ox, oz, &pa[s..e], &dv[s..e], &mut d);
+                                all.extend_from_slice(&d);
+                            }
+                            all
+                        })
+                        .collect()
+                });
+                let mut at = 0;
+                for d in parts {
+                    std::ptr::copy_nonoverlapping(d.as_ptr(), out.add(at), d.len());
+                    at += d.len();
                 }
             }
             1 => {
                 let eps = std::slice::from_raw_parts(b, n);
-                for i in 0..n {
-                    let q = jc3_surface::normal(&h, ox, oz, pa[i], eps[i]);
-                    for c in 0..3 {
-                        *out.add(3 * i + c) = q[c];
-                    }
-                }
+                let to = std::slice::from_raw_parts_mut(out as *mut V3, n);
+                v.run(|| {
+                    use rayon::prelude::*;
+                    to.par_iter_mut().enumerate().with_min_len(4096).for_each(|(i, q)| *q = jc3_surface::normal(&h, ox, oz, pa[i], eps[i]));
+                });
             }
             2 => {
                 // the live LOD 10's colour: the build's LOD 10 colour grid, rock for a steep sculpt texel (b: per point [sculpt 1 / 0, normal y, 0])

@@ -934,6 +934,23 @@ def road_pieces(cfgs, loc_cfg, curves=None, only=None):
             "template": src}
 
 
+def roads_blo(nodes):
+    """The bytes of a roads location's .blo holding `nodes` (road pieces, junction objects): the template's root, children in name order."""
+    src = road_template()[0]
+    root = rtpc.Node(src.name, list(src.props), [])
+    insert_sorted(root, nodes)
+    return rtpc.build(root)
+
+
+ROW_MARGIN = 10.0   # m: a roads location's index row reaches this far past its pieces' dense lines
+
+
+def index_row(name, lo, hi):
+    """The location index row of the roads location `name` whose objects lie in the box lo..hi."""
+    from objects_place import world_entry
+    return world_entry(ROAD_TEMPLATE_LOC, name, lo, hi, 0)
+
+
 def build_roads(cfgs, loc_cfg, out):
     """Every road's CRoadObjects in one location (loc_cfg: location, index, index_from; split: "cell" = one location per LOD 12
     cell, cell_location()) + one closed chain each in the
@@ -973,16 +990,13 @@ def build_roads(cfgs, loc_cfg, out):
         g["models"].append(obj["model"])
         g["points"].append(obj["pos"])
     from asset_test import sarc_write
-    from objects_place import world_entry
     idx_path = os.path.join(out, loc_cfg["index"])
     index = propfile.Reader(open(os.path.join(WS, loc_cfg["index_from"], loc_cfg["index"]), "rb").read()).node()
     locations = []
     for cell in sorted(groups, key=lambda c: (c is not None, c)):
         g = groups[cell]
         name_ = loc if cell is None else cell_location(loc, cell)
-        blo_root = rtpc.Node(src.name, list(src.props), [])
-        insert_sorted(blo_root, g["nodes"])
-        blo = rtpc.build(blo_root)
+        blo = roads_blo(g["nodes"])
         os.makedirs(os.path.dirname(os.path.join(out, name_)), exist_ok=True)
         ents = []
         if g["models"]:                  # the junction models' files, as vanilla's roads bundles carry them (before the .blo)
@@ -991,11 +1005,11 @@ def build_roads(cfgs, loc_cfg, out):
         open(os.path.join(out, name_ + ".nl"), "wb").write(sarc_write(ents + [(name_ + ".blo", blo, None)]))
         if g["dense"]:
             D = np.vstack(g["dense"])
-            lo, hi = D.min(0) - 10, D.max(0) + 10
+            lo, hi = D.min(0) - ROW_MARGIN, D.max(0) + ROW_MARGIN
         else:             # only junction objects: a node just inside a cell whose road pieces have their midpoints next door (review)
             D = np.asarray(g["points"], float)
             lo, hi = D.min(0) - 30, D.max(0) + 30          # the model reaches 24 m round its node (docs/roads.md R5a)
-        index["children"][HX(name_)] = world_entry(ROAD_TEMPLATE_LOC, name_, lo, hi, 0)
+        index["children"][HX(name_)] = index_row(name_, lo, hi)
         locations.append({"location": name_, "cell": None if cell is None else list(cell), "objects": len(g["nodes"]),
                           "aabb": [[float(v) for v in lo], [float(v) for v in hi]]})
         print(f"{name_}.nl: {len(g['nodes'])} CRoadObjects (template roo.road1) of {len(cfgs)} road(s); "

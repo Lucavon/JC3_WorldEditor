@@ -13,9 +13,10 @@ namespace jc3mod::features::live_roads_handles {
 // are live_roads_handles_math.h, the report build/reports/rl6-handles.md). The editor sends `rl handles ROAD <world points> [flags=]`
 // for the selected road; the game draws a square on each control point (bigger at the ends, junction points as diamonds), the
 // control polygon and a "+" ghost beyond each open end, always on top. In mouse mode: drag a point = move it on the terrain under the
-// cursor (height kept; Alt = vertical), Shift+click on the line = insert, drag the ghost = extend, Shift+click on a point = remove,
-// Esc / right click = cancel. Each gesture is an event {"ev":"rl_edit","phase":"drag|end|cancel",...} at <= 20 Hz; the game changes
-// nothing itself (the editor is the source of truth and answers with its commands + a new `rl handles`).
+// cursor (a road that follows the ground: at the ground's height; another: its height kept, Alt = vertical), Shift+click on the line =
+// insert, drag the ghost = extend, Shift+click on a point = remove, Esc / right click = cancel. Each gesture is an event
+// {"ev":"rl_edit","phase":"drag|end|cancel",...} at <= 20 Hz; the game changes no road itself (the editor is the source of truth and answers
+// with its commands + a new `rl handles`). Until that answer the handles show the gesture's result: a point stays where it was let go.
 //
 // Threads: mouse frames come from level design's input (ld_select::OnMouseFrame), drawing from the present hook (ld_select::Draw), the
 // commands from the harness / editor link; one mutex. The terrain ray under the cursor runs on a worker thread as a post-sim game job

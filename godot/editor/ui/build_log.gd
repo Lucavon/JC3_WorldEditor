@@ -135,8 +135,8 @@ func show_action(label: String, tip: String = "") -> void:
 ## state: "run" | "ok" | "fail" | "warn" (needs a decision) | "" (neutral). A final state ends the running job: its card turns into the
 ## result (ok = success toast, fail = the error signal, warn = a warning toast with the header's extra button as its fix, "" = it just
 ## ends); without a running job a final state is posted as a message of that level. `result` = the message text when it should say more
-## than the header line ("" = msg).
-func set_banner(msg: String, state: String = "", result: String = "") -> void:
+## than the header line ("" = msg); `action` = the result's button {label, call} when it is not the header's extra one.
+func set_banner(msg: String, state: String = "", result: String = "", action: Dictionary = {}) -> void:
 	banner.text = msg
 	banner.tooltip_text = msg
 	if state == "run":
@@ -152,9 +152,9 @@ func set_banner(msg: String, state: String = "", result: String = "") -> void:
 		return
 	var said := result if result != "" else msg
 	if job_id != 0:
-		_end_job(said, state)
+		_end_job(said, state, action)
 	elif messages != null and state != "":
-		messages.post(STATE_LEVEL[state], said)
+		messages.post(STATE_LEVEL[state], said, {"action": action} if not action.is_empty() else {})
 
 
 ## Steps that started and have not ended (a crashed build leaves its failing step here).
@@ -190,13 +190,15 @@ func begin(title: String, quiet: bool = false) -> void:
 	set_process(true)
 
 
-func _end_job(msg: String, state: String) -> void:
+func _end_job(msg: String, state: String, action: Dictionary = {}) -> void:
 	var id := job_id
 	job_id = 0
 	if messages == null or id == 0:
 		return
 	var opts := {}
-	if action_btn.visible and action_btn.text != "":
+	if not action.is_empty():
+		opts["action"] = action
+	elif action_btn.visible and action_btn.text != "":
 		opts["action"] = {"label": action_btn.text, "call": func() -> void: action_pressed.emit()}
 	messages.end_job(id, STATE_LEVEL.get(state, Messages.INFO), msg, opts)
 

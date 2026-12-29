@@ -82,6 +82,8 @@ Ghost g_ghost;
 uint64_t g_ghostAt = 0;
 int g_placed = 0;
 std::deque<Recent> g_recent;
+std::vector<pl::LinePoint> g_line;  // the road being drawn, as the editor sends it (`place line`)
+bool RoadLocked() { return g_cur.kind == "road"; }  // the picked entry is a road type: clicks are its points (g_m held)
 
 // cursor
 bool g_virtual = false;
@@ -192,6 +194,7 @@ void EndLocked(bool notify) {
     g_phase = Phase::kIdle;
     g_ghost.valid = false;
     g_stroke = Stroke();  // a stroke that was not released is dropped
+    g_line.clear();
     g_actions.erase(std::remove_if(g_actions.begin(), g_actions.end(), [](const Action& a) { return a.a == Act::kPlace; }), g_actions.end());
     if (was && notify) Event(StateEvent(false));
 }
@@ -200,6 +203,7 @@ void StartPlaceLocked(const pl::Entry& e) {
     g_cur = e;
     g_phase = Phase::kPlace;
     g_ghost.valid = false;
+    g_line.clear();
     live_objects::SetPickSkipTrees(true);
     ClosePanelLocked();
     g_placed = 0;
@@ -309,6 +313,7 @@ void DoPlace() {
             return;
         }
         first = g_ghost, cur = g_cur, align = g_align, scatter = g_scatter, random_turn = g_random;
+        if (RoadLocked()) align = scatter = random_turn = false;  // one point per click
         fov = g_viewFov, vw = static_cast<float>(g_w), vh = static_cast<float>(g_h);
         cu = g_virtual ? g_vu : g_cu, cv = g_virtual ? g_vv : g_cv;
     }
@@ -360,6 +365,7 @@ void DoPlace() {
     std::string items;
     for (size_t i = 0; i < all.size(); ++i) items += (i ? "," : "") + ItemJson(all[i]);
     Event("{\"ev\":\"place\",\"act\":\"add\",\"kind\":\"" + sel::Esc(cur.kind) + "\",\"key\":\"" + sel::Esc(cur.key) + "\",\"items\":[" + items + "]}");
+    if (cur.kind == "road") return;  // (the editor answers with the line)
     {
         std::lock_guard<std::mutex> l(g_m);
         for (const Ghost& g : all) RememberRecent(g, cur);
@@ -680,7 +686,7 @@ void Worker() {
                 std::lock_guard<std::mutex> l(g_m);
                 if (g_phase == Phase::kPlace) {
                     if (h.ok) {
-                        g_ghost = MakeGhost(h, g_cur, g_yaw, g_align, g_ctrl, g_shift);
+                        g_ghost = MakeGhost(h, g_cur, g_yaw, g_align && !RoadLocked(), g_ctrl, g_shift);
                         g_ghostAt = Now();
                     } else {
                         g_ghost.valid = false;
@@ -717,14 +723,14 @@ struct Strip {
     float x0, y0, x1, y1;
 };
 
-Strip MakeStrip(float w, float h, float u, Phase ph, char* keybuf) {
+Strip MakeStrip(float w, float h, float u, Phase ph, char* keybuf) {  // (g_m held)
     Strip s{};
     snprintf(keybuf, 16, "%c", Cfg().key > 32 && Cfg().key < 127 ? Cfg().key : 'O');
     static char t0[24];
     snprintf(t0, sizeof t0, "PLACE (%s)", keybuf);
     s.text[kBtnPlace] = t0, s.text[kBtnGrab] = "GRAB (G)", s.text[kBtnAlign] = "ALIGN (N)", s.text[kBtnScatter] = "SCATTER (X)", s.text[kBtnRandom] = "RANDOM TURN (T)", s.text[kBtnBrush] = "BRUSH (P)", s.text[kBtnEnd] = "DONE (ESC)";
     s.shown[kBtnPlace] = s.shown[kBtnGrab] = ph == Phase::kIdle;
-    s.shown[kBtnAlign] = s.shown[kBtnScatter] = s.shown[kBtnRandom] = s.shown[kBtnBrush] = ph == Phase::kPlace;
+    s.shown[kBtnAlign] = s.shown[kBtnScatter] = s.shown[kBtnRandom] = s.shown[kBtnBrush] = ph == Phase::kPlace && !RoadLocked();
     s.shown[kBtnEnd] = ph != Phase::kIdle;
     const float cw = 6 * u, pad = 4 * u, bh = 7 * u + 2 * pad;
     float total = 0;
@@ -874,6 +880,8 @@ std::vector<HdBtn> StripButtons(float* total, char* placeKey) {
     if (g_phase == Phase::kIdle) {
         v.push_back({"Place", placeKey, kBtnPlace, g_panel, 0});
         v.push_back({"Grab", "G", kBtnGrab, false, 0});
+    } else if (g_phase == Phase::kPlace && RoadLocked()) {
+        v.push_back({"Done", "Esc", kBtnEnd, false, 0});
     } else if (g_phase == Phase::kPlace) {
         v.push_back({"Align", "N", kBtnAlign, g_align, 0});
         v.push_back({"Scatter", "X", kBtnScatter, g_scatter, 0});
@@ -891,6 +899,8 @@ std::vector<HdBtn> StripButtons(float* total, char* placeKey) {
     *total = t + 6;
     return v;
 }
+
+float HintWidth() { return RoadLocked() ? 720.0f : 600.0f; }  // of the strip's line of text
 
 std::string DimsText(const pl::Entry& e) {
     if (!e.has_box) return "";
@@ -1004,13 +1014,13 @@ void PaintStrip(hd::Canvas& c) {
     char pk[8];
     const std::vector<HdBtn> btns = StripButtons(&total, pk);
     const float hintH = g_phase == Phase::kPlace && !g_panel ? 24.0f : 0.0f;
-    const float width = hintH > 0 ? std::max(total, 600.0f) : total;
+    const float width = hintH > 0 ? std::max(total, HintWidth()) : total;
     const Box bar{0, 0, width, 46 + hintH};
     c.Shadow(bar, 10, 10, hd::Color{0, 0, 0, 0.5f});
     c.Fill(bar, hd::WithAlpha(hd::tok::panel, 0.96f), 10);
     c.Stroke(bar, hd::tok::border, 1, 10);
     if (hintH > 0) {
-        c.Text(Box{0, 4, width, hintH - 2}, "Click place  \xC2\xB7  Wheel or R turn  \xC2\xB7  Shift / Ctrl snap  \xC2\xB7  Right click or Esc done", hd::TextStyle{12, 400}, hd::tok::dim, hd::Align::Center);
+        c.Text(Box{0, 4, width, hintH - 2}, RoadLocked() ? "Click add a point  \xC2\xB7  Click the first point close the loop  \xC2\xB7  Backspace remove the last  \xC2\xB7  Right click or Esc done" : "Click place  \xC2\xB7  Wheel or R turn  \xC2\xB7  Shift / Ctrl snap  \xC2\xB7  Right click or Esc done", hd::TextStyle{12, 400}, hd::tok::dim, hd::Align::Center);
     }
     float x = (width - total) * 0.5f + 12;
     for (const HdBtn& b : btns) {
@@ -1194,6 +1204,11 @@ bool OnKeyEdge(int vk, bool ctrl, bool shift, bool alt) {
         Wake();
         return true;
     }
+    if (g_phase == Phase::kPlace && RoadLocked()) {  // (nothing to turn or scatter)
+        if (vk != pl::kVkBack) return false;
+        Event("{\"ev\":\"place\",\"act\":\"back\"}");
+        return true;
+    }
     if (g_phase == Phase::kPlace) {
         if (vk == 'R') {
             g_yaw = pl::Wrap360(g_yaw + (shift ? -1.0f : 1.0f) * Cfg().rotate_step);
@@ -1234,7 +1249,7 @@ bool OnWheel(float wheel, bool alt) {
         PageLocked(wheel > 0 ? -1 : 1);
         return true;
     }
-    if (g_phase == Phase::kPlace && !alt) {
+    if (g_phase == Phase::kPlace && !alt && !RoadLocked()) {
         float mv, rt;
         SnapSteps(g_ctrl, g_shift, &mv, &rt);
         const float step = rt > 0 ? rt : Cfg().rotate_step;
@@ -1301,7 +1316,7 @@ bool OnMouseFrame(const ld_select::MouseFrame& f, const gizmo::View* view) {
     }
     if (gizmo::BarContains(gizmo::MakeBarLayout(w, h), f.x, f.y)) return false;  // the icon bar is the gizmo's
     if (g_phase == Phase::kPlace) {
-        if (g_brush) {  // paint: the worker dabs around the cursor while the button is held
+        if (g_brush && !RoadLocked()) {  // paint: the worker dabs around the cursor while the button is held
             g_stroke.active = true;
             g_stroke.items.clear();
             g_stroke.last = 0;
@@ -1505,11 +1520,12 @@ void DrawHd(const gizmo::Canvas& c, const std::string& label, float labelX, floa
     char pk[8];
     const std::vector<HdBtn> btns = StripButtons(&total, pk);
     const float hintH = g_phase == Phase::kPlace && !g_panel ? 24.0f : 0.0f;
-    g_lStrip->SetSize(hintH > 0 ? std::max(total, 600.0f) : total, 46.0f + hintH);
+    g_lStrip->SetSize(hintH > 0 ? std::max(total, HintWidth()) : total, 46.0f + hintH);
     g_lStrip->SetAnchor(hd::Anchor::BottomCenter, 0, -14.0f * s);
     g_lStrip->SetVisible(true);
     uint64_t ss = 1469598103934665603ull;
     ss = Mix(ss, static_cast<uint64_t>(g_phase)), ss = Mix(ss, g_panel), ss = Mix(ss, g_align), ss = Mix(ss, g_scatter), ss = Mix(ss, g_random), ss = Mix(ss, static_cast<uint64_t>(g_hoverStrip + 2));
+    ss = Mix(ss, RoadLocked()), ss = Mix(ss, g_brush);
     static uint64_t lastStrip = 0;
     if (ss != lastStrip) lastStrip = ss, g_lStrip->Invalidate();
     // the label of the ghost
@@ -1559,10 +1575,38 @@ void Draw(gizmo::Canvas& c, const gizmo::View& view) {
     std::string hdLabel;
     float hdLabelX = 0, hdLabelY = 0;
     bool hdLabelLeft = false;
+    if (g_phase == Phase::kPlace && RoadLocked()) {  // the road so far, and on to the cursor
+        auto up = [](const float p[3], float out[3]) { out[0] = p[0], out[1] = p[1] + 0.4f, out[2] = p[2]; };
+        float a[3], b[3], sx, sy;
+        for (size_t i = 0; i < g_line.size(); ++i) {
+            up(g_line[i].p, a);
+            const bool last = i + 1 == g_line.size();
+            if (!last || (g_ghost.valid && !g_panel)) {
+                up(last ? g_ghost.hit : g_line[i + 1].p, b);
+                Line3(c, view, a, b, last ? 2.0f : 4.0f, last ? kGold : kGreen);
+            }
+            if (Proj(view, a, &sx, &sy)) gizmo::PenRing(c, sx, sy, 4 * u, 2.5f, i == 0 ? kText : kGreen);
+        }
+    }
     if ((g_phase == Phase::kPlace || g_phase == Phase::kCarry) && g_ghost.valid && !g_panel) {
         const Ghost& g = g_ghost;
         float sx, sy;
-        if (g_phase == Phase::kPlace) {
+        if (g_phase == Phase::kPlace && RoadLocked()) {
+            const float pin[3] = {g.hit[0], g.hit[1] + 4.0f, g.hit[2]};
+            Line3(c, view, g.hit, pin, 2.0f, kGold);
+            if (Proj(view, g.hit, &sx, &sy)) {
+                gizmo::PenRing(c, sx, sy, 5 * u, 2.0f, kGold);
+                char b[240], len[32] = "";
+                if (!g_line.empty()) snprintf(len, sizeof len, "   \xC2\xB7   %.0f m", pl::LineLength(g_line, g.hit));
+                snprintf(b, sizeof b, "%s   \xC2\xB7   %s%s", g_cur.label.c_str(), pl::LineClick(g_line, g.hit), len);
+                if (hd::Ready()) {
+                    hdLabel = b, hdLabelX = sx, hdLabelY = sy - 20.0f;
+                } else {
+                    snprintf(b, sizeof b, "%s  %.0f M", Upper(pl::LineClick(g_line, g.hit)).c_str(), pl::LineLength(g_line, g.hit));
+                    gizmo::PenLabel(c, sx - static_cast<float>(strlen(b)) * 3 * u, sy - 18 * u, b, kText);
+                }
+            }
+        } else if (g_phase == Phase::kPlace) {
             float m[16], box[6];
             pl::PoseMatrix(g.e, g.origin, m);
             if (g_cur.has_box) memcpy(box, g_cur.box, sizeof box);
@@ -1640,7 +1684,7 @@ void Draw(gizmo::Canvas& c, const gizmo::View& view) {
         Button(c, s.r[i], s.text[i], hot == i, on, u);
     }
     if (g_phase == Phase::kPlace && !g_panel) {
-        const std::string h1 = "CLICK: PLACE   WHEEL / R: TURN   N: ALIGN   X: SCATTER   T: RANDOM TURN   P: BRUSH (HOLD + DRAG)", h2 = "SHIFT / CTRL: SNAP   RIGHT CLICK / ESC: DONE";
+        const std::string h1 = RoadLocked() ? "CLICK: ADD A POINT   CLICK THE FIRST POINT: CLOSE THE LOOP   BACKSPACE: REMOVE THE LAST" : "CLICK: PLACE   WHEEL / R: TURN   N: ALIGN   X: SCATTER   T: RANDOM TURN   P: BRUSH (HOLD + DRAG)", h2 = "SHIFT / CTRL: SNAP   RIGHT CLICK / ESC: DONE";
         Text(c, (c.w - static_cast<float>(h1.size()) * 6 * u) * 0.5f, s.y0 - 20 * u, h1, kDim);
         Text(c, (c.w - static_cast<float>(h2.size()) * 6 * u) * 0.5f, s.y0 - 10 * u, h2, kDim);
     }
@@ -1667,11 +1711,11 @@ std::string StatusJson() {
              "{\"ok\":true,\"enabled\":%d,\"ld\":%d,\"phase\":\"%s\",\"panel\":%d,\"focus\":%d,\"search\":\"%s\",\"list\":%zu,\"total\":%d,\"offset\":%d,\"cats\":%zu,"
              "\"key\":\"%s\",\"yaw\":%.1f,\"align\":%d,\"scatter\":%d,\"random\":%d,\"brush\":%d,\"stroke\":%zu,\"placed\":%d,\"virtual\":%d,\"suppressed\":%d,"
              "\"ghost\":{\"valid\":%d,\"kind\":\"%s\",\"hit\":[%.3f,%.3f,%.3f],\"pos\":[%.3f,%.3f,%.3f],\"yaw\":%.1f,\"tilt\":%.1f,\"roll\":%.1f},"
-             "\"carry\":{\"active\":%d,\"waiting\":%d,\"oids\":%zu},\"row0\":[%.4f,%.4f],\"rows\":%d}",
+             "\"carry\":{\"active\":%d,\"waiting\":%d,\"oids\":%zu},\"line\":%zu,\"row0\":[%.4f,%.4f],\"rows\":%d}",
              Cfg().enabled ? 1 : 0, level_design::IsOn() ? 1 : 0, ph, g_panel ? 1 : 0, g_focus ? 1 : 0, sel::Esc(g_search.s).c_str(), g_list.size(), g_total, g_offset,
              g_cats.size(), sel::Esc(g_cur.key).c_str(), g_yaw, g_align ? 1 : 0, g_scatter ? 1 : 0, g_random ? 1 : 0, g_brush ? 1 : 0, g_stroke.items.size(), g_placed, g_virtual ? 1 : 0, g_suppressed ? 1 : 0,
              g_ghost.valid ? 1 : 0, g_ghost.kind, g_ghost.hit[0], g_ghost.hit[1], g_ghost.hit[2], g_ghost.origin[0], g_ghost.origin[1], g_ghost.origin[2],
-             g_ghost.e.yaw, g_ghost.e.tilt, g_ghost.e.roll, g_carry.active ? 1 : 0, g_carry.waiting ? 1 : 0, g_carry.oids.size(), row0u, row0v, g_panelRows);
+             g_ghost.e.yaw, g_ghost.e.tilt, g_ghost.e.roll, g_carry.active ? 1 : 0, g_carry.waiting ? 1 : 0, g_carry.oids.size(), g_line.size(), row0u, row0v, g_panelRows);
     return b;
 }
 
@@ -1681,10 +1725,17 @@ bool Num(const std::string& s, float* v) {
     return e != s.c_str() && !*e && std::isfinite(*v);
 }
 
+// The rest of a command line from word `first` on: a key or a text may hold spaces ("road:Asphalt 2 Lanes").
+std::string Words(const std::vector<std::string>& a, size_t first) {
+    std::string t;
+    for (size_t i = first; i < a.size(); ++i) t += (i > first ? " " : "") + a[i];
+    return t;
+}
+
 }  // namespace
 
 std::string Handle(const std::vector<std::string>& a) {
-    if (a.size() < 2) return Err("usage: place status|open|close|list|cats|notice|pick|yaw|align|scatter|cursor|click|at|grab|drop|cancel|end");
+    if (a.size() < 2) return Err("usage: place status|open|close|list|cats|notice|line|pick|yaw|align|scatter|cursor|click|at|grab|drop|cancel|end");
     const std::string& c = a[1];
     if (c == "status") return StatusJson();
     if (!Cfg().enabled) return Err("place_tool is disabled: [place_tool] enabled=0");
@@ -1724,6 +1775,13 @@ std::string Handle(const std::vector<std::string>& a) {
         g_cats = std::move(cats);
         return Ok();
     }
+    if (c == "line") {  // place line [X Y Z ...]: the road being drawn, as the editor has it now (no points = none)
+        std::vector<pl::LinePoint> v;
+        if (!pl::ParseLine(a, 2, &v)) return Err("place line [X Y Z ...]");
+        std::lock_guard<std::mutex> l(g_m);
+        g_line = std::move(v);
+        return Ok();
+    }
     if (c == "notice") {
         std::string t;
         for (size_t i = 2; i < a.size(); ++i) t += (i > 2 ? " " : "") + pl::Dec(a[i]);
@@ -1747,7 +1805,7 @@ std::string Handle(const std::vector<std::string>& a) {
     if (c == "pick" && a.size() >= 3) {  // place pick KEY: ask the editor for the entry, then start placing it
         {
             std::lock_guard<std::mutex> l(g_m);
-            g_pendingKey = a[2];
+            g_pendingKey = Words(a, 2);
         }
         SendQuery();  // takes g_m itself
         return Ok();
@@ -1802,8 +1860,7 @@ std::string Handle(const std::vector<std::string>& a) {
         return std::string("{\"ok\":true,\"used\":") + (used ? "true" : "false") + "}";
     }
     if (c == "type" && a.size() >= 3) {  // place type TEXT...: the characters as key edges (the search box path)
-        std::string t;
-        for (size_t i = 2; i < a.size(); ++i) t += (i > 2 ? " " : "") + a[i];
+        std::string t = Words(a, 2);
         int n = 0;
         for (char ch : t) {
             int vk = 0;

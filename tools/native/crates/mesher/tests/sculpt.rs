@@ -37,6 +37,7 @@ fn sampler<'a>(grid: &'a [f64], hf: &'a [f32], solid: Option<&'a dyn Solid>) -> 
         maps_z: 0.0,
         folds: None,
         solid,
+        view: None,
     }
 }
 

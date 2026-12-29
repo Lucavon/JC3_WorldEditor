@@ -8,6 +8,8 @@
 // live_terrain_math.h (one implementation for both features).
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <iterator>
 #include <cstdint>
 #include <cstring>
@@ -173,11 +175,23 @@ struct YEdit {
     uint32_t index = 0, y24 = 0;
 };
 
+// A record the file does not have (a plant that grows where the edit made room for it, or one whose object or turn changed): its place in the
+// layer's list after the edit (as the build's own list has it, so the result is that list byte for byte), the 24 bytes.
+struct Added {
+    uint32_t at = 0;
+    std::array<uint8_t, kInstanceSize> rec{};
+    bool operator==(const Added& o) const { return at == o.at && rec == o.rec; }
+};
+
 struct BlockEdit {
     int stream_lod = 0, tl = 0, tx = 0, tz = 0;
     uint32_t layer = 0, count = 0, base = 0;  // count / base = the file's records (zlib.crc32 of count x 24 bytes)
     std::vector<uint32_t> remove;
     std::vector<YEdit> y;
+    std::vector<Added> add;
+    bool has_bounds = false;                  // (always with `add`)
+    std::array<float, 6> bounds{};            // the layer's bounds after the edit (min, max; tile-local x / z, world y); else the file's
+    bool Empty() const { return remove.empty() && y.empty() && add.empty(); }  // the file's own list
 };
 
 struct VegPayload {
@@ -201,16 +215,53 @@ inline bool ValidY(uint32_t n, const std::vector<YEdit>& y, std::string* err) {
     return true;
 }
 
-// The layer's records after the edit: Y set on the given file indices (the byte above Y kept), then the removed ones taken out.
-inline std::vector<uint8_t> Result(const uint8_t* orig, uint32_t n, const std::vector<uint32_t>& remove, const std::vector<YEdit>& y) {
-    if (y.empty()) return Compact(orig, n, remove);
+// Added records: sorted by place, unique, each inside the list the edit makes (`left` = the file's records that stay).
+inline bool ValidAdd(uint32_t left, const std::vector<Added>& add, std::string* err) {
+    if (left + add.size() > kMaxInstances) return *err = "too many records", false;
+    for (size_t i = 0; i < add.size(); ++i) {
+        if (add[i].at >= left + add.size()) return *err = "add place " + std::to_string(add[i].at) + " is past the list", false;
+        if (i && add[i].at <= add[i - 1].at) return *err = "add places must be sorted and unique", false;
+    }
+    return true;
+}
+
+// The records `kept` with the added ones at their places.
+inline std::vector<uint8_t> WithAdded(std::vector<uint8_t> kept, const std::vector<Added>& add) {
+    if (add.empty()) return kept;
+    std::vector<uint8_t> out;
+    out.reserve(kept.size() + add.size() * kInstanceSize);
+    size_t from = 0;
+    for (const Added& a : add) {
+        const size_t upto = std::min(kept.size(), from + (a.at * kInstanceSize - out.size()));
+        out.insert(out.end(), kept.begin() + from, kept.begin() + upto);
+        out.insert(out.end(), a.rec.begin(), a.rec.end());
+        from = upto;
+    }
+    out.insert(out.end(), kept.begin() + from, kept.end());
+    return out;
+}
+
+// The layer's records after the edit: Y set on the given file indices (the byte above Y kept), then the removed ones taken out, then the added
+// ones put in.
+inline std::vector<uint8_t> Result(const uint8_t* orig, uint32_t n, const std::vector<uint32_t>& remove, const std::vector<YEdit>& y,
+                                   const std::vector<Added>& add = {}) {
+    if (y.empty()) return WithAdded(Compact(orig, n, remove), add);
     std::vector<uint8_t> tmp(orig, orig + static_cast<size_t>(n) * kInstanceSize);
     for (const YEdit& e : y) {
         uint8_t* r = tmp.data() + static_cast<size_t>(e.index) * kInstanceSize;
         const uint32_t v = (U32(r + 4) & 0xff000000u) | e.y24;
         memcpy(r + 4, &v, 4);
     }
-    return Compact(tmp.data(), n, remove);
+    return WithAdded(Compact(tmp.data(), n, remove), add);
+}
+
+// The added records only one of two edits has, wherever they stand in its list.
+inline std::vector<Added> ChangedAdded(const std::vector<Added>& a, const std::vector<Added>& b) {
+    auto rec = [](const Added& p, const Added& q) { return p.rec < q.rec; };
+    std::vector<Added> x = a, y = b, out;
+    std::sort(x.begin(), x.end(), rec), std::sort(y.begin(), y.end(), rec);
+    std::set_symmetric_difference(x.begin(), x.end(), y.begin(), y.end(), std::back_inserter(out), rec);
+    return out;
 }
 
 // The file indices whose record differs between edit A and edit B (removed in one only; Y different, unless removed in both): the
@@ -254,7 +305,8 @@ inline bool ParseIndexList(const am::Json* j, std::vector<uint32_t>* out) {
 }
 
 // VEG1 (JSON): {"format": "VEG1", "stroke": N, "blocks": [{"stream_lod", "tile": [tx, tz, tl], "layer": hex, "count", "base": hex | number,
-// "remove": [i, ...], "y": [[i, y24], ...]}]}. Every field checked; a block named twice is an error.
+// "remove": [i, ...], "y": [[i, y24], ...], "add": [[place, 6 x u32 (the 24 bytes)], ...], "bounds": [6] (needed by "add")}]}. Every field checked; a
+// block named twice is an error.
 inline bool ParseVeg(const std::vector<uint8_t>& file, VegPayload* p, std::string* err) {
     *p = VegPayload{};
     am::Json root;
@@ -298,6 +350,31 @@ inline bool ParseVeg(const std::vector<uint8_t>& file, VegPayload* p, std::strin
             }
             if (!ValidY(e.count, e.y, err)) return *err = at + *err, false;
         }
+        if (const am::Json* add = b.Get("add"); add && !(add->kind == am::Json::kArr && add->arr.empty())) {
+            if (add->kind != am::Json::kArr || add->arr.size() > kMaxInstances) return *err = at + "add must be an array", false;
+            for (const am::Json& r : add->arr) {
+                long long w[7];
+                bool ok = r.kind == am::Json::kArr && r.arr.size() == 7;
+                for (size_t i = 0; ok && i < 7; ++i) ok = am::Int(&r.arr[i], 0, i ? 0xffffffffLL : kMaxInstances - 1, &w[i]);
+                if (!ok) return *err = at + "add entries are [place, 6 x u32]", false;
+                Added q;
+                q.at = static_cast<uint32_t>(w[0]);
+                for (size_t i = 0; i < 6; ++i) {
+                    const uint32_t v32 = static_cast<uint32_t>(w[i + 1]);
+                    memcpy(q.rec.data() + 4 * i, &v32, 4);
+                }
+                e.add.push_back(q);
+            }
+            if (!ValidAdd(e.count - static_cast<uint32_t>(e.remove.size()), e.add, err)) return *err = at + *err, false;
+            if (!b.Get("bounds")) return *err = at + "add needs bounds", false;
+        }
+        if (const am::Json* bo = b.Get("bounds")) {
+            bool ok = bo->kind == am::Json::kArr && bo->arr.size() == 6;
+            for (size_t i = 0; ok && i < 6; ++i)
+                if ((ok = bo->arr[i].kind == am::Json::kNum && std::isfinite(bo->arr[i].num))) e.bounds[i] = static_cast<float>(bo->arr[i].num);
+            if (!ok) return *err = at + "bounds are 6 numbers", false;
+            e.has_bounds = true;
+        }
         for (const BlockEdit& o : p->blocks)
             if (SameBlock(o, e)) return *err = at + "the same block twice", false;
         p->blocks.push_back(std::move(e));
@@ -339,14 +416,17 @@ inline kept_rule::Keep Classify(uint32_t live_count, uint32_t live_crc, const Ke
 }
 
 // World box [x0, z0, x1, z1] of the records `idx` (file indices) of tile (tx, tz) at lod tl; false when idx is empty.
-inline bool BoxOf(const uint8_t* orig, const std::vector<uint32_t>& idx, int tx, int tz, int tl, double ox, double oz, double box[4]) {
-    if (idx.empty()) return false;
+inline bool BoxOf(const uint8_t* orig, const std::vector<uint32_t>& idx, int tx, int tz, int tl, double ox, double oz, double box[4],
+                  const std::vector<Added>& added = {}) {
+    if (idx.empty() && added.empty()) return false;
     box[0] = box[1] = 1e300, box[2] = box[3] = -1e300;
-    for (uint32_t i : idx) {
+    auto grow = [&](const uint8_t* rec) {
         double x, y, z;
-        WorldOf(Decode(orig + static_cast<size_t>(i) * kInstanceSize), tx, tz, tl, ox, oz, &x, &y, &z);
+        WorldOf(Decode(rec), tx, tz, tl, ox, oz, &x, &y, &z);
         box[0] = std::min(box[0], x), box[1] = std::min(box[1], z), box[2] = std::max(box[2], x), box[3] = std::max(box[3], z);
-    }
+    };
+    for (uint32_t i : idx) grow(orig + static_cast<size_t>(i) * kInstanceSize);
+    for (const Added& a : added) grow(a.rec.data());
     return true;
 }
 

@@ -14,9 +14,7 @@ var button: MenuButton
 var _recent_popup: PopupMenu
 var _confirm: ConfirmationDialog
 var _confirm_action := Callable()
-var _copy_dialog: ConfirmationDialog
-var _copy_edit: LineEdit
-var _copy_msg: Label
+var copy_dialog: CopyProjectDialog  ## File > Save as copy..., Duplicate in the project list
 var package_dialog: PackageDialog  ## File > Export map package... (docs/map-packages.md)
 var format_dialog: ConfirmationDialog  ## UP-5: a project of an older format (convert it) or one a newer editor converted (open its earlier copy)
 var _format_action := Callable()
@@ -24,7 +22,7 @@ var _conflict_dialog: ConfirmationDialog
 var _conflict_next := Callable()
 var _conflict_names: Array = []
 var _conflict_ok := {}  ## project name -> true once the user chose "keep both"
-var start_screen: StartScreen
+var list: ProjectList  ## PL: the page with every project (File > Projects...), also what a start without a project shows
 
 
 func setup(p_bp: BuildPlay) -> void:
@@ -36,8 +34,10 @@ func setup(p_bp: BuildPlay) -> void:
 	button.tooltip_text = "Save, new / open a project (a *.jc3proj folder)"
 	shell.bind_action("file.new", show_new, {"label": "New island...", "tooltip": "Make a new island project: where, how big, its base shape",
 		"keywords": ["island", "create", "project", "new project"]})
-	shell.bind_action("file.start_screen", show_start, {"label": "Start screen...", "tooltip": "New island, Open, Handbook and the recent projects",
-		"keywords": ["welcome", "recent"]})
+	shell.bind_action("file.start_screen", toggle_list, {"label": "Projects...", "icon": "folder",
+		"tooltip": "All your projects with a picture of each: open, export, duplicate or delete them, and take them out of the game",
+		"checked": func() -> bool: return shell.page() == ProjectList.PAGE,
+		"keywords": ["project list", "start screen", "welcome", "recent", "manage", "islands", "library", "overview"]})
 	shell.bind_action("file.open", show_open, {"label": "Open project...", "tooltip": "Open a *.jc3proj project folder"})
 	shell.bind_action("file.save_copy", show_copy, {"label": "Save as copy...", "tooltip": "Save the project under a new name and work on the copy"})
 	shell.bind_action("file.export_package", show_package, {"label": "Export map package...",
@@ -60,6 +60,7 @@ func setup(p_bp: BuildPlay) -> void:
 		"keywords": ["earth", "europe", "world", "window", "real", "map", "custom area", "project"]})
 	shell.add_action_item("File", "New island...", "file.new")
 	shell.add_action_item("File", "New Earth project...", "file.new_earth")
+	shell.add_action_item("File", "Projects...", "file.start_screen")
 	shell.add_action_item("File", "Open project...", "file.open")
 	_recent_popup = PopupMenu.new()
 	_recent_popup.name = "recent"
@@ -67,7 +68,6 @@ func setup(p_bp: BuildPlay) -> void:
 	m.add_submenu("File", "Recent", _recent_popup)
 	shell.add_action_item("File", "Save as copy...", "file.save_copy")
 	shell.add_action_item("File", "Export map package...", "file.export_package")
-	shell.add_action_item("File", "Start screen...", "file.start_screen")
 	m.add_separator("File")
 	shell.add_action_item("File", "Import Earth data...", "file.import_earth")
 	shell.add_action_item("File", "Import model...", "file.import_model")
@@ -101,7 +101,9 @@ func setup(p_bp: BuildPlay) -> void:
 	format_dialog = ConfirmationDialog.new()
 	format_dialog.confirmed.connect(func() -> void: _format_action.call())
 	main.add_child(format_dialog)
-	_build_copy_dialog()
+	copy_dialog = CopyProjectDialog.new()
+	copy_dialog.copy_requested.connect(_copy_requested)
+	main.add_child(copy_dialog)
 	package_dialog = PackageDialog.new()
 	package_dialog.export_requested.connect(_export_package)
 	main.add_child(package_dialog)
@@ -114,6 +116,8 @@ func setup(p_bp: BuildPlay) -> void:
 		_conflict_ok[bp.project_name()] = true
 		_conflict_next.call())
 	main.add_child(_conflict_dialog)
+	list = ProjectList.new()
+	list.setup(bp)
 
 
 # ---------------------------------------------------------------- Open / New / Recent
@@ -332,68 +336,49 @@ func guard_conflict(next: Callable) -> bool:
 
 
 func _conflict_uninstall() -> void:
+	remove_from_game(_conflict_names, _conflict_next, "then press Play again")
+
+
+## Takes mods out of the game (its profile and the files it put into the dropzone; projects and the published copies stay). `then` runs when
+## that went well. The game must be closed: `again` = what to do after closing it.
+func remove_from_game(names: Array, then: Callable = Callable(), again: String = "then try again") -> void:
+	if bp._busy():
+		return
 	var jobs: Array = [bp._status_job(func(running: bool) -> Variant:
 		if running:
-			bp._stop = {"kind": "fail", "msg": "Close the game first (it is running), then press Play again."}
+			bp._stop = {"kind": "fail", "msg": "Close the game first (it is running), %s." % again}
 			return {"stop": "fail"}
 		var ins: Array = []
-		for n: String in _conflict_names:
+		for n: String in names:
 			ins.append(BuildRunner.py_job("uninstall " + n, "tools/editor/build.py", ["uninstall", n]))
 		return {"insert": ins})]
 	bp._last_kind = "uninstall"
-	bp._ctx = {}
+	bp._ctx = {"names": names}
 	bp._stop = {}
-	bp._after_chain = _conflict_next
-	bp.log_pane.begin("Remove %s from the game" % ", ".join(_conflict_names))
+	bp._after_chain = then
+	bp.log_pane.begin("Remove %s from the game" % ", ".join(names))
 	bp.runner.start(jobs)
 
 
-# ---------------------------------------------------------------- U1: Save as copy, start screen
-
-func _build_copy_dialog() -> void:
-	_copy_dialog = ConfirmationDialog.new()
-	_copy_dialog.title = "Save as copy"
-	_copy_dialog.ok_button_text = "Copy and open"
-	var v := VBoxContainer.new()
-	_copy_dialog.add_child(v)
-	var l := Label.new()
-	l.text = "Name of the copy (lower-case letters, digits, _):"
-	v.add_child(l)
-	_copy_edit = LineEdit.new()
-	_copy_edit.custom_minimum_size.x = 360
-	_copy_edit.text_changed.connect(func(_t: String) -> void: _update_copy())
-	v.add_child(_copy_edit)
-	_copy_msg = Label.new()
-	_copy_msg.add_theme_font_size_override("font_size", 12)
-	_copy_msg.custom_minimum_size.x = 420
-	_copy_msg.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	v.add_child(_copy_msg)
-	_copy_dialog.confirmed.connect(_copy_confirmed)
-	bp.main.add_child(_copy_dialog)
-
+# ---------------------------------------------------------------- U1: Save as copy; PL: the project list
 
 func show_copy() -> void:
-	if bp._busy() or bp._no_project() or not bp._save_if_dirty():
-		return
-	_copy_edit.text = bp.project_name() + "_copy"
-	_update_copy()
-	_copy_dialog.popup_centered()
+	if not bp._busy() and not bp._no_project() and bp._save_if_dirty():
+		copy_dialog.open(bp.project_path(), bp.project_name(), BuildPlay.projects_dir(), true)
 
 
-func _update_copy() -> void:
-	var nm := _copy_edit.text.strip_edges()
-	var err := NewProjectDialog.name_error(nm, BuildPlay.projects_dir())
-	_copy_msg.text = NewProjectDialog.path_text(BuildPlay.projects_dir(), nm)
-	DialogReason.set_ok(_copy_dialog, err, nm == "")
+## PL: a copy of any project, next to the others in the projects folder; the open project stays open.
+func duplicate(path: String) -> void:
+	if not bp._busy() and (not bp.is_open(path) or bp._save_if_dirty()):
+		copy_dialog.open(path, ProjectCatalog.name_of(path), BuildPlay.projects_dir(), false)
 
 
-func _copy_confirmed() -> void:
-	var nm := _copy_edit.text.strip_edges()
-	var dst := BuildPlay.projects_dir().path_join(nm + ".jc3proj")
-	bp._last_kind = "copy"
+func _copy_requested(src: String, dst: String, nm: String, opens: bool) -> void:
+	DirAccess.make_dir_recursive_absolute(dst.get_base_dir())
+	bp._last_kind = "copy" if opens else "duplicate"
 	bp._ctx = {"new_path": dst}
-	bp.log_pane.begin("Save as copy: %s" % nm)
-	bp.runner.start([BuildRunner.py_job("copy to " + nm, "tools/editor/new_project.py", ["copy", bp.project_path(), dst, nm])])
+	bp.log_pane.begin(("Save as copy: %s" if opens else "Duplicate as %s") % nm)
+	bp.runner.start([BuildRunner.py_job("copy to " + nm, "tools/editor/new_project.py", ["copy", src, dst, nm])])
 
 
 # ---------------------------------------------------------------- Export map package (docs/map-packages.md)
@@ -401,27 +386,46 @@ func _copy_confirmed() -> void:
 func show_package() -> void:
 	if bp._busy() or bp._no_project():
 		return
-	package_dialog.open(bp.project_name())
+	package_dialog.open(bp.project_name(), bp.project_path())
+
+
+## PL: the same for any project, open or not.
+func export_project(path: String) -> void:
+	if not bp._busy():
+		package_dialog.open(ProjectCatalog.name_of(path), path)
 
 
 ## The chain: the same build as Build (F7; an unchanged project rebuilds nothing), then tools/editor/package.py. play_controller's
-## on_chain_finished calls package_finished for the result.
+## on_chain_finished calls job_finished for the result.
 func _export_package(o: Dictionary) -> void:
-	if bp._busy() or not bp._save_if_dirty():
+	var path := package_dialog.project_path
+	var here := path == "" or bp.is_open(path)
+	if bp._busy() or (here and not bp._save_if_dirty()):
 		return
+	var out := bp.build_dir() if here else ProjectCatalog.build_dir_of(path)
 	bp._last_kind = "package"
-	bp._ctx = {"package_json": bp.build_dir().path_join("work").path_join("package").path_join("result.json")}
+	bp._ctx = {"package_json": out.path_join("work").path_join("package").path_join("result.json")}
 	bp._stop = {}
 	DirAccess.make_dir_recursive_absolute(str(bp._ctx["package_json"]).get_base_dir())
 	if FileAccess.file_exists(bp._ctx["package_json"]):
 		DirAccess.remove_absolute(bp._ctx["package_json"])
 	bp.log_pane.begin("Export map package: %s" % o["name"])
-	bp.put_notes()
-	bp.runner.start([bp._build_job(), BuildRunner.py_job("export " + str(o["name"]), "tools/editor/package.py",
-		PackageDialog.args(bp.build_dir(), o, bp._ctx["package_json"]))])
+	if here:
+		bp.put_notes()
+	bp.runner.start([bp._build_job() if here else bp._other_build_job(path, package_dialog.project, out),
+		BuildRunner.py_job("export " + str(o["name"]), "tools/editor/package.py", PackageDialog.args(out, o, bp._ctx["package_json"]))])
 
 
-func package_finished() -> void:
+## PlayController: the chain of an export or a duplicate ended well.
+func job_finished(kind: String) -> void:
+	if kind == "package":
+		_package_finished()
+		return
+	bp.log_pane.set_banner("Made %s" % str(bp._ctx["new_path"]).get_file().get_basename(), "ok")
+	list.select_path(str(bp._ctx["new_path"]))
+
+
+func _package_finished() -> void:
 	var p := str(bp._ctx.get("package_json", ""))
 	var res: Variant = JSON.parse_string(FileAccess.get_file_as_string(p)) if FileAccess.file_exists(p) else null
 	if not res is Dictionary or not res.get("ok", false):
@@ -431,15 +435,17 @@ func package_finished() -> void:
 	for w: String in res.get("warnings", []):
 		bp.log_pane.append_line("warning: " + w, true)
 	var zip := str(res["zip"])
-	bp.log_pane.set_banner("Exported %s" % zip.get_file(), "warn" if not (res.get("warnings", []) as Array).is_empty() else "ok")
-	bp.ctx.messages.post(Messages.SUCCESS, PackageDialog.result_text(res),
-		{"action": {"label": "Show in folder", "call": func() -> void: OS.shell_show_in_file_manager(zip)}, "show": "output"})
+	bp.log_pane.set_banner("Exported %s" % zip.get_file(), "warn" if not (res.get("warnings", []) as Array).is_empty() else "ok",
+		PackageDialog.result_text(res), {"label": "Show in folder", "stays": true, "call": func() -> void: OS.shell_show_in_file_manager(zip)})
 
 
-## UI-12: the start screen (no project to open, or File > Start screen...): New island, Open, Handbook, the recent projects.
+## PL: the project list: the first thing to see without a project to open, else File > Projects...
 func show_start() -> void:
-	if start_screen == null:
-		start_screen = StartScreen.new()
-		start_screen.setup(bp.ctx, request_open)
-		bp.main.add_child(start_screen)
-	start_screen.open(load_recent())
+	list.show_page()
+
+
+func toggle_list() -> void:
+	if bp.ctx.shell.page() == ProjectList.PAGE:
+		list.close()
+	else:
+		list.show_page()

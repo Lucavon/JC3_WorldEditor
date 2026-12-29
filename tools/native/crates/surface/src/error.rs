@@ -28,6 +28,8 @@ pub enum Guard {
     SphereCentre = 9,
     /// `assert len(vbuf) // 8 <= 65535 and len(cm.verts) + len(ext) <= 65535`.
     VertexLimit = 10,
+    /// `X % of the sculpt texels more than 1 m off their surface`: the checker's rule (`jc3_core::solid::FAR_SHARE`), no guard of the Python writer.
+    SolidShare = 11,
 }
 
 impl Guard {
@@ -48,6 +50,7 @@ impl Guard {
             Guard::Buckets => "buckets exceed the vanilla limit",
             Guard::SphereCentre => "AssertionError: sphere centre",
             Guard::VertexLimit => "AssertionError: vertex count",
+            Guard::SolidShare => "off their surface",
         }
     }
 }

@@ -37,7 +37,8 @@ Usage (from workspace/):
         --live PATH=SHA1 (repeatable, RL-7): the running game already holds these bytes of PATH (the live road graph; a roads location .nl
         the live road worker's `roads_held` names, R2a): its reload
         command carries "unless" and `game_link.py sync` skips it when the installed file has them (the install, not <new>, decides
-        them: a profile may merge PATH).
+        them: a profile may merge PATH). --live-files FILE: the same for many files ({PATH: SHA1} JSON): the terrain patches the game shows
+        as the finished ones already (the editor's LiveBake): they are not re-streamed, and `s3d bake clear` goes out before the others are.
   python tools/editor/build.py finish-live [--root/--dropzone/--mods] [--force]   apply the deferred removals (after reload)
   python tools/editor/build.py uninstall <project> [--profile NAME] [same options]
         remove the project from the profile and merge (the published mod folder stays). --legacy: delete the F9 record's files.
@@ -454,7 +455,7 @@ def cmd_diff(argv):
 
 def cmd_plan(argv):
     """L1c: the live-sync plan of installing <new> over <old> (sync_plan.py): JSON for the editor + a readable summary."""
-    opts, pos = parse(argv, {"--json", "--locadd-dir"}, {"--jsonl", "--quiet"}, {"--live"})
+    opts, pos = parse(argv, {"--json", "--locadd-dir", "--live-files"}, {"--jsonl", "--quiet"}, {"--live", "--stand-in"})
     if len(pos) != 2:
         sys.exit(__doc__)
     live = {}
@@ -463,7 +464,11 @@ def cmd_plan(argv):
         if not rel or len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha.lower()):
             sys.exit("--live %r: PATH=SHA1 (a game path and the 40 hex digits of the bytes the running game holds)" % v)
         live[rel] = sha.lower()
-    doc = sync_plan.plan(pos[0], pos[1], opts.get("--locadd-dir"), live)
+    if opts.get("--live-files"):                              # (the finished terrain patches the game shows: LiveBake.plan_args)
+        with open(opts["--live-files"], encoding="utf-8") as f:
+            live.update(json.load(f))
+    doc = sync_plan.plan(pos[0], pos[1], opts.get("--locadd-dir"), live, patches_kept=bool(opts.get("--live-files")),
+                         stand_ins=opts.get("--stand-in", []))
     if opts.get("--json") == "-":
         print(json.dumps(doc, indent=1))
         return

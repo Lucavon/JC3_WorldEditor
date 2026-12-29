@@ -108,6 +108,25 @@ class TestPlanRules(Plan):
         self.assertEqual(doc["restart"], [])
         self.assertEqual(doc["deferred"], [])
 
+    def test_roads_that_left_the_build_lose_their_asphalt(self):
+        roads = PROPS.rsplit("/", 1)[0] + "/island_roads"
+
+        def objects(*oids, **other):
+            ents = {"ent_%d" % i: {"kind": "road", "objects": [{"oid": o, "class": "CRoadObject"}]} for i, o in enumerate(oids)}
+            return json.dumps({"entities": dict(ents, **other)}).encode()
+        lamp = {"kind": "prop", "objects": [{"oid": "0000000000ff", "class": "CRigidObject"}]}
+        doc = sync_plan.plan(*self.dirs({roads + ".nl": b"A", "objects.json": objects("00000000000a", "00000000000b", ent_l=lamp)},
+                                        {roads + ".nl": b"B", "objects.json": objects("00000000000b", "00000000000c")}))
+        self.assertEqual(self.cmds(doc), ["reload locations " + roads, "rl gone 00000000000a"], "after the reload: the road in its place is there first")
+        self.assertTrue(doc["commands"][1]["optional"] and doc["live"], "an older mod in the running game does not stop the sync")
+        doc = sync_plan.plan(*self.dirs({roads + ".nl": b"A", "objects.json": objects("00000000000a")}, {"objects.json": objects()}))
+        self.assertEqual(self.cmds(doc)[-1], "rl gone 00000000000a", "the last road: its location is not reloaded")
+        many = ["%012x" % (i + 1) for i in range(sync_plan.ROADS_PER_LINE + 1)]
+        doc = sync_plan.plan(*self.dirs({"objects.json": objects(*many)}, {"objects.json": objects()}))
+        self.assertEqual([len(c.split()) - 2 for c in self.cmds(doc)], [sync_plan.ROADS_PER_LINE, 1])
+        doc = sync_plan.plan(*self.dirs({PROPS + ".nl": b"A"}, {PROPS + ".nl": b"B", "objects.json": objects("00000000000a")}))
+        self.assertEqual(self.cmds(doc), ["reload locations " + PROPS], "an installed build without objects.json: nothing known")
+
     def test_global_maps_in_order(self):
         a = {"terrain/jc3/patches/patch_09_08_40.streampatch": b"1", "textures/landscape/horizon_3.ddsc": b"1",
              "terrain/global_heightfield.rawc": b"1", "global/roadgraph.roadgraphc": b"1",
@@ -210,6 +229,38 @@ class TestPlanRules(Plan):
         self.assertTrue(any("PDA" in n for n in doc["notes"]))
         doc = sync_plan.plan(*self.dirs(a, dict(a, **{"terrain/water_gerstner_mod.rawc": b"2"})))
         self.assertEqual([r["path"] for r in doc["restart"]], ["terrain/water_gerstner_mod.rawc"])
+
+    def test_wave_maps(self):
+        """The ocean's wave maps reload live when the running mod has `world water` (one command for the four files), else a restart says why."""
+        a = {p: b"1" for p in ("textures/water/water_mod.ddsc", "terrain/water_nvwaveworks_mod.rawc", "terrain/water_gerstner_mod.rawc",
+                               "terrain/nv_water_cull_mask.rawc")}
+        b = {p: b"2" for p in a}
+        doc = sync_plan.plan(*self.dirs(a, b))
+        self.assertEqual({r["path"] for r in doc["restart"]}, set(a))
+        self.assertTrue(all("world water" in r["reason"] for r in doc["restart"]))
+        asked = []
+        sync_plan.DLL_PROBE = lambda cmd: asked.append(cmd) or True
+        doc = sync_plan.plan(*self.dirs(a, b))
+        self.assertEqual((self.cmds(doc), doc["restart"], asked), (["world water"], [], ["water"]))
+        self.assertEqual(sorted(doc["commands"][0]["why"]), sorted(a))
+        a["x.txt"] = b"1"
+        doc = sync_plan.plan(*self.dirs(a, {"x.txt": b"1"}))        # an edit of vanilla land undone: vanilla's copies are back first
+        self.assertEqual([(c["cmd"], c["phase"]) for c in doc["commands"]], [("world water", "after_finish")])
+
+    def test_patches_shown_live(self):
+        """--live-files: a finished patch the game shows is not re-streamed; one that differs, or has gone, is; the game forgets the others it keeps."""
+        import hashlib
+        p = ["terrain/jc3/patches/patch_09_1%d_40.streampatch" % i for i in range(3)]
+        a, b = {f: b"1" for f in p}, {p[0]: b"2", p[1]: b"3", p[2]: b"1"}
+        sha = lambda v: hashlib.sha1(v).hexdigest()                 # noqa: E731
+        sync_plan.RESTREAM_PROBE = lambda: True
+        doc = sync_plan.plan(*self.dirs(a, b), live={p[0]: sha(b"2"), p[1]: sha(b"x")}, patches_kept=True)
+        self.assertEqual({c["path"]: c["action"] for c in doc["changed"] if c["path"] == p[0]}, {p[0]: "shown live"})
+        cmds = self.cmds(doc)
+        self.assertEqual(cmds[0], "s3d bake clear")
+        self.assertEqual([c for c in cmds[1:] if "restream" in c], ["lt restream 9 11 40"], cmds)
+        doc = sync_plan.plan(*self.dirs(a, {p[0]: b"2", p[1]: b"1", p[2]: b"1"}), live={p[0]: sha(b"2")}, patches_kept=True)
+        self.assertEqual(self.cmds(doc), ["s3d bake clear"])        # (every changed patch stands on screen: nothing blinks)
 
     def test_substring_note(self):
         a = {FOLDER + "island_church.nl": b"1", FOLDER + "island_church_fountain.nl": b"1"}

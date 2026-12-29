@@ -9,7 +9,7 @@ Usage (from workspace/):
       side, **row 0 = Z min**; prints one JSON line {ok, out, cols, rows, min, max, land, ms} (or {ok: false, error}).
   python tools/editor/heightsrc.py presets --out DIR [--n 64]
       every base-shape preset's parameters (terrain_shape.presets) and a thumbnail per preset (DIR/<preset>.npy, n², row 0 =
-      Z min, default parameters), one JSON line {ok, presets: {name: {about, params: {k: [default, min, max, meaning]},
+      Z min, default parameters), one JSON line {ok, presets: {name: {about, params: {k: [default, min, max, meaning, rules]},
       thumb}}}: the Shape page / section load this once.
 
 Per enabled island layer, into <BUILD_DIR>/editor/ (default: the project's build dir, project.json build.out or build/<name>):
@@ -168,7 +168,7 @@ def presets(out, n=64):
         p = os.path.join(out, "%s_%s.npy" % (name, tsh.key({"preset": name}, (1, 1), n)))
         if not os.path.exists(p):
             np.save(p, tsh.render({"preset": name}, (1, 1), n=n)[::-1].astype(np.float32))
-        res[name] = {"about": about, "params": {k: list(v) for k, v in tsh.params(name).items()}, "thumb": p.replace("\\", "/")}
+        res[name] = {"about": about, "params": {k: list(v) + [tsh.rules(k)] for k, v in tsh.params(name).items()}, "thumb": p.replace("\\", "/")}
     return {"ok": True, "presets": res}
 
 

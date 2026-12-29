@@ -43,17 +43,21 @@
 #include "features/live_veg.h"
 #include "features/live_veg_math.h"
 #include "features/patch_system.h"
+#include "features/sculpt3d_bake_math.h"
 #include "features/sculpt3d_live_math.h"
 #include "features/teleport.h"
+#include "features/vegx_scope_math.h"
 #include "features/world_reload.h"
 #include "features/world_size.h"
 #include "log.h"
+#include "parallel.h"
 
 namespace jc3mod::features::sculpt3d_live {
 namespace {
 
 namespace sm = jc3mod::sculpt3d_live_math;
 namespace lm = jc3mod::live_terrain_math;
+namespace bm = jc3mod::sculpt3d_bake_math;
 using namespace jc3mod::patch_system;
 using live_terrain::PatchObjects;
 
@@ -141,11 +145,13 @@ using PmConvertFn = int32_t (*)(const sm::PmIn*, sm::PmOut**);
 using PmFreeFn = void (*)(sm::PmOut*);
 using PmErrFn = uint32_t (*)(uint8_t*, uint32_t);
 using PmAbiFn = uint32_t (*)();
+using PmPreviewFn = int32_t (*)(const char*);
 struct Pm {
     HMODULE h = nullptr;
     PmConvertFn convert = nullptr;
     PmFreeFn free = nullptr;
     PmErrFn err = nullptr;
+    PmPreviewFn preview = nullptr;
     std::wstring path;
     std::string why;
 };
@@ -190,7 +196,8 @@ const Pm& LoadPm() {
         g_pm.convert = reinterpret_cast<PmConvertFn>(GetProcAddress(h, "pm_convert"));
         g_pm.free = reinterpret_cast<PmFreeFn>(GetProcAddress(h, "pm_free"));
         g_pm.err = reinterpret_cast<PmErrFn>(GetProcAddress(h, "pm_last_error"));
-        if (!abi || !g_pm.convert || !g_pm.free || !g_pm.err || abi() != sm::kPmAbi) {
+        g_pm.preview = reinterpret_cast<PmPreviewFn>(GetProcAddress(h, "pm_preview"));
+        if (!abi || !g_pm.convert || !g_pm.free || !g_pm.err || !g_pm.preview || abi() != sm::kPmAbi) {
             g_pm.convert = nullptr;
             FreeLibrary(h);
             tried += (tried.empty() ? "" : ", ") + Narrow(p) + " (wrong exports / ABI)";
@@ -244,6 +251,8 @@ struct Prepared {
     bool colour_only = false;  // LOD 10+ coloured from the build's LOD 10 colour grid: no material (as a 0 x 0 MaterialDuplex)
     bool mat_missing = false;  // LOD 9 submitted while its patch was not loaded: no material to carry, one default over the patch; the
                                // swap carries the file's materials when it goes in (WithFileMaterials)
+    std::string sha1;          // `s3d bake`: a finished patch, the arrays of the file the build makes of the live edit (that file's sha1); "" = a
+                               // converted mesh. Its rims are a file patch's: a live mesh beside it keeps its skirt
 };
 
 template <typename T>
@@ -273,7 +282,7 @@ struct SolveMemo {
 
 namespace {
 
-int32_t MemoSolve(void* u, uint64_t n, const double* b, const double* dv, double* d, double* nrm, double* res) {
+int32_t MemoSolve(void* u, uint64_t n, uint64_t nquads, const uint64_t* off, const double* b, const double* dv, double* d, double* nrm, double* res) {
     auto* s = static_cast<SolveMemo*>(u);
     std::lock_guard<std::mutex> l(s->m);
     const size_t n3 = 3 * static_cast<size_t>(n);
@@ -289,7 +298,7 @@ int32_t MemoSolve(void* u, uint64_t n, const double* b, const double* dv, double
         }
         return 0;
     }
-    const int32_t rc = s->fn(s->user, n, b, dv, d, nrm, res);
+    const int32_t rc = s->fn(s->user, n, nquads, off, b, dv, d, nrm, res);
     if (rc == 0) {
         s->b.assign(b, b + n3), s->dv.assign(dv, dv + n3), s->d.assign(d, d + n), s->nrm.assign(nrm, nrm + n3), s->res.assign(res, res + n);
         s->done = true;
@@ -358,7 +367,7 @@ bool Convert(const PatchMesh& m, uint32_t default_mat, uint32_t sides, Prepared*
     in.quad_tiles = m.quad_tiles, in.quad_solid = m.quad_solid;
     in.solve_fn = m.solve, in.solve_user = m.solve_user;
     in.ground_fn = m.ground;
-    if (m.old_xz && m.old_word && m.n_old) in.old_xz = m.old_xz, in.old_word = m.old_word, in.n_old = m.n_old;
+    if (m.old_xz && m.old_yn && m.old_word && m.n_old) in.old_xz = m.old_xz, in.old_yn = m.old_yn, in.old_word = m.old_word, in.n_old = m.n_old;
     in.bare = m.bare;
     sm::PmOut* o = nullptr;
     const int32_t rc = pm.convert(&in, &o);
@@ -415,8 +424,8 @@ PatchMesh View(const OwnedPatchMesh& o) {
     m.tris = o.tris.empty() ? nullptr : o.tris.data(), m.ntris = static_cast<uint32_t>(o.tris.size() / 3);
     m.quad_tiles = o.quad_tiles.empty() ? nullptr : o.quad_tiles.data();
     m.quad_solid = o.quad_solid.empty() ? nullptr : o.quad_solid.data();
-    if (o.old_xz && o.old_word && !o.old_word->empty() && o.old_xz->size() == 2 * o.old_word->size())
-        m.old_xz = o.old_xz->data(), m.old_word = o.old_word->data(), m.n_old = o.old_word->size();
+    if (o.old_xz && o.old_yn && o.old_word && !o.old_word->empty() && o.old_xz->size() == 2 * o.old_word->size() && o.old_yn->size() == o.old_xz->size())
+        m.old_xz = o.old_xz->data(), m.old_yn = o.old_yn->data(), m.old_word = o.old_word->data(), m.n_old = o.old_word->size();
     m.bare = o.bare.size() == m.nverts && m.nverts ? o.bare.data() : nullptr;
     if (o.solve) {
         m.solve_user = o.solve.get();
@@ -464,15 +473,16 @@ struct KeptSwap {
 };
 std::atomic<long long> g_kept_dropped{0};
 
-// The file version's digest: CRC-32 of the positions and the indices of a patch data object (what changes between two files).
-bool FileDigest(const uint8_t* d, uint32_t* crc) {
+// The file version's digest: CRC-32 of the positions and the indices of a patch data object (what changes between two files). file_positions: the
+// CRC of the file's positions when the object holds a height edit's instead (live_terrain::FilePositions; an edit leaves the indices alone).
+bool FileDigest(const uint8_t* d, uint32_t* crc, const uint32_t* file_positions = nullptr) {
     const int np = Rd<int>(d, sm::pd::kNumPositions), ni = Rd<int>(d, sm::pd::kNumIndices);
     const uint32_t isz = Rd<uint8_t>(d, sm::pd::kIndexTypeSize);
     if (np <= 0 || np > 4000000 || ni < 0 || ni > 16000000 || (isz != 2 && isz != 4)) return false;
-    std::vector<uint8_t> a(12ull * np), b(static_cast<size_t>(ni) * isz);
-    if (!SafeRead(Ptr(d, sm::pd::kPositions), a.data(), a.size()) || (!b.empty() && !SafeRead(Ptr(d, sm::pd::kIndices), b.data(), b.size())))
-        return false;
-    *crc = lm::Crc32(lm::Crc32(0, a.data(), a.size()), b.data(), b.size());
+    std::vector<uint8_t> a(file_positions ? 0 : 12ull * np), b(static_cast<size_t>(ni) * isz);
+    if (!a.empty() && !SafeRead(Ptr(d, sm::pd::kPositions), a.data(), a.size())) return false;
+    if (!b.empty() && !SafeRead(Ptr(d, sm::pd::kIndices), b.data(), b.size())) return false;
+    *crc = lm::Crc32(file_positions ? *file_positions : lm::Crc32(0, a.data(), a.size()), b.data(), b.size());
     return true;
 }
 std::map<std::tuple<int, int, int>, KeptSwap> g_kept_swap;  // g_lock
@@ -1129,6 +1139,26 @@ std::vector<LiftJob> g_lift;  // game thread (kPostSim) only
 std::atomic<long long> g_lifted{0};
 std::string g_last_lift;      // g_info_lock
 
+// The surfaces of LOD 9 patch (px, pz) out of the arrays the last swap put there (a finished patch comes without the mesh of a sculpted one).
+std::shared_ptr<const sm::ColumnMesh> ShownColumns(int px, int pz) {
+    std::shared_ptr<Prepared> p;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        if (auto it = g_kept_swap.find({9, px, pz}); it != g_kept_swap.end()) p = it->second.p;
+    }
+    if (!p) return nullptr;
+    const auto sq = world_size::WorldSquare();
+    const double ox = lm::PatchMin(px, 9, sq.origin_x), oz = lm::PatchMin(pz, 9, sq.origin_z);
+    std::vector<float> pos;
+    std::vector<uint32_t> tris;
+    const std::string bad = sm::DecodeMesh(9, ox, oz, p->positions.data(), p->npositions, p->vertices.data(), p->nrecords, p->indices.data(), p->index_size,
+                                           p->nindices, &pos, nullptr, &tris);
+    if (!bad.empty()) return LOG("sculpt3d_live: 9_%d_%d has no readable surfaces for the lift: %s", px, pz, bad.c_str()), nullptr;
+    auto cm = std::make_shared<sm::ColumnMesh>();
+    cm->Build(pos.data(), p->npositions, nullptr, 0, tris.data(), static_cast<uint32_t>(tris.size() / 3), ox, oz, 512.0);
+    return cm;
+}
+
 void LiftCheck() {
     if (g_lift.empty()) return;
     const uint64_t f = g_frame.load();
@@ -1149,6 +1179,7 @@ void LiftCheck() {
         auto it = g_live_mesh.find({px, pz});
         if (it != g_live_mesh.end()) cm = it->second;
     }
+    if (!cm) cm = ShownColumns(px, pz);
     if (!cm) return;
     std::vector<sm::ColumnMesh::Hit> hits;
     cm->Hits(p[0], p[2], &hits);
@@ -1335,9 +1366,31 @@ void UnqueueKept(const Batch& b) {
 }
 
 std::shared_ptr<Prepared> WithFileMaterials(const PatchObjects& o, const std::shared_ptr<Prepared>& p);  // below
+struct OldMat;  // below (CaptureOldMat)
+std::map<std::tuple<int, int, int>, std::shared_ptr<const OldMat>> g_old_mat;  // g_info_lock
+std::set<std::pair<int, int>> g_veg_dirty;  // patches whose plants follow the next quiet moment (VegWorker), g_info_lock
+std::atomic<long long> g_baked{0};          // finished patches swapped in
+
+// The finished patches of a batch the game does not hold (never loaded here, or not ready in time) leave it: they are kept and go in when their
+// patch streams in (KeptTick), as a kept swap does.
+void KeepUnloaded(uint8_t* ps, Batch& b) {
+    for (size_t i = b.patches.size(); i-- > 0;) {
+        const auto p = b.patches[i];
+        if (p->sha1.empty() || b.reapply) continue;
+        const PatchObjects o = live_terrain::FindPatchObjects(ps, p->lod, p->px, p->pz);
+        std::string why;
+        if (o.data && (b.waited + 1 < kNotReadyFrames || Ready(o, p->lod, &why))) continue;
+        std::lock_guard<std::mutex> l(g_lock);
+        KeptSwap& k = g_kept_swap[{p->lod, p->px, p->pz}];
+        k.p = p, k.data = nullptr, k.queued = false;
+        b.patches.erase(b.patches.begin() + static_cast<long long>(i));
+    }
+}
 
 void ProcessBatch(uint8_t* ps, Batch& b, bool* keep) {
     *keep = false;
+    KeepUnloaded(ps, b);
+    if (b.patches.empty()) return SetState(b.t, SwapState::kDone, "kept for the stream-in");
     const double t0 = NowMs();
     if (b.reapply) {
         std::lock_guard<std::mutex> l(g_lock);
@@ -1392,7 +1445,12 @@ void ProcessBatch(uint8_t* ps, Batch& b, bool* keep) {
     std::string notes;
     std::vector<uint32_t> base(b.patches.size(), 0);
     std::vector<char> has_base(b.patches.size(), 0);
-    for (size_t i = 0; i < b.patches.size(); ++i) has_base[i] = FileDigest(objs[i].data, &base[i]);
+    for (size_t i = 0; i < b.patches.size(); ++i) {
+        const Prepared& p = *b.patches[i];
+        uint32_t pos;
+        const bool edited = p.lod == 9 && live_terrain::FilePositions(p.px, p.pz, objs[i].data, &pos);
+        has_base[i] = FileDigest(objs[i].data, &base[i], edited ? &pos : nullptr);
+    }
     for (size_t i = 0; i < b.patches.size(); ++i) {
         std::string why;
         SwapIn(*b.patches[i], objs[i], ps, &built[i], b.t, &why);
@@ -1400,10 +1458,20 @@ void ProcessBatch(uint8_t* ps, Batch& b, bool* keep) {
         {
             const Prepared& pp = *b.patches[i];
             std::lock_guard<std::mutex> l(g_lock);
-            const bool first = !g_kept_swap.count({pp.lod, pp.px, pp.pz});
             KeptSwap& k = g_kept_swap[{pp.lod, pp.px, pp.pz}];
+            const bool first = !k.data && !k.has_base;  // (new, or a finished patch that waited for its stream-in)
             k.p = b.patches[i], k.data = built[i].data, k.transient = Rd<uint32_t>(built[i].data, sm::pd::kTransient), k.queued = false;
             if (first) k.base = base[i], k.has_base = has_base[i] != 0;  // what replaced on the first swap was the file
+        }
+        if (!b.patches[i]->sha1.empty()) {  // finished: nothing of the live mesh, its materials or a height edit's kept arrays is meant any more
+            const Prepared& pp = *b.patches[i];
+            {
+                std::lock_guard<std::mutex> l(g_info_lock);
+                g_old_mat.erase({pp.lod, pp.px, pp.pz});
+                if (pp.lod == 9) g_live_mesh.erase({pp.px, pp.pz}), g_veg_dirty.erase({pp.px, pp.pz});
+            }
+            if (pp.lod == 9) live_terrain::PatchReplaced(pp.px, pp.pz);
+            ++g_baked;
         }
         if (b.reapply) ++g_reapplied;
         if (b.patches[i]->lod == 9 && objs[i].phys) ++coll;
@@ -1430,7 +1498,7 @@ void KeptTick(uint8_t* ps) {
             if (k.queued) continue;
             const PatchObjects o = live_terrain::FindPatchObjects(ps, std::get<0>(key), std::get<1>(key), std::get<2>(key));
             if (!o.data) continue;  // not loaded
-            if (o.data == k.data && Rd<uint32_t>(o.data, sm::pd::kTransient) == k.transient) continue;  // ours
+            if (k.data && o.data == k.data && Rd<uint32_t>(o.data, sm::pd::kTransient) == k.transient) continue;  // ours
             std::string why;
             if (!Ready(o, std::get<0>(key), &why)) continue;  // streaming in: next time
             uint32_t now = 0;
@@ -1530,8 +1598,8 @@ void EnsureTicks() {
 // The loaded patch's own materials, captured once per patch from the file's version (forgotten by `s3d revert`):
 // - per control vertex (the MaterialDuplex texel under each vertex record, material A): a mesh without materials gets, per new vertex, the
 //   material of the nearest old vertex in X / Z (the vertex's own material: rock rules, plants, LOD 10 children);
-// - per MaterialDuplex texel its world X / Z and whole word (txz / tword): the converter gives each material texel of the new mesh the nearest
-//   file texel's word (jc3_core::matwords, as the bake's vanilla fill). Per vertex alone, every 2 x 2 material texels of a tile took one corner's
+// - per MaterialDuplex texel its world X / Z, its height and steepness, and its whole word (txz / tyn / tword): the converter gives each material
+//   texel of the new mesh the word of the file texel most like it (jc3_core::matwords, as the bake's vanilla fill). Per vertex alone, every 2 x 2 material texels of a tile took one corner's
 //   material A: the live patch showed the ground in squares until the settle (user report 2026-12-07).
 // LOD 10+ free their CPU material: dominant only.
 struct OldMat {
@@ -1541,10 +1609,10 @@ struct OldMat {
     std::vector<uint32_t> mat;
     std::map<std::pair<int, int>, std::vector<uint32_t>> grid;  // 32 m cells -> vertices
     std::shared_ptr<std::vector<double>> txz = std::make_shared<std::vector<double>>();      // 2 per texel, world
+    std::shared_ptr<std::vector<double>> tyn = std::make_shared<std::vector<double>>();      // 2 per texel: world Y, normal Y
     std::shared_ptr<std::vector<uint32_t>> tword = std::make_shared<std::vector<uint32_t>>();  // its duplex word
 };
 
-std::map<std::tuple<int, int, int>, std::shared_ptr<const OldMat>> g_old_mat;
 constexpr float kMatCell = 32.0f;
 
 // The capture itself, from a loaded patch's data object (patch-system thread): false when it has no usable material / mesh.
@@ -1620,7 +1688,13 @@ bool CaptureOldMat(const PatchObjects& o, int lod, int px, int pz, OldMat* om) {
             if (ni > 0 && ni < 12000000 && (isz == 2 || isz == 4)) {
                 std::vector<uint8_t> idx(static_cast<size_t>(ni) * isz);
                 if (SafeRead(Ptr(d, sm::pd::kIndices), idx.data(), idx.size()))
-                    sm::TexelWords(idx.data(), isz, ni, rec.data(), nr, om->x, om->z, aw, ah, dup, mw, mh, om->txz.get(), om->tword.get());
+                {
+                    std::vector<uint32_t> normal(static_cast<size_t>(aw) * ah);
+                    uint8_t* nt = Ptr(d, sm::pd::kNormal);
+                    if (!nt || Rd<uint32_t>(d, sm::pd::kNormal + sm::pd::kBufTotal) != 4 * normal.size() || !SafeRead(nt, normal.data(), 4 * normal.size())) normal.clear();
+                    sm::TexelWords(idx.data(), isz, ni, rec.data(), nr, om->x, om->y, om->z, aw, ah, normal, dup, mw, mh, om->txz.get(), om->tyn.get(),
+                                   om->tword.get());
+                }
             }
             return true;
     }
@@ -1643,6 +1717,7 @@ std::shared_ptr<const OldMat> ChildMaterials(int lod, int px, int pz) {
             om->z.insert(om->z.end(), c->z.begin(), c->z.end());
             om->mat.insert(om->mat.end(), c->mat.begin(), c->mat.end());
             om->txz->insert(om->txz->end(), c->txz->begin(), c->txz->end());
+            om->tyn->insert(om->tyn->end(), c->tyn->begin(), c->tyn->end());
             om->tword->insert(om->tword->end(), c->tword->begin(), c->tword->end());
             for (const auto& [cell, vs] : c->grid)
                 for (uint32_t i : vs) om->grid[cell].push_back(base + i);
@@ -1684,17 +1759,37 @@ std::vector<uint32_t> CarryMaterials(const OldMat& om, const float* pos, uint32_
 // not per tick), on its own thread; reads and writes are patch-system jobs. A set replaces the block's whole kept set, so a set another
 // feature kept on a block (roads' removals) is remembered and merged in. `s3d revert` gives a patch's plants back.
 constexpr long long kVegStroke = -3003;  // marks the sets this feature made (live_veg's `stroke`)
-std::set<std::pair<int, int>> g_veg_dirty;
 std::atomic<long long> g_veg_dirty_ms{0};
 struct Foreign {
     std::vector<uint32_t> remove;
     std::vector<live_veg_math::YEdit> y;
+    std::vector<live_veg_math::Added> add;
+    bool has_bounds = false;
+    std::array<float, 6> bounds{};
 };
 std::map<std::tuple<int, int, int, int, uint32_t>, Foreign> g_veg_foreign;  // block layer -> the set another feature kept there
 std::condition_variable g_veg_cv;
 std::atomic<long long> g_veg_runs{0}, g_veg_moved{0}, g_veg_removed{0}, g_veg_blocks{0};
 std::atomic<double> g_veg_last_ms{0};
 std::string g_veg_last;  // g_info_lock
+
+// `s3d bake`: the plants of finished patches, set once their swap is over (VegWorker: one writer of plants, so an estimate for the live mesh
+// that is still being made never lands on top): the sets against the files' records, and the rects whose ground plants change.
+struct BakedPlants {
+    live_veg_math::VegPayload pay;
+    std::vector<std::array<double, 4>> grass;
+};
+std::deque<BakedPlants> g_veg_baked;  // g_info_lock
+
+// Grass / small plants come from the ground's materials, sampled when a vegetation patch is generated: rebuild the vegetation patches meeting the
+// boxes (world_reload's `vegx 4` rect form: the engine's own reload walk, kept to the rects). "" = done, else the refusal.
+std::string RebuildGrass(const std::vector<std::array<double, 4>>& boxes) {
+    for (const std::string& vx : vegx_scope_math::Commands(boxes)) {
+        const std::string r = world_reload::Exec(vx);
+        if (r.find("\"ok\":true") == std::string::npos) return r.substr(0, 300);
+    }
+    return "";
+}
 
 void MarkVegDirty(int px, int pz) {
     {
@@ -1731,7 +1826,7 @@ std::string VegFollow(const std::set<std::pair<int, int>>& patches) {
         Foreign base;
         {
             std::lock_guard<std::mutex> l(g_info_lock);
-            if (L.kept && L.kept_stroke != kVegStroke) g_veg_foreign[key] = {L.kept_remove, L.kept_y};
+            if (L.kept && L.kept_stroke != kVegStroke) g_veg_foreign[key] = {L.kept_remove, L.kept_y, L.kept_add, L.kept_has_bounds, L.kept_bounds};
             else if (!L.kept) g_veg_foreign.erase(key);
             auto it = g_veg_foreign.find(key);
             if (it != g_veg_foreign.end()) base = it->second;
@@ -1739,44 +1834,48 @@ std::string VegFollow(const std::set<std::pair<int, int>>& patches) {
         std::set<uint32_t> rem(base.remove.begin(), base.remove.end());
         std::map<uint32_t, uint32_t> ys;
         for (const auto& y : base.y) ys[y.index] = y.y24;
-        for (uint32_t i = 0; i < L.count && (i + 1) * live_veg_math::kInstanceSize <= L.records.size(); ++i) {
-            const auto in = live_veg_math::Decode(&L.records[i * live_veg_math::kInstanceSize]);
+        auto verdict = [&](const uint8_t* rec) {  // (kPlantKeep where no live mesh lies)
             double x, y, z;
-            live_veg_math::WorldOf(in, L.tx, L.tz, L.tile_lod, sq.origin_x, sq.origin_z, &x, &y, &z);
+            live_veg_math::WorldOf(live_veg_math::Decode(rec), L.tx, L.tz, L.tile_lod, sq.origin_x, sq.origin_z, &x, &y, &z);
             const int px = static_cast<int>(floor((x - sq.origin_x) / 512.0)), pz = static_cast<int>(floor((z - sq.origin_z) / 512.0));
             auto m = live.find({px, pz});
-            if (m == live.end()) continue;
+            if (m == live.end()) return sm::kPlantKeep;
             m->second->Hits(x, z, &hits);
             const int v = sm::PlantVerdict(hits, y, move);
-            if (v == sm::kPlantRemove) rem.insert(i), ++removed;
-            else if (v >= 0) ys[i] = static_cast<uint32_t>(v), ++moved;
+            if (v == sm::kPlantRemove) ++removed;
+            else if (v >= 0) ++moved;
+            return v;
+        };
+        for (uint32_t i = 0; i < L.count && (i + 1) * live_veg_math::kInstanceSize <= L.records.size(); ++i) {
+            const int v = verdict(&L.records[i * live_veg_math::kInstanceSize]);
+            if (v == sm::kPlantRemove) rem.insert(i);
+            else if (v >= 0) ys[i] = static_cast<uint32_t>(v);
         }
         live_veg_math::BlockEdit b;
         b.stream_lod = L.stream_lod, b.tl = L.tile_lod, b.tx = L.tx, b.tz = L.tz, b.layer = L.layer, b.count = L.count, b.base = L.base;
         b.remove.assign(rem.begin(), rem.end());
         for (const auto& [i, y24] : ys) b.y.push_back({i, y24});
+        for (live_veg_math::Added a : base.add) {  // the finished patch's new plants: the same rule; behind the others (only the build knows their places)
+            const int v = verdict(a.rec.data());
+            if (v == sm::kPlantRemove) continue;
+            if (v >= 0) a.rec[4] = v & 0xff, a.rec[5] = v >> 8 & 0xff, a.rec[6] = v >> 16 & 0xff;
+            a.at = b.count - static_cast<uint32_t>(b.remove.size()) + static_cast<uint32_t>(b.add.size());
+            b.add.push_back(a);
+        }
+        b.has_bounds = base.has_bounds, b.bounds = base.bounds;
         // unchanged against what the block holds now: no write (no rebuild of its plants)
-        bool same = L.kept ? b.remove == L.kept_remove && b.y.size() == L.kept_y.size() : b.remove.empty() && b.y.empty();
+        bool same = L.kept ? b.remove == L.kept_remove && b.y.size() == L.kept_y.size() && live_veg_math::ChangedAdded(b.add, L.kept_add).empty() : b.Empty();
         for (size_t k = 0; same && k < b.y.size(); ++k) same = b.y[k].index == L.kept_y[k].index && b.y[k].y24 == L.kept_y[k].y24;
         if (!same) pay.blocks.push_back(std::move(b));
     }
     std::string r = "{\"ok\":true,\"blocks\":0}";
     if (!pay.blocks.empty()) r = live_veg::SetPayload(pay);
-    // grass / small plants come from the ground's materials, sampled when a vegetation patch is generated: rebuild every vegetation
-    // patch meeting the swapped squares (world_reload's `vegx 4` rect form: the engine's own reload walk, kept to the rects)
-    std::string vx = "vegx 4";
-    for (const auto& bx : boxes) {
-        char b[96];
-        snprintf(b, sizeof b, " %.1f %.1f %.1f %.1f", bx[0], bx[1], bx[2], bx[3]);
-        vx += b;
-    }
-    const std::string vr = world_reload::Exec(vx);
-    const bool vok = vr.find("\"ok\":true") != std::string::npos;
+    const std::string vr = RebuildGrass(boxes);
     g_veg_runs++, g_veg_moved = moved, g_veg_removed = removed, g_veg_blocks = static_cast<long long>(pay.blocks.size());
     g_veg_last_ms = NowMs() - t0;
     std::string out = "{\"ok\":true,\"patches\":" + Num(static_cast<long long>(patches.size())) + ",\"layers\":" +
                       Num(static_cast<long long>(layers.size())) + ",\"moved\":" + Num(moved) + ",\"removed\":" + Num(removed) + ",\"blocks\":" +
-                      Num(static_cast<long long>(pay.blocks.size())) + ",\"ms\":" + Ms(NowMs() - t0) + ",\"vegx\":" + (vok ? std::string("true") : Q(vr.substr(0, 300))) + ",\"set\":" + r + "}";
+                      Num(static_cast<long long>(pay.blocks.size())) + ",\"ms\":" + Ms(NowMs() - t0) + ",\"vegx\":" + (vr.empty() ? std::string("true") : Q(vr)) + ",\"set\":" + r + "}";
     {
         std::lock_guard<std::mutex> l(g_info_lock);
         g_veg_last = out;
@@ -1784,16 +1883,36 @@ std::string VegFollow(const std::set<std::pair<int, int>>& patches) {
     return out;
 }
 
+// The plants of the finished patches, all slices since the last run: the newest set of a block layer wins.
+void SetBakedPlants(std::deque<BakedPlants> todo) {
+    BakedPlants all;
+    std::map<std::tuple<int, int, int, int, uint32_t>, live_veg_math::BlockEdit> sets;
+    for (auto& t : todo) {
+        for (auto& e : t.pay.blocks) sets[{e.stream_lod, e.tl, e.tx, e.tz, e.layer}] = std::move(e);
+        all.grass.insert(all.grass.end(), t.grass.begin(), t.grass.end());
+        all.pay.stroke = t.pay.stroke;
+    }
+    for (auto& [k, e] : sets) all.pay.blocks.push_back(std::move(e));
+    std::string r;
+    if (!all.pay.blocks.empty() && (r = live_veg::SetPayload(all.pay)).find("\"refused\"") != std::string::npos)
+        LOG("sculpt3d_live: plants of finished patches: %s", r.substr(0, 400).c_str());
+    if (!all.grass.empty() && !(r = RebuildGrass(all.grass)).empty()) LOG("sculpt3d_live: grass of finished patches: %s", r.c_str());
+}
+
 void VegWorker() {
     for (;;) {
         std::set<std::pair<int, int>> todo;
+        std::deque<BakedPlants> baked;
         {
             std::unique_lock<std::mutex> l(g_info_lock);
             g_veg_cv.wait_for(l, std::chrono::milliseconds(150));
-            const bool quiet = NowMs() - static_cast<double>(g_veg_dirty_ms.load()) >= 400.0 && !g_queue_n.load() && !g_coll_n.load();
-            if (g_veg_dirty.empty() || !quiet) continue;
-            todo.swap(g_veg_dirty);
+            const bool swapping = g_queue_n.load() || g_coll_n.load();
+            const bool quiet = NowMs() - static_cast<double>(g_veg_dirty_ms.load()) >= 400.0 && !swapping;
+            if (!swapping) baked.swap(g_veg_baked);
+            if (quiet) todo.swap(g_veg_dirty);
         }
+        if (!baked.empty()) SetBakedPlants(std::move(baked));
+        if (todo.empty()) continue;
         if (!config::Get().sculpt3d_live.veg) continue;
         const std::string r = VegFollow(todo);
         if (r.find("\"ok\":true") == std::string::npos) LOG("sculpt3d_live: plants: %s", r.c_str());
@@ -1807,8 +1926,8 @@ void EnsureVegWorker() {
     std::call_once(once, [] { std::thread(VegWorker).detach(); });
 }
 
-// Per vertex: under a ceiling of this mesh, or with a normal y < 0.7 (the builder's rock class) (vertex normal from the mesh's own normals, else the
-// area-weighted faces) -> the rock material.
+// Per vertex: under a ceiling of this mesh (kRoofed), or with a normal y < 0.7 (kSteep, the builder's rock class; vertex normal from the mesh's own
+// normals, else the area-weighted faces) -> the rock material.
 void RockMaterials(const PatchMesh& m, uint32_t rock, std::vector<uint32_t>* mat, std::vector<uint8_t>* bare) {
     bare->assign(m.nverts, 0);
     const auto sq = world_size::WorldSquare();
@@ -1835,12 +1954,9 @@ void RockMaterials(const PatchMesh& m, uint32_t rock, std::vector<uint32_t>* mat
     }
     std::vector<sm::ColumnMesh::Hit> hits;
     for (uint32_t v = 0; v < m.nverts; ++v) {
-        bool r = ny[v] < 0.7f;  // the builder's rock class (terrain_gen.py: ny < 0.7)
-        if (!r) {
-            cm.Hits(m.pos[3ull * v], m.pos[3ull * v + 2], &hits);
-            r = sm::UnderRock(hits, m.pos[3ull * v + 1]);
-        }
-        if (r) (*mat)[v] = rock, (*bare)[v] = 1;
+        cm.Hits(m.pos[3ull * v], m.pos[3ull * v + 2], &hits);
+        const uint8_t r = sm::UnderRock(hits, m.pos[3ull * v + 1]) ? sm::kRoofed : ny[v] < 0.7f ? sm::kSteep : 0;  // (terrain_gen.py: ny < 0.7)
+        if (r) (*mat)[v] = rock, (*bare)[v] = r;
     }
 }
 
@@ -1861,7 +1977,7 @@ std::shared_ptr<Prepared> WithFileMaterials(const PatchObjects& o, const std::sh
     own->mat = CarryMaterials(*om, own->pos.data(), static_cast<uint32_t>(own->pos.size() / 3));
     const int rc = config::Get().sculpt3d_live.rock_mat;
     const uint32_t rock = rc > 0 ? static_cast<uint32_t>(rc) : rc == 0 ? om->rock : 0;
-    own->old_xz = om->txz, own->old_word = om->tword;
+    own->old_xz = om->txz, own->old_yn = om->tyn, own->old_word = om->tword;
     own->bare.clear();
     if (rock) RockMaterials(View(*own), rock, &own->mat, &own->bare);
     auto q = std::make_shared<Prepared>();
@@ -1877,6 +1993,8 @@ std::shared_ptr<Prepared> WithFileMaterials(const PatchObjects& o, const std::sh
     return q;
 }
 
+SwapTicket Enqueue(Batch b);
+
 SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
     if (!config::Get().sculpt3d_live.enabled) return *err = "[sculpt3d_live] enabled=0 in jc3mod.ini", 0;
     if (meshes.empty() || meshes.size() > 64) return *err = "1..64 patches per batch", 0;
@@ -1890,18 +2008,21 @@ SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
     for (const auto& m : meshes) in_batch.insert({m.lod, m.px, m.pz});
     {
         std::lock_guard<std::mutex> l(g_lock);
-        for (const auto& [k, v] : g_kept_swap) live.insert(k), kept[k] = v.p;
+        for (const auto& [k, v] : g_kept_swap)
+            if (v.p->sha1.empty()) live.insert(k), kept[k] = v.p;
         for (const auto& q : g_queue)
-            for (const auto& p : q.patches) live.insert({p->lod, p->px, p->pz});
+            for (const auto& p : q.patches)
+                if (p->sha1.empty()) live.insert({p->lod, p->px, p->pz});
     }
     live.insert(in_batch.begin(), in_batch.end());
-    for (const auto& m : meshes) {
-        if (m.lod != 9 && m.lod != 10) return *err = "LOD 9 or 10 only", 0;
-        if (m.nkeep) return *err = "keep_quads is not supported yet (send the whole patch mesh)", 0;
+    // one patch of the batch ready for the engine, or null with the reason
+    const auto prepare = [&live, skirt_on](const PatchMesh& m, std::string* err) -> std::shared_ptr<Prepared> {
+        if (m.lod != 9 && m.lod != 10) return *err = "LOD 9 or 10 only", nullptr;
+        if (m.nkeep) return *err = "keep_quads is not supported yet (send the whole patch mesh)", nullptr;
         PatchMesh mm = m;
         std::vector<uint32_t> carried;
         std::vector<uint8_t> bare;
-        std::shared_ptr<const std::vector<double>> old_xz;
+        std::shared_ptr<const std::vector<double>> old_xz, old_yn;
         std::shared_ptr<const std::vector<uint32_t>> old_word;
         uint32_t dm = 0;
         if (!m.mat) {
@@ -1912,9 +2033,9 @@ SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
             const int rc = config::Get().sculpt3d_live.rock_mat;
             const uint32_t rock = rc > 0 ? static_cast<uint32_t>(rc) : rc == 0 ? om->rock : 0;
             if (rock && !carried.empty() && m.lod == 9) RockMaterials(m, rock, &carried, &bare);
-            if (!carried.empty() && !om->tword->empty()) {  // texel by texel from the file (no squares); rock vertices keep theirs
-                old_xz = om->txz, old_word = om->tword;
-                mm.old_xz = old_xz->data(), mm.old_word = old_word->data(), mm.n_old = old_word->size();
+            if (!carried.empty() && !om->tword->empty()) {  // texel by texel from the file (no squares)
+                old_xz = om->txz, old_yn = om->tyn, old_word = om->tword;
+                mm.old_xz = old_xz->data(), mm.old_yn = old_yn->data(), mm.old_word = old_word->data(), mm.n_old = old_word->size();
                 mm.bare = bare.size() == m.nverts ? bare.data() : nullptr;
             }
         }
@@ -1927,7 +2048,7 @@ SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
         if (mm.tris) own->tris.assign(mm.tris, mm.tris + 3ull * mm.ntris);
         if (mm.quad_tiles) own->quad_tiles.assign(mm.quad_tiles, mm.quad_tiles + mm.nquads);
         if (mm.quad_solid) own->quad_solid.assign(mm.quad_solid, mm.quad_solid + mm.nquads);
-        own->old_xz = old_xz, own->old_word = old_word;
+        own->old_xz = old_xz, own->old_yn = old_yn, own->old_word = old_word;
         if (mm.bare) own->bare.assign(mm.bare, mm.bare + mm.nverts);
         if (mm.solve || mm.ground) {
             own->solve = std::make_shared<SolveMemo>();
@@ -1948,11 +2069,16 @@ SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
         if (!converted) {
             ++g_refused;
             *err = "patch " + Num(m.lod) + "_" + Num(m.px) + "_" + Num(m.pz) + ": " + *err;
-            return 0;
+            return nullptr;
         }
         p->mat_missing = m.lod == 9 && !m.mat && carried.empty();
-        b.patches.push_back(std::move(p));
-    }
+        return p;
+    };
+    std::vector<std::string> refused(meshes.size());
+    b.patches.resize(meshes.size());
+    const bool ran = ParallelFor(meshes.size(), [&](size_t i) { b.patches[i] = prepare(meshes[i], &refused[i]); });
+    for (size_t i = 0; i < meshes.size(); ++i)
+        if (!b.patches[i]) return *err = !ran && refused[i].empty() ? "exception in the converter (caught)" : refused[i], 0;
     // a swapped neighbour that has a skirt toward a patch of this batch: converted again without it, in the same batch (both rims are the
     // kernel's then: identical, no gap). Only when its sides change, so once per neighbour.
     for (const auto& [key, kp] : kept)
@@ -1984,6 +2110,13 @@ SwapTicket SubmitImpl(const std::vector<PatchMesh>& meshes, std::string* err) {
     }
     b.ms_convert = NowMs() - t0;
     g_last_convert_ms = b.ms_convert;
+    return Enqueue(std::move(b));
+}
+
+// Hands a batch to the patch-system tick; its ticket.
+SwapTicket Enqueue(Batch b) {
+    for (const auto& p : b.patches)
+        if (p->sha1.empty()) live_terrain::StampEdit(p->lod, p->px, p->pz);
     b.t = g_next_ticket.fetch_add(1);
     Ticket tk;
     tk.st.state = SwapState::kQueued;
@@ -2024,6 +2157,116 @@ void SkirtNeighbours(int px, int pz) {
     g_queue_n = static_cast<int>(g_queue.size());
 }
 
+bool ReadFile(const std::string& path, std::vector<uint8_t>* out, std::string* err) { return live_terrain::ReadPayloadFile(path, out, err); }
+
+template <typename T>
+std::vector<T> Typed(const bm::Span& s) {
+    std::vector<T> v(s.size / sizeof(T));
+    if (!v.empty()) memcpy(v.data(), s.p, v.size() * sizeof(T));
+    return v;
+}
+
+std::shared_ptr<Prepared> PrepareBaked(const bm::BakedPatch& b) {
+    auto q = std::make_shared<Prepared>();
+    Prepared& p = *q;
+    p.lod = b.lod, p.px = b.x, p.pz = b.z, p.sha1 = b.sha1;
+    p.index_size = static_cast<uint8_t>(b.index_size);
+    p.ntris = static_cast<uint32_t>(b.group_tri_indices.size), p.nindices = 3 * p.ntris;
+    p.nrecords = static_cast<uint32_t>(b.vertices.size / 8), p.npositions = static_cast<uint32_t>(b.positions.size / 12);
+    p.nquads = b.nquads, p.nbuckets = b.nbuckets;
+    p.indices = Typed<uint8_t>(b.indices), p.vertices = Typed<uint8_t>(b.vertices), p.positions = Typed<uint8_t>(b.positions);
+    p.quad_infos = Typed<uint8_t>(b.quad_infos), p.gti = Typed<uint8_t>(b.group_tri_indices), p.buckets = Typed<uint8_t>(b.cull_buckets);
+    p.tmap = Typed<uint8_t>(b.triangle_map), p.ssdf = Typed<uint8_t>(b.ssdf), p.collision = Typed<uint8_t>(b.collision);
+    p.tri_idx = Typed<uint32_t>(b.triangle_indices), p.normal = Typed<uint32_t>(b.normal), p.material = Typed<uint32_t>(b.material);
+    p.color = Typed<uint32_t>(b.color), p.prims = Typed<float>(b.primitives), p.indirection = Typed<float>(b.indirection);
+    p.quad_buffer = Typed<uint16_t>(b.quad_buffer), p.disp = Typed<uint16_t>(b.displacement), p.baked = Typed<uint16_t>(b.baked_displacement);
+    memcpy(p.bbox, b.bbox, sizeof p.bbox);
+    p.aw = b.aw, p.ah = b.ah, p.mw = b.mw, p.mh = b.mh, p.iw = b.iw, p.ih = b.ih;
+    p.colour_only = !b.material.size;
+    return q;
+}
+
+std::string StatusJson(SwapTicket t, const SwapStatus& s);
+
+// Waits for the render step (and the collision step) of a ticket up to 3 s, so the caller sees the result.
+std::string WaitFor(SwapTicket t) {
+    const ULONGLONG until = GetTickCount64() + 3000;
+    SwapStatus s;
+    do {
+        s = Status(t);
+        if (s.state == SwapState::kDone || s.state == SwapState::kRefused) break;
+        Sleep(5);
+    } while (GetTickCount64() < until);
+    return StatusJson(t, s);
+}
+
+// `s3d bake [seq=N] FILE [veg=FILE]`: finished patches (LTB1) in place of whatever the game shows there, all in one frame; veg (VEG1): their plants.
+// SEQ: the edit number (`s3d bake list`) they were made at: a patch edited since is left out ("skipped") with its plants, never set back.
+std::string Bake(const std::string& path, const std::string& veg, uint64_t seq) {
+    if (!config::GateOn(config::Gate::kLiveTerrainApply)) return Error(config::GateOff(config::Gate::kLiveTerrainApply));
+    EnsureTicks();
+    std::vector<uint8_t> bytes, vbytes;
+    std::string err;
+    std::vector<bm::BakedPatch> in;
+    BakedPlants plants;
+    if (!ReadFile(path, &bytes, &err) || !bm::ParseBake(bytes, &in, &err)) return Error(err);
+    if (!veg.empty() && (!ReadFile(veg, &vbytes, &err) || !live_veg_math::ParseVeg(vbytes, &plants.pay, &err))) return Error(err);
+    Batch b;
+    std::vector<std::pair<int, int>> beside;
+    std::string skipped;
+    for (const auto& q : in) {
+        if (live_terrain::EditedSince(q.lod, q.x, q.z, seq)) {
+            skipped += (skipped.empty() ? "[" : ",[") + Num(q.lod) + "," + Num(q.x) + "," + Num(q.z) + "]";
+            std::erase_if(plants.pay.blocks, [&](const auto& e) {  // the blocks of that patch's file
+                const int up = e.stream_lod - e.tl;
+                return e.stream_lod == q.lod && (e.tx >> up) == q.x && (e.tz >> up) == q.z;
+            });
+            continue;
+        }
+        b.patches.push_back(PrepareBaked(q));
+        plants.grass.insert(plants.grass.end(), q.grass.begin(), q.grass.end());
+        if (q.lod == 9) beside.push_back({q.x, q.z});
+    }
+    auto reply = [&](std::string r) { return r.insert(r.size() - 1, ",\"skipped\":[" + skipped + "]"); };
+    if (b.patches.empty()) return reply("{\"ok\":true,\"state\":\"done\"}");
+    const SwapTicket t = Enqueue(std::move(b));
+    if (config::Get().sculpt3d_live.veg && (!plants.pay.blocks.empty() || !plants.grass.empty())) {
+        EnsureVegWorker();
+        std::lock_guard<std::mutex> l(g_info_lock);
+        g_veg_baked.push_back(std::move(plants));
+    }
+    const std::string r = WaitFor(t);
+    if (config::Get().sculpt3d_live.skirt)  // a live mesh beside a finished patch meets a file's rim again
+        for (const auto& [x, z] : beside) SkirtNeighbours(x, z);
+    return reply(r);
+}
+
+// `s3d bake list`: what the game shows (or keeps for the stream-in): the finished patches with their files' sha1, and the live meshes; seq: the
+// number of the last edit; horizon: the terrain shadow maps it holds now (for `world horizon DIR`).
+std::string BakeList() {
+    std::string baked, live;
+    const uint64_t seq = live_terrain::EditSeq();
+    int slice[2];
+    world_reload::HorizonSlices(slice);
+    std::string horizon;
+    for (int k : slice)
+        if (k >= 0) horizon += (horizon.empty() ? "" : ",") + Num(k);
+    std::lock_guard<std::mutex> l(g_lock);
+    for (const auto& [k, v] : g_kept_swap) {
+        const std::string at = "[" + Num(std::get<0>(k)) + "," + Num(std::get<1>(k)) + "," + Num(std::get<2>(k));
+        if (v.p->sha1.empty()) live += (live.empty() ? "" : ",") + at + "]";
+        else baked += (baked.empty() ? "" : ",") + at + ",\"" + v.p->sha1 + "\"]";
+    }
+    return "{\"ok\":true,\"baked\":[" + baked + "],\"live\":[" + live + "],\"seq\":" + Num(static_cast<long long>(seq)) + ",\"horizon\":[" + horizon + "]}";
+}
+
+// `s3d bake clear`: the files hold the finished patches now (an install): what is shown stays, nothing is put back over a file any more.
+std::string BakeClear() {
+    std::lock_guard<std::mutex> l(g_lock);
+    const size_t n = std::erase_if(g_kept_swap, [](const auto& e) { return !e.second.p->sha1.empty(); });
+    return "{\"ok\":true,\"cleared\":" + Num(static_cast<long long>(n)) + "}";
+}
+
 const char* StateName(SwapState s) {
     switch (s) {
         case SwapState::kQueued: return "queued";
@@ -2042,8 +2285,6 @@ std::string StatusJson(SwapTicket t, const SwapStatus& s) {
            ",\"vertices\":" + Num(s.vertices) + "}";
 }
 
-bool ReadFile(const std::string& path, std::vector<uint8_t>* out, std::string* err) { return live_terrain::ReadPayloadFile(path, out, err); }
-
 std::string ReadPatchImpl(int lod, int px, int pz, OwnedPatchMesh* result) {
     auto shared = std::make_shared<OwnedPatchMesh>();
     std::string rep = RunOnPatchThread(
@@ -2061,31 +2302,9 @@ std::string ReadPatchImpl(int lod, int px, int pz, OwnedPatchMesh* result) {
                 return Error("arrays unreadable");
             const auto sq = world_size::WorldSquare();
             const double ox = lm::PatchMin(px, lod, sq.origin_x), oz = lm::PatchMin(pz, lod, sq.origin_z);
-            const double off[4][3] = {{-128, 1024, 65536}, {-256, 1536, 65535}, {-512, 3072, 65535}, {-1024, 6144, 65535}};
-            const double* xz = off[lod - 9];
             out->lod = lod, out->px = px, out->pz = pz;
-            out->pos.resize(3ull * np), out->nrm.resize(3ull * np);
-            for (int i = 0; i < np; ++i) {
-                uint16_t r[4];
-                int8_t dd[4];
-                memcpy(r, &pos[12ull * i], 8);
-                memcpy(dd, &pos[12ull * i + 8], 4);
-                out->pos[3ull * i] = static_cast<float>(r[0] * xz[1] / xz[2] + xz[0] + ox);
-                out->pos[3ull * i + 1] = static_cast<float>(r[1] * 4352.0 / 65535.0 - 128.0);
-                out->pos[3ull * i + 2] = static_cast<float>(r[2] * xz[1] / xz[2] + xz[0] + oz);
-                const double n[3] = {dd[0] / 127.0, dd[1] / 127.0, dd[2] / 127.0};
-                const double l = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                for (int a = 0; a < 3; ++a) out->nrm[3ull * i + a] = static_cast<float>(l > 1e-6 ? n[a] / l : (a == 1 ? 1.0 : 0.0));
-            }
-            out->tris.resize(static_cast<size_t>(ni));
-            for (int k = 0; k < ni; ++k) {
-                const uint32_t ri = isz == 2 ? *reinterpret_cast<const uint16_t*>(&idx[2ull * k]) : *reinterpret_cast<const uint32_t*>(&idx[4ull * k]);
-                if (ri >= static_cast<uint32_t>(nr)) return Error("index out of range");
-                uint32_t pi;
-                memcpy(&pi, &rec[8ull * ri], 4);
-                if (pi >= static_cast<uint32_t>(np)) return Error("record out of range");
-                out->tris[k] = pi;
-            }
+            const std::string bad = sm::DecodeMesh(lod, ox, oz, pos.data(), np, rec.data(), nr, idx.data(), isz, ni, &out->pos, &out->nrm, &out->tris);
+            if (!bad.empty()) return Error(bad);
             uint8_t* duplex = Ptr(d, sm::pd::kMaterial);
             const uint32_t n = Rd<uint32_t>(d, sm::pd::kMaterial + sm::pd::kBufTotal) / 4;
             uint32_t mat = 0;
@@ -2120,7 +2339,7 @@ std::string Stats() {
            ",\"pack_freed\":" + Num(g_pack_freed) + ",\"road_keeps\":" + Num(g_kept_roads) + "},\"faults\":" + Num(g_faults) +
            ",\"last_ms\":{\"convert\":" + Ms(g_last_convert_ms) + ",\"render\":" + Ms(g_last_render_ms) + ",\"collision\":" + Ms(g_last_coll_ms) +
            "},\"veg\":{\"runs\":" + Num(g_veg_runs) + ",\"moved\":" + Num(g_veg_moved) + ",\"removed\":" + Num(g_veg_removed) + ",\"blocks\":" +
-           Num(g_veg_blocks) + ",\"ms\":" + Ms(g_veg_last_ms) + "},\"kept_swaps\":" + Num(static_cast<long long>(g_kept_swap.size())) + ",\"reapplied\":" + Num(g_reapplied) + ",\"kept_dropped\":" + Num(g_kept_dropped) + ",\"skirt_quads\":" + Num(g_last_skirt) + ",\"solved_texels\":" + Num(g_solved_texels.load()) + ",\"solve_far\":" + Num(g_solve_far.load()) +
+           Num(g_veg_blocks) + ",\"ms\":" + Ms(g_veg_last_ms) + "},\"kept_swaps\":" + Num(static_cast<long long>(g_kept_swap.size())) + ",\"baked\":" + Num(g_baked) + ",\"reapplied\":" + Num(g_reapplied) + ",\"kept_dropped\":" + Num(g_kept_dropped) + ",\"skirt_quads\":" + Num(g_last_skirt) + ",\"solved_texels\":" + Num(g_solved_texels.load()) + ",\"solve_far\":" + Num(g_solve_far.load()) +
            ",\"last_solve_ms\":" + Ms(g_last_solve_ms.load()) + ",\"ground_texels\":" + Num(g_ground_texels.load()) + ",\"colour_texels\":" + Num(g_colour_texels.load()) +
            ",\"last_ground_ms\":" + Ms(g_last_ground_ms.load()) +
            ",\"lifted\":" + Num(g_lifted) + ",\"last_lift\":" +
@@ -2129,6 +2348,15 @@ std::string Stats() {
 
 }  // namespace
 
+bool LoadPreview(const std::string& path, std::string* err) {
+    const Pm& pm = LoadPm();
+    if (!pm.convert) return *err = pm.why, false;
+    if (pm.preview(path.c_str()) == 0) return true;
+    uint8_t b[400] = {};
+    pm.err(b, sizeof b);
+    return *err = std::string("jc3_patchmesh: ") + reinterpret_cast<const char*>(b), false;
+}
+
 SwapTicket Submit(const PatchMesh& mesh, std::string* err) { return SubmitBatch({mesh}, err); }
 
 SwapTicket SubmitBatch(const std::vector<PatchMesh>& meshes, std::string* err) {
@@ -2136,6 +2364,12 @@ SwapTicket SubmitBatch(const std::vector<PatchMesh>& meshes, std::string* err) {
     const SwapTicket t = SubmitImpl(meshes, &e);
     if (!t && err) *err = e;
     return t;
+}
+
+bool ShowsLiveMesh(int lod, int px, int pz) {
+    std::lock_guard<std::mutex> l(g_lock);
+    const auto it = g_kept_swap.find({lod, px, pz});
+    return it != g_kept_swap.end() && it->second.p->sha1.empty();
 }
 
 SwapStatus Status(SwapTicket t) {
@@ -2154,7 +2388,7 @@ bool ReadPatch(int lod, int px, int pz, OwnedPatchMesh* out, std::string* err) {
 }
 
 std::string Handle(const std::vector<std::string>& a) {
-    const char* usage = "usage: s3d swap FILE | s3d status [TICKET] | s3d read LOD PX PZ FILE | s3d revert LOD PX PZ | s3d stats";
+    const char* usage = "usage: s3d swap FILE | s3d bake [seq=N] FILE [veg=FILE] | s3d bake list | s3d bake clear | s3d status [TICKET] | s3d read LOD PX PZ FILE | s3d revert LOD PX PZ | s3d stats";
     if (a.size() < 2) return Error(usage);
     const std::string& c = a[1];
     if (c == "stats") return Stats();
@@ -2191,16 +2425,11 @@ std::string Handle(const std::vector<std::string>& a) {
         }
         const SwapTicket t = SubmitBatch(ms, &err);
         if (!t) return Error(err);
-        // wait for the render step (and the collision step) up to 3 s, so the harness sees the result
-        const ULONGLONG until = GetTickCount64() + 3000;
-        SwapStatus s;
-        do {
-            s = Status(t);
-            if (s.state == SwapState::kDone || s.state == SwapState::kRefused) break;
-            Sleep(5);
-        } while (GetTickCount64() < until);
-        return StatusJson(t, s);
+        return WaitFor(t);
     }
+    if (c == "bake" && a.size() == 3 && a[2] == "list") return BakeList();
+    if (c == "bake" && a.size() == 3 && a[2] == "clear") return BakeClear();
+    if (bm::BakeCommand q; c == "bake" && bm::ParseBakeCommand(a, 2, &q)) return Bake(q.path, q.veg, q.seq);
     if (c == "status") {
         if (a.size() >= 3) {
             const SwapTicket t = static_cast<SwapTicket>(_strtoui64(a[2].c_str(), nullptr, 10));
@@ -2224,6 +2453,7 @@ std::string Handle(const std::vector<std::string>& a) {
                Num(static_cast<long long>(m.tris.size() / 3)) + ",\"material\":" + Num(m.mat.empty() ? 0 : m.mat[0]) + "}";
     }
     if (c == "revert" && a.size() == 5) {
+        live_terrain::StampEdit(atoi(a[2].c_str()), atoi(a[3].c_str()), atoi(a[4].c_str()));
         {
             std::lock_guard<std::mutex> l(g_lock);
             g_kept_swap.erase({atoi(a[2].c_str()), atoi(a[3].c_str()), atoi(a[4].c_str())});
@@ -2315,7 +2545,7 @@ std::string Handle(const std::vector<std::string>& a) {
 
 bool Handles(const std::vector<std::string>& a) {
     if (a.size() < 2 || a[0] != "s3d") return false;
-    for (const char* c : {"swap", "status", "read", "revert", "stats", "origin", "probe", "veg", "ray"})
+    for (const char* c : {"swap", "bake", "status", "read", "revert", "stats", "origin", "probe", "veg", "ray"})
         if (a[1] == c) return true;
     return false;
 }

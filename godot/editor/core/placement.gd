@@ -119,6 +119,19 @@ static func is_island(doc: Document, layer: String) -> bool:
 	return e != null and e.kind == "layer" and str(e.props.get("kind", "island")) == "island"
 
 
+## An island layer the build makes (kind island, not switched off): the live feeds work on these.
+static func is_live_island(doc: Document, layer: String) -> bool:
+	return is_island(doc, layer) and bool(doc.get_entity(layer).props.get("enabled", true))
+
+
+## The first of them ("" = none).
+static func live_island(doc: Document) -> String:
+	for lid: String in doc.ids_of_kind("layer"):
+		if is_live_island(doc, lid):
+			return lid
+	return ""
+
+
 ## World rectangle (X/Z) an island layer covers.
 static func layer_rect(doc: Document, layer: String) -> Rect2:
 	return Rect2(Document.xz(doc.get_entity(layer).props.get("origin", [0, 0])), layer_cells(doc, layer) * CELL)

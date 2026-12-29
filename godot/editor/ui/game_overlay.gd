@@ -32,6 +32,7 @@ var live: LiveObjects  ## LM: moves built props in the game while you drag them 
 var spawner: LiveSpawn  ## LS: spawns added props in the game at once (a preview until the next Play)
 var terrain: LiveTerrain  ## LT-4: sculpt strokes reach the running game (LOD 9) through the DLL's `lt apply`
 var sculpt3d: LiveSculpt3d  ## S3D-E: 3D sculpt strokes of the game (undo history, project log, the tool row; core/live_sculpt3d.gd)
+var bake: LiveBake  ## the finished terrain patches in place of the quick live ones, once the edits pause (core/live_bake.gd)
 var roads: LiveRoads  ## RL-5: road edits reach the running game (the road objects through the DLL's `rl set`, the ground through `terrain`)
 var gs: GameSelection  ## GZ: in-game selection, gizmo edits, delete / undo from the game (core/game_selection.gd)
 var gp: GamePlace  ## S3D-P: in-game click-to-place, editor side (core/game_place.gd)
@@ -43,6 +44,10 @@ var ini_path := ""  ## tests point this at a temp copy
 var _last_redraw := 0
 var _was_following := false
 var messages: Messages  ## UI-2: where the services' notes and enable_link's failure go (null in bare tests)
+
+## Before a build of the project (PlayFlow.before_build): the processes behind the live terrain let go of the build's files (Windows cannot replace a mapped one).
+func release_build(done: Callable) -> void:
+	bake.release(func(_ok: bool, _why := "") -> void: roads.release(done))
 
 
 func setup(p_view: Control, p_doc: Document, ctx: EditorContext = null) -> void:
@@ -110,6 +115,11 @@ func setup(p_view: Control, p_doc: Document, ctx: EditorContext = null) -> void:
 		sculpt3d.announce_open.call_deferred()  # a journal replayed from a crashed session, unreadable log lines
 		sculpt3d.message.connect(_note)
 		sculpt3d.changed.connect(view.queue_redraw)
+		bake = LiveBake.new()  # the finished patches in place of the quick live ones
+		add_child(bake)
+		bake.setup(terrain)
+		bake.log_file = sculpt3d.log_of
+		bake.refused.connect(sculpt3d.on_patches_refused)
 		if view.has_method("add_layer"):
 			var s3_layer := Sculpt3dLayer.new()
 			view.add_layer(s3_layer)

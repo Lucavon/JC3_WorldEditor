@@ -12,9 +12,11 @@ enum Op { PAINT, ERASE, SMOOTH }
 
 const RATE := 0.25  # share added per dab at strength 1 (of the remaining room)
 const LUT_SIZE := 2048
+const NEW := "+"  ## before a look's name: that look's layer before it is made ("+forest"), for the questions about limits
 
 var layer := ""  ## the island layer
 var active := ""  ## the paint layer being painted ("" = none: the panel asks to add one)
+var ground: HeightChannel  ## the island's heights (the brush panel sets it): where a layer cannot grow (blocked_at); null = not asked
 var _doc: Document
 var _project_dir := ""
 var _op: Op = Op.PAINT
@@ -246,6 +248,11 @@ func end_stroke() -> Command:
 	return TileStroke.new(first, layer, parts, "Paint ground")
 
 
+## A stroke is being drawn (on the map or in the game: they share this channel).
+func in_stroke() -> bool:
+	return not _stroke_stores.is_empty()
+
+
 func cancel_stroke() -> void:
 	for st: TileStore in _stroke_stores:
 		st.cancel_stroke()
@@ -265,13 +272,126 @@ func shares_at(w: Vector2) -> Dictionary:
 	return out
 
 
+## Is there 3D-sculpted ground at a world point? Its height and slope are its own: the map's heights say nothing about them.
+func on_sculpt(w: Vector2) -> bool:
+	var st: Sculpt3dStore = _doc.sculpt3d.get(layer) if _doc != null else null
+	return st != null and st.cells().has(Vector2i((w / Sculpt3dStore.CELL).floor()))
+
+
+## PN: why paint layer `pid` changes nothing at a world point though it is painted there: {} = it grows (or the ground is not known), else
+## {kind: "steep" | "flat" | "low" | "high" | "water" | "pad" | "road", text}. The builder's own limits (terrain_paint.py: Slopes and Heights
+## of the layer with their fades, the sea, the ground of buildings and roads). On 3D-sculpted ground the builder takes the sculpt's own height
+## and slope (an arch over the sea grows a forest): nothing is claimed there from the heights under it, unless `seen` says what the surface is
+## like: {h: m above sea, slope: degrees, roof: rock over it (the builder keeps that ground bare)}, measured in the game (GamePaint).
+func blocked_at(w: Vector2, pid: String, looks_table: Dictionary, seen: Dictionary = {}) -> Dictionary:
+	if _doc == null or (not pid.begins_with(NEW) and not _doc.has_entity(pid)):
+		return {}
+	var known := ground != null and ground.src != null and ground.layer == layer
+	if not known and seen.is_empty():
+		return {}
+	var h := ground.height_at(w) if known else NAN
+	if known and is_nan(h):
+		return {"kind": "outside", "text": "outside the island"}
+	var sculpted := on_sculpt(w)
+	if known:
+		if h < 0.0 and not sculpted:
+			return {"kind": "water", "text": "under water"}
+		var lock := ground.locked_at(w)
+		if lock & HeightChannel.LOCK_PAD:
+			return {"kind": "pad", "text": "under a building's pad"}
+		if lock & HeightChannel.LOCK_ROAD:
+			return {"kind": "road", "text": "on a road"}
+	var measured := sculpted or not known
+	if measured:
+		if seen.is_empty():
+			return {}
+		if bool(seen.get("roof", false)):
+			return {"kind": "roof", "text": "under a roof of rock"}
+		h = float(seen["h"])
+		if h < 0.0:
+			return {"kind": "water", "text": "under water"}
+	var hr := limit_of(_doc, pid, "height", looks_table)
+	if h < hr.x - 2.5:
+		return {"kind": "low", "text": "too low (%d m, this layer starts at %d m)" % [roundi(h), roundi(hr.x)]}
+	if h > hr.y + 2.5:
+		return {"kind": "high", "text": "too high (%d m, this layer stops at %d m)" % [roundi(h), roundi(hr.y)]}
+	var sr := limit_of(_doc, pid, "slope", looks_table)
+	if sr.y >= 90.0 and sr.x <= 0.0:
+		return {}
+	var s := float(seen["slope"]) if measured else ground.slope_at(w)
+	if s > sr.y + 2.5:
+		return {"kind": "steep", "text": "too steep (%d°, this layer stops at %d°)" % [roundi(s), roundi(sr.y)]}
+	if s < sr.x - 2.5:
+		return {"kind": "flat", "text": "too flat (%d°, this layer starts at %d°)" % [roundi(s), roundi(sr.x)]}
+	return {}
+
+
+## A paint layer's `slope` / `height` limits: its own, else its look's (NEW + look: the look's).
+static func limit_of(doc: Document, pid: String, prop: String, looks_table: Dictionary) -> Vector2:
+	var p: Dictionary = {"look": pid.trim_prefix(NEW)} if pid.begins_with(NEW) else doc.get_entity(pid).props
+	var v = p.get(prop, (looks_table.get(str(p.get("look", "forest")), {}) as Dictionary).get(prop, [0, 90] if prop == "slope" else [-1152, 3200]))
+	return v if v is Vector2 else Vector2(float(v[0]), float(v[1]))
+
+
+## How much of a brush circle the layer cannot grow on: {share: 0..1, kind, text} (kind / text: the most frequent reason, as it is nearest
+## to the middle). 19 points: the middle, a ring at half the radius, a ring near the edge.
+func blocked_under(w: Vector2, radius: float, pid: String, looks_table: Dictionary) -> Dictionary:
+	var n := {}
+	var first := {}
+	var bad := 0
+	for i in 19:
+		var at := w
+		if i > 0:
+			var inner := i <= 6
+			at += Vector2.from_angle(TAU * (i - 1) / 6.0 if inner else TAU * (i - 7) / 12.0) * radius * (0.45 if inner else 0.85)
+		var b := blocked_at(at, pid, looks_table)
+		if b.is_empty():
+			continue
+		bad += 1
+		var k: String = b["kind"]
+		n[k] = int(n.get(k, 0)) + 1
+		if not first.has(k):
+			first[k] = b
+	var out := {"share": bad / 19.0, "kind": "", "text": ""}
+	var most := 0
+	for k: String in n:
+		if int(n[k]) > most:
+			most = n[k]
+			out["kind"] = k
+			out["text"] = first[k]["text"]
+	return out
+
+
+## The limit a layer has to lose to grow on ground that is `kind`: [prop, new value], [] when no limit of it is the reason (water, a road).
+static func without_limit(doc: Document, pid: String, kind: String, looks_table: Dictionary) -> Array:
+	var prop := "slope" if kind in ["steep", "flat"] else "height"
+	var v := limit_of(doc, pid, prop, looks_table)
+	match kind:
+		"steep":
+			return [prop, Vector2(v.x, 90.0)]
+		"flat":
+			return [prop, Vector2(0.0, v.y)]
+		"low":
+			return [prop, Vector2(-1152.0, v.y)]
+		"high":
+			return [prop, Vector2(v.x, 3200.0)]
+	return []
+
+
+## The words of the button (the game: of the key) that takes the limit away.
+static func allow_label(kind: String) -> String:
+	return {"steep": "Allow steep ground", "flat": "Allow flat ground"}.get(kind, "Allow any height")
+
+
 func readout(w: Vector2) -> String:
 	var sh := shares_at(w)
 	if sh.is_empty():
 		return "not painted (the island's own ground)" + ("" if active != "" else " · add a ground layer to paint")
 	var parts: Array = []
+	var table := looks()
 	for pid: String in sh:
-		parts.append("%s %d %%" % [_doc.display_name(pid), roundi(sh[pid] * 100.0)])
+		var b := blocked_at(w, pid, table)
+		parts.append("%s %d %%" % [_doc.display_name(pid), roundi(sh[pid] * 100.0)] + (", no effect here: %s" % b["text"] if not b.is_empty() else ""))
 	return " · ".join(parts)
 
 
@@ -316,9 +436,14 @@ func painted_area(pid: String) -> float:
 
 ## The looks catalogue (tools/editor/schema/constants/ground_looks.json): {name: {label, class | ground, slope, height, color, grows}}.
 static func looks() -> Dictionary:
-	var p := Paths.workspace().path_join("tools/editor/schema/constants/ground_looks.json")
-	var j = JSON.parse_string(FileAccess.get_file_as_string(p)) if FileAccess.file_exists(p) else null
-	return j["looks"] if j is Dictionary else {}
+	if _looks_table.is_empty():
+		var p := Paths.workspace().path_join("tools/editor/schema/constants/ground_looks.json")
+		var j = JSON.parse_string(FileAccess.get_file_as_string(p)) if FileAccess.file_exists(p) else null
+		_looks_table = j["looks"] if j is Dictionary else {}
+	return _looks_table
+
+
+static var _looks_table: Dictionary = {}  # read once: the hover asks for it on every move
 
 
 # --- internals -------------------------------------------------------------------------------

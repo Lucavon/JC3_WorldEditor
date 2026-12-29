@@ -56,6 +56,12 @@ static func use_dir(path: String) -> bool:
 					p["options"] = (lists[n] as Dictionary).get("options", [])
 					if (lists[n] as Dictionary).has("preview") and not p.has("preview"):  # R3-h: "music": the picker plays it
 						p["preview"] = lists[n]["preview"]
+				if p.has("sets_from"):  # `<file>.<key>`: each option puts its row of constants/<file>.json in force (value_when_unset)
+					var at := str(p["sets_from"]).split(".")
+					var table = _read(path.path_join("constants").path_join(at[0] + ".json"))
+					var rows: Dictionary = table.get(at[1], {}) if table is Dictionary else {}
+					for o: Dictionary in p["options"]:
+						o["sets"] = rows.get(o["value"], {})
 	return use_parsed(parsed)
 
 
@@ -255,6 +261,21 @@ static func same(a, b) -> bool:
 	if typeof(a) != typeof(b):
 		return false
 	return a == b
+
+
+## The value an unset field has: the one a preset field of the same `schema` puts in force (an enum option's `sets: {field: value}`, e.g. the
+## island's "Grows by itself", a paint layer's Look; `value_of(name)` = the entity's value or Absent), else the field's default. The builder reads the same table
+## (tools/editor/veg_preset.py).
+static func value_when_unset(schema: Array, value_of: Callable, def: Dictionary):
+	for d: Dictionary in schema:
+		if not d.get("options") is Array:
+			continue
+		for o in d["options"]:
+			if o is Dictionary and (o.get("sets", {}) as Dictionary).has(def["name"]):
+				var v = value_of.call(d["name"])
+				if same(default_value(d) if v is Absent else v, o["value"]):
+					return o["sets"][def["name"]]
+	return default_value(def)
 
 
 static func default_value(def: Dictionary):

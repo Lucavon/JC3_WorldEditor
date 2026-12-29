@@ -55,6 +55,7 @@ func test_window_rect() -> void:
 	check(r.position == Vector2i(-1900, 50), "a second monitor left of the main one: kept as it is")
 	check(ModelBrowser.window_rect(Rect2i(5, 5, 900, 600), Rect2i()) == Rect2i(5, 5, 900, 600), "unknown screen (headless): left alone")
 	check(ModelBrowser.window_rect(Rect2i(5, 5, 10, 10), screen).size == ModelBrowser.WINDOW_SIZE, "a degenerate remembered size: default")
+	check(ModelWindow.window_rect(Rect2i(), Rect2i(0, 0, 3840, 2112), 1.75).size == Vector2i(1750, 1260), "Interface scale 175 %: the default size grows with the content")
 
 
 func make_ui() -> Dictionary:

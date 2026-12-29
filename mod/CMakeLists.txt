@@ -39,6 +39,7 @@ add_library(jc3mod SHARED
     src/features/live_spawn.cpp
     src/features/place_tool.cpp
     src/features/ui_hd.cpp
+    src/features/sculpt3d_paint.cpp
     src/features/sculpt3d_tool.cpp
     src/features/ld_hd.cpp
     src/features/sculpt3d_live.cpp
@@ -207,6 +208,12 @@ add_executable(s3d_live_test tests/s3d_live_test.cpp)
 target_include_directories(s3d_live_test PRIVATE src)
 target_compile_options(s3d_live_test PRIVATE /W4 /permissive- /utf-8)
 add_test(NAME s3d_live_test COMMAND s3d_live_test)
+
+# Offline check of `world water`'s pure pieces (features/water_reload_math.h): the wave texture file's check, where the CPU maps go.
+add_executable(water_test tests/water_test.cpp)
+target_include_directories(water_test PRIVATE src)
+target_compile_options(water_test PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME water_test COMMAND water_test)
 
 # Offline check of the O6d pieces that need no game (features/light_reload_math.h): the dot blocks' reset before the light list
 # is read again, and the list check (synthetic files + the vanilla list from build/o6/raw when it exists).

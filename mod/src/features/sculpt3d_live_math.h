@@ -13,7 +13,7 @@
 namespace jc3mod::sculpt3d_live_math {
 
 // --- jc3_patchmesh.dll C ABI (tools/native/crates/patchmesh/src/capi.rs; keep in step, PM_ABI) ----------------------------------------
-constexpr uint32_t kPmAbi = 6;
+constexpr uint32_t kPmAbi = 9;
 struct PmIn {
     uint32_t abi;
     int32_t lod, px, pz;
@@ -36,18 +36,21 @@ struct PmIn {
     // ABI 3: the bake's tiles and sculpt flags per quad (or null), the texel solve (null: displacement 0)
     const uint8_t* quad_tiles;
     const uint8_t* quad_solid;
-    int32_t (*solve_fn)(void* user, uint64_t n, const double* b, const double* dv, double* d, double* nrm, double* res);
+    // (ABI 7: n texels of nquads quads, off = nquads + 1 offsets into them)
+    int32_t (*solve_fn)(void* user, uint64_t n, uint64_t nquads, const uint64_t* off, const double* b, const double* dv, double* d, double* nrm, double* res);
     void* solve_user;
     // ABI 4: the ground quads' texels (null: displacement 0 there), user = solve_user
     int32_t (*ground_fn)(void* user, uint32_t op, uint64_t n, uint64_t ntiles, const uint64_t* tile_off, double ox, double oz, const double* a,
                          const double* b, double* out);
     // ABI 6: the file's material texels (2 x n_old world x, z and n_old duplex words; null = none: one material per corner, squares) and
-    // per vertex 1 = keep its own material (rock), or null
+    // per vertex whether its material is meant (kRoofed, kSteep), or null
     const double* old_xz;
     const uint32_t* old_word;
     uint64_t n_old;
     const uint8_t* bare;
+    const double* old_yn;  // ABI 8: 2 x n_old world y and normal y
 };
+constexpr uint8_t kRoofed = 1, kSteep = 2;  // PmIn::bare: `mat` is the rock wanted under a ceiling / on a steep face
 struct PmOut {
     uint32_t abi, index_size, nindices, nrecords, npositions, nquads, ntris, nbuckets;
     const uint8_t* indices;
@@ -83,7 +86,7 @@ struct PmOut {
     double ground_ms;
     uint32_t colour_only, colour_texels;  // ABI 5: LOD 10+ coloured from the kernel's colour grid: build it without a material
 };
-static_assert(sizeof(PmIn) == 0xf8, "PmIn layout");
+static_assert(sizeof(PmIn) == 0x100, "PmIn layout");
 static_assert(offsetof(PmOut, bbox) == 0x68 && offsetof(PmOut, owner) == 0x100 && sizeof(PmOut) == 0x140, "PmOut layout");
 
 // --- STerrainStreamPatchDataInternal (0x560; final PDB, TerrainPatchDataInside 0x1410f8190) ---------------------------------------------
@@ -330,6 +333,41 @@ struct ColumnMesh {
     }
 };
 
+// --- a patch's arrays as the engine holds them -> a mesh in world metres ---------------------------------------------------------------
+// positions: 12 bytes each (u16 x, y, z over the patch, u16 0, i8 normal direction x 3, 0); records: 8 bytes each (u32 position, ...); indices: `isz` bytes
+// each, into the records. (ox, oz) = the patch's min corner. nrm may be null. "" = done, else what is wrong with the arrays.
+inline std::string DecodeMesh(int lod, double ox, double oz, const uint8_t* positions, size_t np, const uint8_t* records, size_t nr, const uint8_t* indices,
+                              int isz, size_t ni, std::vector<float>* pos, std::vector<float>* nrm, std::vector<uint32_t>* tris) {
+    static const double kOff[4][3] = {{-128, 1024, 65536}, {-256, 1536, 65535}, {-512, 3072, 65535}, {-1024, 6144, 65535}};
+    if (lod < 9 || lod > 12 || (isz != 2 && isz != 4)) return "lod or index size";
+    const double* xz = kOff[lod - 9];
+    pos->resize(3 * np);
+    if (nrm) nrm->resize(3 * np);
+    for (size_t i = 0; i < np; ++i) {
+        uint16_t r[4];
+        int8_t dd[4];
+        memcpy(r, positions + 12 * i, 8);
+        memcpy(dd, positions + 12 * i + 8, 4);
+        (*pos)[3 * i] = static_cast<float>(r[0] * xz[1] / xz[2] + xz[0] + ox);
+        (*pos)[3 * i + 1] = static_cast<float>(r[1] * 4352.0 / 65535.0 - 128.0);
+        (*pos)[3 * i + 2] = static_cast<float>(r[2] * xz[1] / xz[2] + xz[0] + oz);
+        if (!nrm) continue;
+        const double n[3] = {dd[0] / 127.0, dd[1] / 127.0, dd[2] / 127.0};
+        const double l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        for (int a = 0; a < 3; ++a) (*nrm)[3 * i + a] = static_cast<float>(l > 1e-6 ? n[a] / l : (a == 1 ? 1.0 : 0.0));
+    }
+    tris->resize(ni);
+    for (size_t k = 0; k < ni; ++k) {
+        uint32_t ri = 0, pi;
+        memcpy(&ri, indices + isz * k, isz);
+        if (ri >= nr) return "index out of range";
+        memcpy(&pi, records + 8ull * ri, 4);
+        if (pi >= np) return "record out of range";
+        (*tris)[k] = pi;
+    }
+    return "";
+}
+
 // --- the player buried by a swap (sculpt3d_live.cpp LiftCheck) -----------------------------------------------------------------------
 // A swap that raises the ground over a standing player puts him behind the new faces, outside every collision leaf box, and he falls
 // through or sticks in the rock (in-game 2026-11-16). The swapped mesh says it exactly: of the surfaces crossing the vertical line over his
@@ -403,13 +441,15 @@ inline int PlantVerdict(const std::vector<ColumnMesh::Hit>& hits, double y_old, 
     return y24 < 0 || y24 >= 16777216.0 ? kPlantRemove : static_cast<int>(y24);
 }
 
-// Every MaterialDuplex texel the patch's triangles cover: its world X / Z (barycentric over the triangle's control vertices in atlas texel
-// space; the texel displacement, mostly along Y, is left out) and its word. Records: u32 position index, u16 u, u16 v with u = (s + 0.5) / aw.
-inline void TexelWords(const uint8_t* idx, uint32_t isz, int ni, const uint8_t* rec, int nr, const std::vector<float>& vx,
-                       const std::vector<float>& vz, uint32_t aw, uint32_t ah,
-                       const std::vector<uint32_t>& dup, uint32_t mw, uint32_t mh, std::vector<double>* txz, std::vector<uint32_t>* tword) {
+// Every MaterialDuplex texel the patch's triangles cover: its world X / Z and Y (barycentric over the triangle's control vertices in atlas texel
+// space; the texel displacement is left out), its normal's Y and its word. Records: u32 position index, u16 u, u16 v with u = (s + 0.5) / aw.
+// normal: the patch's normal atlas (aw x ah RGBA8; a material texel lies on the even ones); empty = every texel level.
+inline void TexelWords(const uint8_t* idx, uint32_t isz, int ni, const uint8_t* rec, int nr, const std::vector<float>& vx, const std::vector<float>& vy,
+                       const std::vector<float>& vz, uint32_t aw, uint32_t ah, const std::vector<uint32_t>& normal,
+                       const std::vector<uint32_t>& dup, uint32_t mw, uint32_t mh, std::vector<double>* txz, std::vector<double>* tyn,
+                       std::vector<uint32_t>* tword) {
     std::vector<uint8_t> seen(dup.size(), 0);
-    const size_t np = std::min(vx.size(), vz.size());
+    const size_t np = std::min({vx.size(), vy.size(), vz.size()});
     auto index = [&](int k) -> uint32_t {
         if (isz == 4) {
             uint32_t v;
@@ -421,7 +461,7 @@ inline void TexelWords(const uint8_t* idx, uint32_t isz, int ni, const uint8_t* 
         return v;
     };
     for (int k = 0; k + 2 < ni; k += 3) {
-        double s[3], t[3], x[3], z[3];
+        double s[3], t[3], x[3], y[3], z[3];
         bool ok = true;
         for (int j = 0; j < 3 && ok; ++j) {
             const uint32_t r = index(k + j);
@@ -438,7 +478,7 @@ inline void TexelWords(const uint8_t* idx, uint32_t isz, int ni, const uint8_t* 
                 break;
             }
             s[j] = uv[0] * static_cast<double>(aw) / 65536.0 - 0.5, t[j] = uv[1] * static_cast<double>(ah) / 65536.0 - 0.5;
-            x[j] = vx[pi], z[j] = vz[pi];
+            x[j] = vx[pi], y[j] = vy[pi], z[j] = vz[pi];
         }
         if (!ok) continue;
         const double area = (s[1] - s[0]) * (t[2] - t[0]) - (s[2] - s[0]) * (t[1] - t[0]);
@@ -460,6 +500,9 @@ inline void TexelWords(const uint8_t* idx, uint32_t isz, int ni, const uint8_t* 
                 seen[at] = 1;
                 txz->push_back(w0 * x[0] + w1 * x[1] + w2 * x[2]);
                 txz->push_back(w0 * z[0] + w1 * z[1] + w2 * z[2]);
+                tyn->push_back(w0 * y[0] + w1 * y[1] + w2 * y[2]);
+                const size_t na = 2 * static_cast<size_t>(mt) * aw + 2 * static_cast<size_t>(ms);
+                tyn->push_back(na < normal.size() ? ((normal[na] >> 8 & 255) - 127.5) / 127.5 : 1.0);
                 tword->push_back(dup[at]);
             }
     }

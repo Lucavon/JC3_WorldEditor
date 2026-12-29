@@ -128,6 +128,12 @@ void TestPayload() {
         {"{\"format\":\"VEG1\",\"blocks\":[{\"stream_lod\":9,\"tile\":[1,2,7],\"layer\":\"1\",\"count\":3,\"base\":\"0\"},"
          "{\"stream_lod\":9,\"tile\":[1,2,7],\"layer\":\"1\",\"count\":3,\"base\":\"0\"}]}", "twice"},
         {"{\"format\":\"VEG1\",\"blocks\":[{\"stream_lod\":9,\"tile\":[1,2,7],\"layer\":\"1\",\"count\":3.5,\"base\":\"0\"}]}", "count"},
+        {"{\"format\":\"VEG1\",\"blocks\":[{\"stream_lod\":9,\"tile\":[1,2,7],\"layer\":\"1\",\"count\":3,\"base\":\"0\",\"add\":[[0,1,2,3,4,5,6]]}]}", "bounds"},
+        {"{\"format\":\"VEG1\",\"blocks\":[{\"stream_lod\":9,\"tile\":[1,2,7],\"layer\":\"1\",\"count\":3,\"base\":\"0\",\"add\":[[0,1,2,3,4,5]],"
+         "\"bounds\":[0,0,0,1,1,1]}]}", "add entries"},
+        {"{\"format\":\"VEG1\",\"blocks\":[{\"stream_lod\":9,\"tile\":[1,2,7],\"layer\":\"1\",\"count\":3,\"base\":\"0\",\"remove\":[0],"
+         "\"add\":[[3,1,2,3,4,5,6]],\"bounds\":[0,0,0,1,1,1]}]}", "past the list"},
+        {"{\"format\":\"VEG1\",\"blocks\":[{\"stream_lod\":9,\"tile\":[1,2,7],\"layer\":\"1\",\"count\":3,\"base\":\"0\",\"bounds\":[0,0,0]}]}", "bounds"},
         {"{\"format\":\"VEG1\",\"blocks\":[", "JSON"},
     };
     for (const Bad& b : bad) {
@@ -135,6 +141,52 @@ void TestPayload() {
         const bool refused = !vm::ParseVeg(Bytes(b.json), &p, &err) && err.find(b.why) != std::string::npos;
         Check(refused, (std::string("VEG1 refused: ") + b.why + " (" + err + ")").c_str());
     }
+}
+
+// Plants the file does not have: the edit's list has them at the build's own places, whatever the file holds there.
+void TestAdded() {
+    std::vector<uint8_t> all;
+    std::vector<vm::Added> add;
+    auto rec = [](int i) { return Record(uint16_t(i * 6000), uint16_t(i * 3000), uint32_t((1000 + i) * 4096), 0, 0, 1000u + i, 0); };
+    for (int i = 0; i < 4; ++i) {
+        const auto r = rec(i);
+        all.insert(all.end(), r.begin(), r.end());
+    }
+    auto put = [&](uint32_t at, int i) {
+        vm::Added a;
+        a.at = at;
+        const auto r = rec(i);
+        std::copy(r.begin(), r.end(), a.rec.begin());
+        add.push_back(a);
+    };
+    auto hashes = [](const std::vector<uint8_t>& v) {
+        std::vector<uint32_t> h;
+        for (size_t i = 0; i + vm::kInstanceSize <= v.size(); i += vm::kInstanceSize) h.push_back(vm::Decode(&v[i]).hash - 1000);
+        return h;
+    };
+    put(0, 7), put(2, 8), put(3, 9), put(5, 10);
+    using V = std::vector<uint32_t>;
+    Check(hashes(vm::Result(all.data(), 4, {1, 2}, {}, add)) == V({7, 0, 8, 9, 3, 10}), "Result: added first, between and last, more records than the file");
+    Check(hashes(vm::Result(nullptr, 0, {}, {}, {add[0]})) == V({7}), "Result: a plant in a layer whose file has none");
+    const auto moved = vm::Result(all.data(), 4, {1, 2}, {{3, 4096}}, add);
+    Check(hashes(moved) == V({7, 0, 8, 9, 3, 10}) && vm::Decode(&moved[4 * vm::kInstanceSize]).y24 == 4096, "Result: with a moved one");
+    std::string err;
+    Check(vm::ValidAdd(2, add, &err) && !vm::ValidAdd(1, add, &err) && !vm::ValidAdd(9, {add[1], add[0]}, &err), "ValidAdd: inside the list, sorted");
+    auto other = add;
+    other.erase(other.begin() + 1), other[1].at = 2, other[2].at = 4;
+    const auto diff = vm::ChangedAdded(add, other);
+    Check(diff.size() == 1 && vm::Decode(diff[0].rec.data()).hash == 1008 && vm::ChangedAdded(add, add).empty(), "ChangedAdded: by the record, not its place");
+    double box[4];
+    Check(vm::BoxOf(all.data(), {}, 10, 41, 9, 0, 0, box, diff) && std::fabs(box[0] - (10 * 512 + 48000 / 128.0)) < 1e-6 && box[0] == box[2],
+          "BoxOf: an added plant alone");
+    uint32_t w[6];
+    memcpy(w, add[1].rec.data(), sizeof w);
+    std::string js = "{\"format\":\"VEG1\",\"blocks\":[{\"stream_lod\":10,\"tile\":[10,41,9],\"layer\":\"1\",\"count\":4,\"base\":\"0\",\"remove\":[1],\"add\":[[2";
+    for (uint32_t v : w) js += "," + std::to_string(v);
+    js += "]],\"bounds\":[-1.5,1000,2,300,1100.25,400]}]}";
+    vm::VegPayload p;
+    Check(vm::ParseVeg(Bytes(js), &p, &err) && p.blocks[0].add.size() == 1 && p.blocks[0].add[0] == add[1] && p.blocks[0].has_bounds &&
+              p.blocks[0].bounds[4] == 1100.25f && !p.blocks[0].Empty(), "VEG1: add and bounds");
 }
 
 void TestEdits() {
@@ -265,6 +317,7 @@ int main(int argc, char** argv) {
     TestRemoval();
     TestPayload();
     TestEdits();
+    TestAdded();
     for (int i = 1; i < argc; ++i) TestFixture(argv[i]);
     printf(g_failed ? "%d FAILED\n" : "all passed\n", g_failed);
     return g_failed ? 1 : 0;

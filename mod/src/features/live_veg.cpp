@@ -28,7 +28,9 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "code_patch.h"
@@ -497,7 +499,7 @@ std::string RunOnPatchSystem(const char* what, std::function<std::string(const C
 
 constexpr uintptr_t kFlagPatchForDelete = 0x1410d3d30;  // void PatchSystemFlagPatchForDelete(const SPatchMap*, int x, int z)
 constexpr uint16_t kStConstructed = 0x1, kStDestroying = 0x2, kStConstructing = 0x4, kStFlagged = 0x80;
-constexpr size_t kMaxKept = 256;
+constexpr size_t kMaxKept = vm::kMaxBlocks;  // (a LOD 9 file has up to 32 block layers)
 constexpr int kWatchPerFrame = 64, kCrcEveryFrames = 30;
 
 bool SafeWrite(void* dst, const void* src, size_t n) {
@@ -568,6 +570,22 @@ struct Flagged {
 bool Loaded(uint16_t st) { return (st & 0xfff) && !(st & kStDestroying); }
 
 // The engine's flag on every reader of this block layer: model patches meeting `box` (world [x0, z0, x1, z1]), the tile's billboard.
+std::vector<const uint8_t*> StoredMaps(const Ctx& c) {
+    std::vector<const uint8_t*> out;
+    for (uint32_t i = 0; i < GroupCount(c, kModel) && i < kGroups[kModel].max; ++i) {
+        const uint8_t* map = GroupMap(c, kModel, i);
+        if (map && Rd<int>(Ptr(map, kMapTypeCtx), kModelCtxBlockLod, -1) >= 0) out.push_back(map);  // (-1: the layer samples the ground)
+    }
+    const size_t models = out.size();
+    for (uint32_t i = 0; i < GroupCount(c, kPhysics) && i < kGroups[kPhysics].max; ++i) {
+        const uint8_t* map = GroupMap(c, kPhysics, i);
+        if (map && std::find(out.begin(), out.begin() + models, Ptr(map, kMapDeps)) != out.begin() + models) out.push_back(map);  // (made from that model map)
+    }
+    for (uint32_t i = 0; i < GroupCount(c, kBillboard) && i < kGroups[kBillboard].max; ++i)
+        if (const uint8_t* map = GroupMap(c, kBillboard, i)) out.push_back(map);
+    return out;
+}
+
 Flagged FlagReaders(const Ctx& c, const Live& lv, uint32_t layer, int tl, int tx, int tz, const double* box) {
     Flagged f;
     auto flag = reinterpret_cast<void (*)(const uint8_t*, int, int)>(ExeAddress(kFlagPatchForDelete));
@@ -620,8 +638,12 @@ struct Kept {
     uint32_t layer = 0;
     vm::KeptState k;             // the file's count / CRC and our result's (has_result = false: a pending set, nothing written yet)
     std::vector<uint8_t> orig;   // the file's records (empty while pending: the stream-in brings them)
+    std::array<float, 6> orig_bounds{};  // and its layer's bounds
     std::vector<uint32_t> remove;
     std::vector<vm::YEdit> y;
+    std::vector<vm::Added> add;
+    bool has_bounds = false;     // the edit's own bounds
+    std::array<float, 6> bounds{};
     uint8_t* idp = nullptr;      // signature of the block we wrote (only compared, never dereferenced; null = whatever streams in is new)
     uint8_t* inst = nullptr;
     const char* state = "live";  // live | unloaded (a pending set: waits for its tile) | busy | reapplied | applied (a pending set, on stream-in)
@@ -651,22 +673,57 @@ std::string TileJson(int L, int tl, int tx, int tz, uint32_t layer) {
     return "\"stream_lod\":" + Num(L) + ",\"tile\":[" + Num(tx) + "," + Num(tz) + "," + Num(tl) + "],\"layer\":" + Hex8(layer);
 }
 
-// Writes `res` (records) over the layer and sets its count. The array is the block's own; res never holds more records than the file.
-bool WriteRecords(const Live& lv, const std::vector<uint8_t>& res) {
+// The arrays of block layers that got more records than their file has: the block's own array ends where the file's list does. The engine only
+// follows the layer's pointer and count (CollectVegetationObjects 0x1410c75b0, the billboard and tree collision readers) and frees the block as one
+// piece, never the array. One per block layer, used again for its next edits; one that got too small is kept (a reader may hold it), and the next has
+// at least twice its size, so all of them together stay under twice the last. Patch-system thread only.
+struct OwnArray {
+    std::unique_ptr<uint8_t[]> data;
+    size_t cap = 0;  // records
+};
+std::map<std::tuple<int, int, int, int, uint32_t>, std::vector<OwnArray>> g_own;
+
+// Where `n` records of the layer go: the array it has when they fit (`file_n` = the records of the file's), else one of ours.
+uint8_t* ArrayFor(const Live& lv, const std::tuple<int, int, int, int, uint32_t>& key, size_t n, size_t file_n) {
+    auto it = g_own.find(key);
+    const bool ours = it != g_own.end() && it->second.back().data.get() == lv.inst;
+    if (n <= (ours ? it->second.back().cap : file_n)) return lv.inst;
+    std::vector<OwnArray>& all = g_own[key];
+    if (all.empty() || all.back().cap < n) {
+        const size_t cap = std::max(n + n / 4, all.empty() ? 0 : 2 * all.back().cap);
+        all.push_back({std::make_unique<uint8_t[]>(cap * vm::kInstanceSize), cap});
+    }
+    return all.back().data.get();
+}
+
+// Writes `res` (records) and the bounds into the layer. lv.inst is the array it has from then on.
+bool WriteRecords(Live& lv, const std::tuple<int, int, int, int, uint32_t>& key, const std::vector<uint8_t>& res, size_t file_n,
+                  const std::array<float, 6>& bounds) {
     const uint32_t n = static_cast<uint32_t>(res.size() / vm::kInstanceSize);
-    return (res.empty() || SafeWrite(lv.inst, res.data(), res.size())) && SafeWrite(lv.layer + kLayCount, &n, sizeof n);
+    uint8_t* to = ArrayFor(lv, key, n, file_n);
+    if (!res.empty() && !SafeWrite(to, res.data(), res.size())) return false;
+    if (to != lv.inst && !SafeWrite(lv.layer + kLayInst, &to, sizeof to)) return false;
+    lv.inst = to;
+    return SafeWrite(lv.layer + kLayCount, &n, sizeof n) && SafeWrite(lv.layer + kLayMin, bounds.data(), sizeof bounds);
 }
 
 uint32_t CrcOfBytes(const std::vector<uint8_t>& v) { return v.empty() ? 0 : lm::Crc32(0, v.data(), v.size()); }
 
-// Writes `res` over the live layer and flags the readers of the records `changed` (file indices into `orig`, the file's records): the
-// one write of `veg set`, `veg revert`, the watcher's re-apply and a pending set's stream-in. false = the write faulted.
-bool Commit(const Ctx& c, const Live& lv, uint32_t layer, int tl, int tx, int tz, const std::vector<uint8_t>& orig, const std::vector<uint8_t>& res,
-            const std::vector<uint32_t>& changed, Flagged* f) {
-    if (!WriteRecords(lv, res)) return false;
+// Writes `res` and `bounds` over the live layer and flags the readers of the records `changed` (file indices into `orig`, the file's records) and
+// `added` (records only one of the two lists has): the one write of `veg set`, `veg revert`, the watcher's re-apply and a pending set's stream-in.
+// false = the write faulted.
+bool Commit(const Ctx& c, Live& lv, uint32_t layer, int tl, int tx, int tz, const std::vector<uint8_t>& orig, const std::vector<uint8_t>& res,
+            const std::array<float, 6>& bounds, const std::vector<uint32_t>& changed, const std::vector<vm::Added>& added, Flagged* f) {
+    if (!WriteRecords(lv, {lv.s.stream_lod, tl, tx, tz, layer}, res, orig.size() / vm::kInstanceSize, bounds)) return false;
     double box[4];
-    *f = FlagReaders(c, lv, layer, tl, tx, tz, vm::BoxOf(orig.data(), changed, tx, tz, tl, OriginX(), OriginZ(), box) ? box : nullptr);
+    *f = FlagReaders(c, lv, layer, tl, tx, tz, vm::BoxOf(orig.data(), changed, tx, tz, tl, OriginX(), OriginZ(), box, added) ? box : nullptr);
     return true;
+}
+
+std::array<float, 6> BoundsOf(const Live& lv) {
+    std::array<float, 6> b{};
+    SafeRead(lv.layer + kLayMin, b.data(), sizeof b);
+    return b;
 }
 
 void EnsureTick();
@@ -676,7 +733,7 @@ void EnsureTick();
 // set keeps nothing: the file is what streams in.
 std::string KeepPending(const vm::BlockEdit& e, long long stroke, const std::string& tag, const std::string& why) {
     if (Kept* old = FindKept(e.stream_lod, e.tl, e.tx, e.tz, e.layer)) EraseKept(old);
-    if (e.remove.empty() && e.y.empty())
+    if (e.Empty())
         return "{" + tag + ",\"file\":" + Num(e.count) + ",\"removed\":0,\"unloaded\":" + Q(why) + ",\"unchanged\":true}";
     if (g_kept.size() >= kMaxKept)
         return "{" + tag + ",\"refused\":" + Q("store full (" + Num(kMaxKept) + " blocks): veg forget / veg persist clear") + "}";
@@ -685,10 +742,11 @@ std::string KeepPending(const vm::BlockEdit& e, long long stroke, const std::str
     g_kept_n = g_kept.size();
     k.L = e.stream_lod, k.tl = e.tl, k.tx = e.tx, k.tz = e.tz, k.layer = e.layer;
     k.k = vm::KeptState{true, e.count, e.base, 0, 0, false};
-    k.remove = e.remove, k.y = e.y, k.state = "unloaded", k.stroke = stroke;
+    k.remove = e.remove, k.y = e.y, k.add = e.add, k.has_bounds = e.has_bounds, k.bounds = e.bounds, k.state = "unloaded", k.stroke = stroke;
     EnsureTick();
     return "{" + tag + ",\"file\":" + Num(e.count) + ",\"removed\":" + Num(static_cast<long long>(e.remove.size())) + ",\"y\":" +
-           Num(static_cast<long long>(e.y.size())) + ",\"kept\":true,\"state\":\"unloaded\",\"why\":" +
+           Num(static_cast<long long>(e.y.size())) + ",\"added\":" + Num(static_cast<long long>(e.add.size())) +
+           ",\"kept\":true,\"state\":\"unloaded\",\"why\":" +
            Q(why + ": kept, applied when the tile streams in") + "}";
 }
 
@@ -706,35 +764,40 @@ std::string ApplyBlock(const Ctx& c, const vm::BlockEdit& e, long long stroke) {
         return refused(b);
     }
     std::vector<uint8_t> orig;
+    std::array<float, 6> orig_bounds;
     std::vector<uint32_t> prev_remove;
     std::vector<vm::YEdit> prev_y;
+    std::vector<vm::Added> prev_add;
     if (plan == vm::SetPlan::kFromKept) {
-        orig = k->orig, prev_remove = k->remove, prev_y = k->y;
+        orig = k->orig, orig_bounds = k->orig_bounds, prev_remove = k->remove, prev_y = k->y, prev_add = k->add;
     } else {
+        orig_bounds = BoundsOf(lv);
         orig.resize(static_cast<size_t>(lv.count) * vm::kInstanceSize);
         if (lv.count && !SafeRead(lv.inst, orig.data(), orig.size())) return refused("instances unreadable");
         if (k) EraseKept(k), k = nullptr;  // a kept copy of another load / file
-        if (g_kept.size() >= kMaxKept && (!e.remove.empty() || !e.y.empty()))
+        if (g_kept.size() >= kMaxKept && !e.Empty())
             return refused("store full (" + Num(kMaxKept) + " blocks): veg forget / veg persist clear");
     }
-    const std::vector<uint8_t> res = vm::Result(orig.data(), e.count, e.remove, e.y);
+    const std::vector<uint8_t> res = vm::Result(orig.data(), e.count, e.remove, e.y, e.add);
     const uint32_t res_n = static_cast<uint32_t>(res.size() / vm::kInstanceSize), res_crc = CrcOfBytes(res);
     const std::vector<uint32_t> changed = vm::Changed(prev_remove, prev_y, e.remove, e.y);
+    const std::vector<vm::Added> added = vm::ChangedAdded(prev_add, e.add);
     std::string o = "{" + tag + ",\"plan\":" + (plan == vm::SetPlan::kFirst ? "\"first\"" : "\"kept\"") + ",\"file\":" + Num(e.count) +
                     ",\"before\":" + Num(lv.count) + ",\"after\":" + Num(res_n) + ",\"removed\":" + Num(static_cast<long long>(e.remove.size())) +
-                    ",\"y\":" + Num(static_cast<long long>(e.y.size())) + ",\"changed\":" + Num(static_cast<long long>(changed.size()));
+                    ",\"y\":" + Num(static_cast<long long>(e.y.size())) + ",\"added\":" + Num(static_cast<long long>(e.add.size())) +
+                    ",\"changed\":" + Num(static_cast<long long>(changed.size() + added.size()));
     const bool unchanged = res_n == lv.count && res_crc == lv.crc;
     if (!unchanged) {
         Flagged f;
-        if (!Commit(c, lv, e.layer, e.tl, e.tx, e.tz, orig, res, changed, &f))
+        if (!Commit(c, lv, e.layer, e.tl, e.tx, e.tz, orig, res, e.has_bounds ? e.bounds : orig_bounds, changed, added, &f))
             return refused("write faulted (nothing usable written: the block is re-read from its file on the next stream-in)");
         o += ",\"written\":true,\"flagged\":" + FlaggedJson(f);
         LOG("live_veg: set stream %d tile %d (%d, %d) layer %08x: %u -> %u records (%zu changed), flagged model %d billboard %d", e.stream_lod,
-            e.tl, e.tx, e.tz, e.layer, lv.count, res_n, changed.size(), f.model, f.billboard);
+            e.tl, e.tx, e.tz, e.layer, lv.count, res_n, changed.size() + added.size(), f.model, f.billboard);
     } else {
         o += ",\"unchanged\":true";
     }
-    if (e.remove.empty() && e.y.empty()) {  // the file's list again: nothing to keep
+    if (e.Empty()) {  // the file's list again: nothing to keep
         if (k) EraseKept(k);
     } else {
         if (!k) {
@@ -744,7 +807,8 @@ std::string ApplyBlock(const Ctx& c, const vm::BlockEdit& e, long long stroke) {
         }
         k->L = e.stream_lod, k->tl = e.tl, k->tx = e.tx, k->tz = e.tz, k->layer = e.layer;
         k->k = vm::KeptState{true, e.count, e.base, res_n, res_crc, true};
-        k->orig = std::move(orig), k->remove = e.remove, k->y = e.y, k->idp = lv.idp, k->inst = lv.inst, k->state = "live", k->stroke = stroke;
+        k->orig = std::move(orig), k->orig_bounds = orig_bounds, k->remove = e.remove, k->y = e.y, k->add = e.add;
+        k->has_bounds = e.has_bounds, k->bounds = e.bounds, k->idp = lv.idp, k->inst = lv.inst, k->state = "live", k->stroke = stroke;
         EnsureTick();
     }
     return o + "}";
@@ -758,7 +822,7 @@ std::string RevertKept(const Ctx& c, Kept* k) {
     if (Pending(*k)) {
         o += ",\"restored\":null,\"why\":\"a pending set: its tile has not streamed in, nothing was written\"";
     } else if (lv.ok && lv.inst == k->inst && lv.idp == k->idp && lv.count == k->k.res_count && lv.crc == k->k.res_crc) {
-        if (!Commit(c, lv, k->layer, k->tl, k->tx, k->tz, k->orig, k->orig, vm::Changed(k->remove, k->y, {}, {}), &f))
+        if (!Commit(c, lv, k->layer, k->tl, k->tx, k->tz, k->orig, k->orig, k->orig_bounds, vm::Changed(k->remove, k->y, {}, {}), k->add, &f))
             o += ",\"error\":\"write faulted\"";
         else
             o += ",\"restored\":" + Num(static_cast<long long>(k->k.base_count)) + ",\"flagged\":" + FlaggedJson(f);
@@ -775,7 +839,7 @@ std::string KeptJson(const Kept& k) {
     return "{" + TileJson(k.L, k.tl, k.tx, k.tz, k.layer) + ",\"state\":" + Q(k.state) + ",\"pending\":" + (p ? "true" : "false") + ",\"file\":" +
            Num(k.k.base_count) + ",\"base\":" + Hex8(k.k.base_crc) + ",\"now\":" + (p ? "null" : Num(k.k.res_count)) + ",\"crc\":" +
            (p ? "null" : Hex8(k.k.res_crc)) + ",\"removed\":" + Num(static_cast<long long>(k.remove.size())) + ",\"y\":" +
-           Num(static_cast<long long>(k.y.size())) + ",\"reapplied\":" + Num(k.reapplied) + ",\"stroke\":" + Num(k.stroke) + "}";
+           Num(static_cast<long long>(k.y.size())) + ",\"added\":" + Num(static_cast<long long>(k.add.size())) + ",\"reapplied\":" + Num(k.reapplied) + ",\"stroke\":" + Num(k.stroke) + "}";
 }
 
 // "reapplied" / "applied" stay visible until the entry changes again (persist list shows what the watcher did)
@@ -826,9 +890,11 @@ void Tick() {
                     if (lv.count && !SafeRead(lv.inst, orig.data(), orig.size())) continue;
                 }
                 const std::vector<uint8_t>& src = first ? orig : k.orig;
-                const std::vector<uint8_t> res = vm::Result(src.data(), k.k.base_count, k.remove, k.y);
+                const std::vector<uint8_t> res = vm::Result(src.data(), k.k.base_count, k.remove, k.y, k.add);
+                if (first) k.orig_bounds = BoundsOf(lv);
                 Flagged f;
-                if (!Commit(c, lv, k.layer, k.tl, k.tx, k.tz, src, res, vm::Changed({}, {}, k.remove, k.y), &f)) {
+                if (!Commit(c, lv, k.layer, k.tl, k.tx, k.tz, src, res, k.has_bounds ? k.bounds : k.orig_bounds, vm::Changed({}, {}, k.remove, k.y),
+                            k.add, &f)) {
                     LOG("live_veg: %s of stream %d tile %d (%d, %d) faulted; dropped", first ? "stream-in apply" : "re-apply", k.L, k.tl, k.tx, k.tz);
                     drop.push_back(idx);
                     break;
@@ -1002,7 +1068,8 @@ std::string FileLayersIn(const std::vector<std::array<double, 4>>& boxes, std::v
                                 if (lv.count && !SafeRead(lv.inst, f.records.data(), f.records.size())) continue;
                             }
                             if (k && (ours || !k->k.has_result))
-                                f.kept = true, f.kept_remove = k->remove, f.kept_y = k->y, f.kept_stroke = k->stroke;
+                                f.kept = true, f.kept_remove = k->remove, f.kept_y = k->y, f.kept_add = k->add, f.kept_has_bounds = k->has_bounds,
+                                f.kept_bounds = k->bounds, f.kept_stroke = k->stroke;
                             res->push_back(std::move(f));
                         }
                     }
@@ -1013,6 +1080,11 @@ std::string FileLayersIn(const std::vector<std::array<double, 4>>& boxes, std::v
     if (r.find("\"ok\":true") == std::string::npos) return r;
     *out = std::move(*res);
     return "";
+}
+
+std::vector<const uint8_t*> StoredPlantMaps() {
+    Ctx c;
+    return MakeCtx(&c) ? StoredMaps(c) : std::vector<const uint8_t*>{};
 }
 
 std::string SetPayload(vm::VegPayload p) {

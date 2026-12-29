@@ -18,6 +18,7 @@ use jc3_core::envelope;
 use jc3_core::fold::{FoldLayer, Line, Raster};
 use jc3_core::sampler::{Base, Grid, HeightSampler, Island, Sculpt};
 use jc3_core::{crt, npmath, npy, zlib, KernelError, Noise};
+use rayon::prelude::*;
 use std::cell::RefCell;
 use std::ffi::{c_char, c_void, CStr};
 use std::panic::{self, AssertUnwindSafe};
@@ -104,7 +105,7 @@ pub extern "C" fn jc3kern_abi() -> u32 {
     jc3_core::ABI
 }
 
-/// The highest patch mesh kind the whole-patch task takes (`whole::RungDesc::kind`): 3 = LOD 10 from its four LOD 9 children (a 3D sculpt). A kernel without
+/// The highest patch mesh kind the whole-patch task takes (`whole::RungDesc::kind`): 3 = LOD 10 .. 12 with a 3D sculpt in reach. A kernel without
 /// this export takes kinds 0-2; `tools/re/native_patch.py` asks before it sends kind 3.
 #[no_mangle]
 pub extern "C" fn jc3kern_mesh_kinds() -> u32 {
@@ -288,6 +289,7 @@ impl HHandle {
             maps_z: p.maps_z,
             folds: self.folds.as_ref(),
             solid: self.solid.as_deref().map(|s| &s.vol as &dyn jc3_core::solid::Solid),
+            view: None,
         })
     }
 
@@ -345,6 +347,20 @@ pub unsafe extern "C" fn jc3_h_open(params: *const HParams, out: *mut *mut HHand
     })
 }
 
+/// S3D: gives an open sampler with a solid another op log (UTF-8, `len` bytes) over the same ground, replaying only what differs from the log it has (an edit appends a
+/// stroke or takes one off). `*done` = 0 when its undo history does not reach that far: open a new one. After an error only `jc3_h_close` is allowed. No call may use the
+/// handle meanwhile.
+#[no_mangle]
+pub unsafe extern "C" fn jc3_h_relog(h: *mut HHandle, log: *const u8, len: i64, done: *mut i32) -> i32 {
+    guard(|| {
+        let text = std::str::from_utf8(std::slice::from_raw_parts(log, len as usize)).map_err(|_| KernelError::BadInput("the sculpt3d log is not UTF-8".into()))?;
+        // (the volume reads its ground through the handle, never the solid: `ground_cb`)
+        let s: *mut solid::VolSolid = (*h).solid.as_deref_mut().ok_or_else(|| KernelError::BadInput("no solid to replay into".into()))?;
+        *done = (*s).relog(text)? as i32;
+        Ok(())
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn jc3_h_close(h: *mut HHandle) {
     if !h.is_null() {
@@ -352,13 +368,37 @@ pub unsafe extern "C" fn jc3_h_close(h: *mut HHandle) {
     }
 }
 
+/// Points of one piece of `pieces`.
+const PIECE: usize = 64;
+
+/// A handle for the threads of one call: nothing writes to it while it is open, and what it borrows stays Python's.
+struct Shared<'a>(&'a HHandle);
+unsafe impl Sync for Shared<'_> {}
+
+impl Shared<'_> {
+    /// Does a query deserve all threads? With a sculpted solid a column costs microseconds, on the plain ground nanoseconds.
+    fn wide(&self, n: usize) -> bool {
+        self.0.solid.is_some() && n > PIECE
+    }
+
+    unsafe fn sampler(&self) -> Result<HeightSampler<'_>, KernelError> {
+        self.0.sampler()
+    }
+}
+
 /// `H(x, z)` for `n` points.
 #[no_mangle]
 pub unsafe extern "C" fn jc3_h_sample(h: *const HHandle, x: *const f64, z: *const f64, n: i64, out: *mut f64) -> i32 {
     guard(|| {
-        let s = (*h).sampler()?;
-        let n = n as usize;
-        s.heights(std::slice::from_raw_parts(x, n), std::slice::from_raw_parts(z, n), std::slice::from_raw_parts_mut(out, n));
+        let (hh, n) = (Shared(&*h), n as usize);
+        let (x, z, out) = (std::slice::from_raw_parts(x, n), std::slice::from_raw_parts(z, n), std::slice::from_raw_parts_mut(out, n));
+        if hh.wide(n) {
+            return (out.par_chunks_mut(PIECE), x.par_chunks(PIECE), z.par_chunks(PIECE)).into_par_iter().try_for_each(|(o, x, z)| {
+                hh.sampler()?.heights(x, z, o);
+                Ok(())
+            });
+        }
+        hh.sampler()?.heights(x, z, out);
         Ok(())
     })
 }
@@ -380,21 +420,27 @@ pub unsafe extern "C" fn jc3_h_seabed(h: *const HHandle, x: *const f64, z: *cons
 #[no_mangle]
 pub unsafe extern "C" fn jc3_h_solid(h: *const HHandle, x: *const f64, y: *const f64, z: *const f64, n: i64, dist: *mut f64, changed: *mut u8) -> i32 {
     guard(|| {
-        let s = (*h).sampler()?;
-        for k in 0..n as usize {
-            let (px, py, pz) = (*x.add(k), *y.add(k), *z.add(k));
-            match s.solid {
-                Some(v) => {
-                    *dist.add(k) = v.dist([px, py, pz], &s);
-                    *changed.add(k) = v.changed(px, pz, px, pz) as u8;
-                }
-                None => {
-                    *dist.add(k) = py - s.base_height(px, pz);
-                    *changed.add(k) = 0;
-                }
+        let (hh, n) = (Shared(&*h), n as usize);
+        let (x, y, z) = (std::slice::from_raw_parts(x, n), std::slice::from_raw_parts(y, n), std::slice::from_raw_parts(z, n));
+        let (dist, changed) = (std::slice::from_raw_parts_mut(dist, n), std::slice::from_raw_parts_mut(changed, n));
+        let one = |s: &HeightSampler, k: usize, d: &mut f64, c: &mut u8| match s.solid {
+            Some(v) => {
+                *d = v.dist([x[k], y[k], z[k]], s);
+                *c = v.changed(x[k], z[k], x[k], z[k]) as u8;
             }
-        }
-        Ok(())
+            None => {
+                *d = y[k] - s.base_height(x[k], z[k]);
+                *c = 0;
+            }
+        };
+        let piece = if hh.wide(n) { PIECE } else { n.max(1) };
+        (dist.par_chunks_mut(piece), changed.par_chunks_mut(piece)).into_par_iter().enumerate().try_for_each(|(i, (d, c))| {
+            let s = hh.sampler()?;
+            for (j, (d, c)) in d.iter_mut().zip(c).enumerate() {
+                one(&s, i * piece + j, d, c);
+            }
+            Ok(())
+        })
     })
 }
 
@@ -404,15 +450,21 @@ pub unsafe extern "C" fn jc3_h_solid(h: *const HHandle, x: *const f64, y: *const
 #[no_mangle]
 pub unsafe extern "C" fn jc3_h_solid_resid(h: *const HHandle, x: *const f64, y: *const f64, z: *const f64, n: i64, out: *mut f64) -> i32 {
     guard(|| {
-        let s = (*h).sampler()?;
-        for k in 0..n as usize {
-            let p = [*x.add(k), *y.add(k), *z.add(k)];
-            *out.add(k) = match s.solid {
-                Some(v) => jc3_core::solid::resid_far(v, &s, p),
-                None => (p[1] - s.base_height(p[0], p[2])).abs(),
-            };
-        }
-        Ok(())
+        let (hh, n) = (Shared(&*h), n as usize);
+        let (x, y, z) = (std::slice::from_raw_parts(x, n), std::slice::from_raw_parts(y, n), std::slice::from_raw_parts(z, n));
+        let piece = if hh.wide(n) { PIECE } else { n.max(1) };
+        std::slice::from_raw_parts_mut(out, n).par_chunks_mut(piece).enumerate().try_for_each(|(i, o)| {
+            let s = hh.sampler()?;
+            for (j, o) in o.iter_mut().enumerate() {
+                let k = i * piece + j;
+                let p = [x[k], y[k], z[k]];
+                *o = match s.solid {
+                    Some(v) => jc3_core::solid::resid_far(v, &s, p),
+                    None => (p[1] - s.base_height(p[0], p[2])).abs(),
+                };
+            }
+            Ok(())
+        })
     })
 }
 

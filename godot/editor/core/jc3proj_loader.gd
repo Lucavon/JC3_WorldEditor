@@ -15,10 +15,9 @@ const KNOWN := ["id", "kind", "name", "parent", "pos", "yaw", "tilt", "roll", "p
 ## {state: "older" (it converts the project) | "restorable" (a newer editor converted it and kept the copies) | "newer" | "bad", schema, editor,
 ## why, made, by}. Python is asked only when the schema differs, so opening a current project starts no process.
 static func format_status(path: String) -> Dictionary:
-	var pj = _read_json(path.path_join("project.json"))
-	if pj is Dictionary and pj.get("format") == "jc3proj" and int(pj.get("schema", 0)) == SCHEMA:
-		var bad := refusal(path, pj)
-		return {} if bad == "" else {"state": "bad", "why": bad}
+	var quick := format_quick(path)
+	if quick.is_empty() or quick.has("why"):
+		return quick
 	var script := ProjectSettings.globalize_path("res://").path_join("../../tools/editor/project_migrate.py").simplify_path()
 	var out := []
 	OS.execute(Paths.python(), ["-X", "utf8", script, "status", path, "--json"], out, true)
@@ -26,6 +25,18 @@ static func format_status(path: String) -> Dictionary:
 	if got is Dictionary and got.has("state"):
 		return got
 	return {"state": "bad", "why": "the project format could not be checked (%s)" % (str(out[0]).strip_edges().right(200) if not out.is_empty() else "no output")}
+
+
+## The same without asking Python (the project list, for every project): another format is only "older" or "newer".
+static func format_quick(path: String) -> Dictionary:
+	var pj = _read_json(path.path_join("project.json"))
+	if not pj is Dictionary or pj.get("format") != "jc3proj":
+		return {"state": "bad"}
+	var n := int(pj.get("schema", 0))
+	if n != SCHEMA:
+		return {"state": "older" if n < SCHEMA else "newer"}
+	var bad := refusal(path, pj)
+	return {} if bad == "" else {"state": "bad", "why": bad}
 
 
 ## Why a project of this format is not opened although it can be read: its project.json or a layer.json names a place outside the project or the

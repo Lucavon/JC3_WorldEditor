@@ -119,6 +119,8 @@ class Settle:
             self.tc.assertTrue(a[0].get(f) == b[0].get(f), "%s: %s differs from a whole build" % (why, f))
         self.tc.assertEqual(a[1], b[1], why + ": rule lines")
         self.tc.assertEqual(a[2], b[2], why + ": @issue lines")
+        if rc == 0:                                 # (a road that was deleted leaves no curve behind: the live worker takes the ones it finds for built)
+            self.tc.assertEqual(curve_files(self.fast), curve_files(ref), why + ": curve files")
         shutil.rmtree(ref, ignore_errors=True)
         hd = os.path.join(self.fast, "work", "heightmap")
         got = [why, "fail" if rc else "ok"]
@@ -129,6 +131,10 @@ class Settle:
         with open(os.path.join(self.root, "summary.txt"), "a", encoding="utf-8") as fh:
             fh.write(" | ".join(got) + "\n")
         return text
+
+
+def curve_files(out):
+    return sorted(f for f in os.listdir(os.path.join(out, "work", "heightmap")) if f.endswith(".curve.json") or f == "curves.txt")
 
 
 def copy_island(root):
@@ -194,6 +200,8 @@ class Island(unittest.TestCase):
         b["pos"] = [b["pos"][0] + 5.0, b["pos"][1], b["pos"][2]]
         text = s.check(ents, "a building moved", fast=False)
         self.assertNotIn(FAST, text)
+        s.check([e for e in ents if e["kind"] not in ("road", "rail")], "the last roads and rails removed", fast=False)
+        self.assertEqual(curve_files(s.fast), [])
         write_entities(pdir, e0)
 
     def test_failed_bend_then_back(self):

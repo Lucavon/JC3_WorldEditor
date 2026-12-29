@@ -78,7 +78,7 @@ def check_forest(f, H, ox, oz, size, errs):
     y = v[..., 0] / 65535 * 4096
     c = np.arange(n) * (size / (n - 1))
     gx, gz = np.meshgrid(ox + c, oz + c)                        # row = Z (south first), col = X
-    g = H(gx, gz)
+    g = tg.forest_ground(H, gx, gz, H.seed)                     # the ground; bare sculpted rock does not carry the canopy
     if (y < g - 0.1).any():
         errs.append(f"forest below ground {float((g - y).max()):.2f} m")
     mn, mx = fm["BoundingMin"], fm["BoundingMax"]
@@ -101,7 +101,19 @@ def check_forest(f, H, ox, oz, size, errs):
     trees = A >= 128
     if (trees & wet).any():
         errs.append(f"forest in water ({int((trees & wet).sum())} texels)")
-    return f", forest {trees.mean() * 100:.0f}% (Y - ground median {np.median(y - g):.1f} m)"
+    return f", forest {trees.mean() * 100:.0f}% (Y - ground median {np.median(y - g):.1f} m, canopy up to {canopy_over_ground(y, trees, H(tx, tz)):.0f} m over its ground)"
+
+
+def canopy_over_ground(y, trees, ground):
+    """How far (m) the canopy grid `y` (129 x 129) hangs over the `ground` (512 x 512 texels) where `trees` stand: the slope's part, or a spike."""
+    if not trees.any():
+        return 0.0
+    r, c = np.nonzero(trees)
+    fr, fc = (r + 0.5) / 4, (c + 0.5) / 4
+    i, j = fr.astype(int), fc.astype(int)
+    u, v = fr - i, fc - j
+    at = (y[i, j] * (1 - u) + y[i + 1, j] * u) * (1 - v) + (y[i, j + 1] * (1 - u) + y[i + 1, j + 1] * u) * v
+    return float((at - ground[r, c]).max())
 
 
 def room_in_cell(H, x, z, box, q):
@@ -335,7 +347,8 @@ TEXEL_MISS = 0.05      # m: T6b / T6c, a texel displaced along a sloped directio
 SOLID_APPROX = 4.0     # m: S3D, how far a sculpt texel may stay off the solid (jc3_core::solid::APPROX: the writer's own limit)
 SOLID_FAR = 1.0        # m and share: S3D-R P6-1, the max alone is weak at 6 m, so at most this share of a patch's sculpt texels may be over SOLID_FAR
 SOLID_VERTEX_WARN = 2.5  # m: S3D (R pass 7b), a sculpt control corner further from the solid is warned about (jc3_mesher::sculpt::OFF_FREE)
-SOLID_FAR_SHARE = 0.04  # 4 %: the blessed zoo-sculpt3d (jc3kern-10e2c5e5) has 0.25-2.49 % (worst 9_10_44), so a margin of 1.6x; the 6 m cap stays
+# (LOD 11 and 12 are solved in the world shrunk to 1 : 2 and 1 : 4, jc3_core::solid::scale, and held to the limits there: SOLID_FAR x 2 and x 4 in the world)
+SOLID_FAR_SHARE = 0.04  # 4 % (the writer refuses the same: jc3_core::solid::FAR, FAR_SHARE): the blessed zoo-sculpt3d (jc3kern-10e2c5e5) has 0.25-2.49 % (worst 9_10_44), so a margin of 1.6x; the 6 m cap stays
 _CODE_LO = np.zeros(18, np.int64)                              # VANILLA_SPHERE as tables indexed by the tile edge
 _CODE_HI = np.zeros(18, np.int64)
 for _t, (_lo, _hi) in VANILLA_SPHERE.items():
@@ -557,7 +570,89 @@ def vertex_points(pos, nrm, tc, disp, w, lod, errs):
 
 RUNG_STEEP = 20.0      # deg: a LOD 9 control mesh steeper than this with vertical directions only may be the "vertical" fallback rung
 RIM_BAND = 16.5        # m: the "rim" rung keeps slope directions on the outer lattice ring and on T vertices between it and the next ring (<= 16 m in)
+SCULPT_HALF = 1.95     # m: S3D, a sculpt vertex lies this far at most from its cell's 4 m lattice point, across (jc3_mesher::sculpt HALF)
+SCULPT_REACH = 6.0     # m: S3D, how far (x / z) the nearest change may lie from a sculpt quad's corner (jc3_mesher::sculpt: CELL / 2 + MARGIN from its cell's centre, the corner HALF off it)
 CORNER_OFF = 0.25      # m: a triangle corner's texel this far from the heightfield is not on the ground the patch was made from (all of Europe and the corpus: <= 0.06 m)
+
+
+def near_change(solid, xz, reach=SCULPT_REACH):
+    """S3D: which of the world points (n, 2) have a change of the sculpt within `reach` m (a multiple of SCULPT_REACH) along x and z."""
+    off = np.arange(-reach, reach + 1, 2.0)                    # (steps of 2 m: under a brick's 4 m, so no changed column between them is missed)
+    X, Z = np.broadcast_arrays(xz[:, 0][:, None, None] + off[None, :, None], xz[:, 1][:, None, None] + off[None, None, :])
+    return solid.covers(X, Z).reshape(len(xz), len(off) ** 2).any(1)
+
+
+def shared_chords(Q, qk, pos, at, v3, start, cnt, seg, sculpt):
+    """S3D: how far (m) the points Q (n, 3) of the quads qk lie off the straight edge their quad shares with a sculpt quad of more texels (inf: it shares none).
+    The writer draws the edge between two sculpt quads of different tiles as the coarser one's even texels (`jc3_surface::conform_sculpt_edges`): of three texels
+    those are the ends. A sculpt quad on four of the mesher's lattice points looks like ground (sculpt_quads), so the middle texel of such an edge is meant to lie
+    on the straight line, not on the ground under it. at: the corner entries' surface points."""
+    sides = ((0, 0, 0, 1), (0, 1, 0, 2), (0, 2, 1, 2), (1, 2, 1, 0))     # 00-01, 01-11, 11-10, 10-00 of the triangles (00, 01, 11), (00, 11, 10)
+    edges = lambda k: [(v3[start[k] + a, b], v3[start[k] + c, d]) for a, b, c, d in sides]
+    key = lambda e: frozenset(tuple(np.round(pos[v], 3)) for v in e)
+    fine = {}
+    for k in np.flatnonzero(sculpt & (cnt == 2) & (seg > 2)):
+        for e in edges(k):
+            fine[key(e)] = True
+    out = np.full(len(Q), np.inf)
+    for n, k in enumerate(qk):
+        if cnt[k] != 2 or seg[k] != 2 or sculpt[k]:
+            continue
+        for e in edges(k):
+            if key(e) in fine:
+                a, d = at[e[0]], at[e[1]] - at[e[0]]
+                out[n] = min(out[n], float(np.linalg.norm(Q[n] - a - d * np.clip((Q[n] - a) @ d / max(d @ d, 1e-12), 0.0, 1.0))))
+    return out
+
+
+def sculpt_rim(solid, pos, ox, oz, size):
+    """S3D: the sculpt's rim points that are not on the patch border (`SculptStats::rim_extra`): where the rock meets a border too flat, the mesher puts the border
+    cell's vertex on the rock beside the plane, the same one in both patches. No other vertex is as near to a border: the next cell's stay in their cell
+    (2.05 m), and a height field's stand on the 2 m lattice."""
+    p = np.unique(pos, axis=0)
+    d = np.minimum(np.minimum(p[:, 0], p[:, 2]), np.minimum(size - p[:, 0], size - p[:, 2]))
+    p = p[(d > 0) & (d < SCULPT_HALF + 0.02)]                  # (positions are stored in steps of 1/64 m)
+    return p[near_change(solid, p[:, [0, 2]] + [ox, oz])] if len(p) else p
+
+
+def sculpt_quads(pos, v3, start, cnt, seg, ox, oz, solid):
+    """S3D: which quads are the sculpt's, as the writer has it (`ControlMesh::solid`): a two-triangle quad with a change within SCULPT_REACH of a corner whose
+    footprint is no rectangle along x / z (every height-field quad's is one, a fan's too) or stands off the mesher's 2 m lattice (a height field's never
+    does; the sculpt's border slivers slide both corners of a side alike), or has more texels (`seg` steps along the tile) than the writer
+    gives a height field's: it lays those by the footprint, never closer than MIN_TEXEL_SPACING, and a sculpt's by the edges in 3-D (a wall on
+    four of the mesher's lattice points). The column under a corner alone does not say it: the mesher's region reaches MARGIN past the change, and a wall there
+    (2026-12-28: an extruded arm on a steep hill, 22 m high, 0.4 m deep) was measured as ground: "texel spacing 1.00 m", "off by 0.185 m"."""
+    out = np.zeros(len(cnt), bool)
+    two = np.flatnonzero(cnt == 2)
+    if solid is None or not len(two):
+        return out
+    ft = start[two]                                            # triangles (00, 01, 11), (00, 11, 10)
+    c = np.stack([pos[v3[ft, 0]], pos[v3[ft, 1]], pos[v3[ft, 2]], pos[v3[ft + 1, 2]]], 1)
+    same = lambda a, b, k: np.abs(c[:, a, k] - c[:, b, k]) < 1e-3
+    rect = (same(0, 1, 0) & same(3, 2, 0) & same(0, 3, 2) & same(1, 2, 2)) | (same(0, 1, 2) & same(3, 2, 2) & same(0, 3, 0) & same(1, 2, 0))
+    side = np.ptp(c[:, :, [0, 2]], axis=1).max(1)
+    off = (np.abs(c[:, :, [0, 2]] / 2.0 - np.round(c[:, :, [0, 2]] / 2.0)) > 1e-3).any((1, 2))
+    k = np.flatnonzero(~rect | off | (side < (tg.MIN_TEXEL_SPACING - 0.005) * np.maximum(1, seg[two])))
+    if len(k):
+        at, inv = np.unique(c[k][:, :, [0, 2]].reshape(-1, 2), axis=0, return_inverse=True)
+        out[two[k]] = near_change(solid, at + [ox, oz])[inv.ravel()].reshape(len(k), 4).any(1)
+    return out
+
+
+def check_far_sculpt(P, qd, tw, lod, solid, errs):
+    """S3D, LOD 10-12: at most SOLID_FAR_SHARE of the texels `P` (world) in columns a sculpt changes lie further from the solid than SOLID_FAR in the world
+    its texels are solved in (`jc3_core::solid::scale`), the writer's own rule. A patch of 17-texel tiles alone is the grid (the far mesh was refused, the generator's log says why): it draws
+    the sculpt's column top as a curtain, a warning with the share."""
+    k = np.flatnonzero(solid.covers(P[:, 0], P[:, 2]))
+    if not len(k):
+        return ""
+    limit = SOLID_FAR * 2 ** (lod - 10)
+    d = solid.dist(P[k])
+    far = float((d > limit).mean())
+    said = f"{far * 100:.3f} % of the sculpt texels more than {limit:g} m off the solid"
+    if far > SOLID_FAR_SHARE and (tw[qd[k]] != 17).any():
+        errs.append(f"{said} (> {SOLID_FAR_SHARE * 100:g} %)")
+    return f", {'WARNING ' if far > SOLID_FAR_SHARE else ''}{said} (<= {d.max():.2f} m)"
 
 
 def light_dmr(u, lod, errs):
@@ -696,9 +791,11 @@ def _check_patch(f, H, sample=None):
     if ((ix >= len(ti)) | (ti[np.minimum(ix, len(ti) - 1)] != tri_ids)).any():
         errs.append("group invariant")
     v3 = idx[:ntri * 3].reshape(-1, 3)[tri_ids]                # the three vertex entries of each visited triangle
+    qstart = np.cumsum(cnt) - cnt                              # each quad's first triangle among the visited ones
+    sculpt = sculpt_quads(pos, v3, qstart, cnt, s1 - s0, ox, oz, solid) if lod == 9 else np.zeros(nq, bool)
     min_spacing = 1e9                                          # displacement texel spacing (tg.MIN_TEXEL_SPACING, LOD 9)
     if lod == 9 and len(tri_ids):
-        qs = np.cumsum(cnt) - cnt
+        qs = qstart
         has = cnt > 0
         cxs, czs = pos[v3, 0], pos[v3, 2]
         rx = np.maximum.reduceat(cxs.max(1), qs[has]) - np.minimum.reduceat(cxs.min(1), qs[has])
@@ -709,7 +806,7 @@ def _check_patch(f, H, sample=None):
             ft = qs[two]
             P0, P01, P10 = pos[v3[ft, 0]], pos[v3[ft, 1]], pos[v3[ft + 1, 2]]
             e3 = np.maximum(np.linalg.norm(P01 - P0, axis=1), np.linalg.norm(P10 - P0, axis=1))
-            cov = solid.covers(P0[:, 0] + ox, P0[:, 2] + oz)
+            cov = solid.covers(P0[:, 0] + ox, P0[:, 2] + oz) | sculpt[two]
             sel = np.flatnonzero(two[has])                     # positions of the two-triangle quads within ext
             ext[sel[cov]] = np.maximum(ext[sel[cov]], e3[cov])
         min_spacing = min(min_spacing, float((ext / np.maximum(1, (s1 - s0)[has])).min()))
@@ -747,21 +844,28 @@ def _check_patch(f, H, sample=None):
     keep = (raw > 0) & (raw < 65535)
     if fold is not None:
         keep &= ~fold.covers(corner[:, 0] + ox, corner[:, 2] + oz)
+    far = 2 ** (lod - 9)                                       # (LOD 10-12: the sculpt is meshed in the world shrunk to 1 : this at most, crates/mesher far.rs: its reaches grow by it)
     if solid is not None and keep.any():
         keep &= ~solid.covers(corner[:, 0] + ox, corner[:, 2] + oz)
+        off_h = np.flatnonzero(keep) if lod > 9 else []        # a far wall's corner may stand beside the changed columns: the sculpt's, held to the solid below
+        if len(off_h):
+            off_h = off_h[np.abs(corner[off_h, 1] - H(corner[off_h, 0] + ox, corner[off_h, 2] + oz)) > CORNER_OFF]
+            keep[off_h] = ~near_change(solid, corner[off_h][:, [0, 2]] + [ox, oz], SCULPT_REACH * far)
     corner_off = float(np.abs(corner[keep, 1] - H(corner[keep, 0] + ox, corner[keep, 2] + oz)).max()) if keep.any() else 0.0
     # S3D (R pass 7b): sculpt control corners far from the solid: a warning with where, never an error here (the oracle may make it one)
     sculpt_vwarn = ""
     if solid is not None:
         cw = corner + [ox, 0, oz]
         sc = solid.covers(cw[:, 0], cw[:, 2])
+        if lod > 9:
+            sc[off_h] |= ~keep[off_h]
         if sc.any():
             dv = solid.dist(cw[sc])
-            far_v = dv > SOLID_VERTEX_WARN
+            far_v = dv > SOLID_VERTEX_WARN * far
             if far_v.any():
                 k = int(np.argmax(dv))
                 q = cw[sc][k]
-                sculpt_vwarn = f", WARNING {int(far_v.sum())} sculpt corners over {SOLID_VERTEX_WARN:g} m off the solid (worst {dv[k]:.2f} m at ({q[0]:.1f}, {q[1]:.1f}, {q[2]:.1f}))"
+                sculpt_vwarn = f", WARNING {int(far_v.sum())} sculpt corners over {SOLID_VERTEX_WARN * far:g} m off the solid (worst {dv[k]:.2f} m at ({q[0]:.1f}, {q[1]:.1f}, {q[2]:.1f}))"
     if corner_off > CORNER_OFF:
         errs.append(f"corners off the heightfield by {corner_off:.2f} m (> {CORNER_OFF} m)")
     if len(P):
@@ -842,6 +946,9 @@ def _check_patch(f, H, sample=None):
         if fold is not None:
             import terrain_carve
             rim_extra = terrain_carve.rim_keys(fold, ox, oz, size)
+        if solid is not None:
+            off_rim = sculpt_rim(solid, pos[np.unique(v3)], ox, oz, size)
+            rim_extra = off_rim if rim_extra is None else np.concatenate([np.asarray(rim_extra, float).reshape(-1, 3), off_rim])
         holes = open_edges_arrays(idx[:ntri * 3], pos, size, rim_extra)
         if holes:
             errs.append(f"{len(holes)} open control-mesh edges (holes)")
@@ -868,7 +975,7 @@ def _check_patch(f, H, sample=None):
         if sloped and len(P):                                  # T6b / T6c: every texel on its target surface
             Pw = P + [ox, 0, oz]
             inf = fold.covers(Pw[:, 0], Pw[:, 2]) if fold is not None else np.zeros(len(Pw), bool)
-            sol = solid.covers(Pw[:, 0], Pw[:, 2]) & ~inf if solid is not None else np.zeros(len(Pw), bool)
+            sol = (solid.covers(Pw[:, 0], Pw[:, 2]) | sculpt[qd]) & ~inf if solid is not None else np.zeros(len(Pw), bool)
             miss = np.zeros(len(Pw))
             if inf.any():
                 miss[inf] = fold.dist(Pw[inf])
@@ -885,9 +992,14 @@ def _check_patch(f, H, sample=None):
             X, Z, e = Pw[~inf, 0], Pw[~inf, 2], 0.25
             gr = np.hypot(H(X + e, Z) - H(X - e, Z), H(X, Z + e) - H(X, Z - e)) / (2 * e)
             miss[~inf] = np.abs(Pw[~inf, 1] - H(X, Z)) / np.sqrt(1 + gr * gr)
+            over = np.flatnonzero(~inf & (miss > TEXEL_MISS))
+            if solid is not None and len(over):
+                miss[over] = np.minimum(miss[over], shared_chords(P[over], qd[over], pos, vertex_points(pos, nrm, tc, disp, w, lod, errs), v3, qstart, cnt, s1 - s0, sculpt))
             if miss.max() > TEXEL_MISS:
                 errs.append(f"texels off their target surface by {miss.max():.3f} m (> {TEXEL_MISS} m)")
             note += f", texels on target <= {miss.max():.3f} m" + (f" ({int(inf.sum())} on folds)" if inf.any() else "")
+    if full and lod > 9 and solid is not None and len(P):
+        note += check_far_sculpt(P + [ox, 0, oz], qd, tw, lod, solid, errs)
     if u.mismatch:                                             # what terrain_unpack.main printed as SIZE MISMATCH (a note, as before: no verdict)
         note += f", SIZE MISMATCH {u.mismatch}"
     tail = (f", |surface - H| median {np.median(se):.3f} max {se.max():.2f} m" if se is not None and len(se) else (", light checks only" if not full else "")) + f", corners off H <= {corner_off:.3f} m" + sculpt_vwarn

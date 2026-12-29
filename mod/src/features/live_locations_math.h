@@ -207,14 +207,15 @@ struct Command {
     std::string location;  // add
     bool has_pose = false;
     float pose[16] = {};
-    uint64_t key = 0;       // rm: the object map key (12 digits = objectid48 with user data 0)
-    std::string key_text;
+    std::vector<uint64_t> keys;  // rm: object map keys (12 digits = objectid48 with user data 0)
     unsigned timeout_ms = 20000;  // load / add: how long the command waits for the bundle
     // add options (LO-3 / LO-4): inst = a fresh user-data word per add (GetNextUniqueObjectUserData + FixProperties: one bundle,
     // any number of instances); keep = a registry entry (re-added when its location streams in again; also registers an add into
     // a location that is not loaded); replace = live objects holding the bundle's ids are removed first; tag=TEXT = a name the
-    // caller gives the entry (the editor's entity id), listed and usable by `lo forget` / `lo rm`.
-    bool inst = false, keep = false, replace = false;
+    // caller gives the entry (the editor's entity id), listed and usable by `lo forget` / `lo rm`; each = a registry entry per root
+    // object of the bundle, so one of them can be removed or replaced alone (the pieces of a road drawn live).
+    bool inst = false, keep = false, replace = false, each = false;
+    bool handover = false;  // rm tag=TEXT handover: the same objects come back from the installed files at once (a settle), so the asphalt of their roads stays
     std::string tag;
     std::string what;  // forget: all | a key | a location (title or its last part) | tag=TEXT
     std::vector<uint64_t> rekey;  // rekey: OLD, NEW, OLD, NEW ... (object map keys)
@@ -249,8 +250,8 @@ inline bool ParseKey(const std::string& s, uint64_t* key) {
 }
 
 inline const char* Usage() {
-    return "usage: lo load PATH [TIMEOUT_MS] | lo delete REQ | lo add LOCATION PATH|@REQ [M0..M15] [inst] [keep] [replace] [tag=TEXT] | "
-           "lo rm KEY|tag=TEXT | lo forget all|KEY|LOCATION|tag=TEXT | lo clear | lo rekey OLD NEW [OLD NEW ...] | lo list | lo stats";
+    return "usage: lo load PATH [TIMEOUT_MS] | lo delete REQ | lo add LOCATION PATH|@REQ [M0..M15] [inst] [keep] [replace] [each] [tag=TEXT] | "
+           "lo rm KEY [KEY ...]|tag=TEXT [handover] | lo forget all|KEY|LOCATION|tag=TEXT | lo clear | lo rekey OLD NEW [OLD NEW ...] | lo list | lo stats";
 }
 
 inline bool Parse(const std::vector<std::string>& a, Command* c, std::string* err) {
@@ -302,10 +303,12 @@ inline bool Parse(const std::vector<std::string>& a, Command* c, std::string* er
             if (o == "inst") c->inst = true;
             else if (o == "keep") c->keep = true;
             else if (o == "replace") c->replace = true;
+            else if (o == "each") c->each = true;
             else if (o.rfind("tag=", 0) == 0 && o.size() > 4 && o.size() <= 64) c->tag = o.substr(4);
-            else return *err = "lo add: unknown option '" + o + "' (a pose needs all 16 numbers; options: inst keep replace tag=TEXT)", false;
+            else return *err = "lo add: unknown option '" + o + "' (a pose needs all 16 numbers; options: inst keep replace each tag=TEXT)", false;
         }
         if (c->inst && c->replace) return *err = "lo add: inst makes new ids, replace is for a bundle's fixed ids: use one", false;
+        if (c->each && (!c->keep || c->inst)) return *err = "lo add: each is one registry entry per object of the bundle: it needs keep and the bundle's own ids (no inst)", false;
         return true;
     }
     if (sub == "forget" && a.size() == 3) {
@@ -323,15 +326,19 @@ inline bool Parse(const std::vector<std::string>& a, Command* c, std::string* er
         }
         return true;
     }
-    if (sub == "rm" && a.size() == 3 && a[2].rfind("tag=", 0) == 0 && a[2].size() > 4) {
+    if (sub == "rm" && (a.size() == 3 || (a.size() == 4 && a[3] == "handover")) && a[2].rfind("tag=", 0) == 0 && a[2].size() > 4) {
         c->kind = Command::kRm;
         c->tag = a[2].substr(4);
+        c->handover = a.size() == 4;
         return true;
     }
-    if (sub == "rm" && a.size() == 3) {
+    if (sub == "rm" && a.size() >= 3 && a.size() <= 2 + 512) {
         c->kind = Command::kRm;
-        c->key_text = a[2];
-        if (!ParseKey(a[2], &c->key)) return *err = "lo rm: KEY must be 1..16 hex digits (objectid48 or a full map key)", false;
+        for (size_t i = 2; i < a.size(); ++i) {
+            uint64_t k = 0;
+            if (!ParseKey(a[i], &k)) return *err = "lo rm: KEY must be 1..16 hex digits (objectid48 or a full map key)", false;
+            c->keys.push_back(k);
+        }
         return true;
     }
     *err = Usage();

@@ -72,6 +72,8 @@ def curves(b):
                 cv["tunnels"] = p["tunnels"]
             if f["kind"] == "road":                       # the strip is derived from the preset's width (road rules)
                 cv.update({k: p[k] for k in ("preset", "width_scale", "width_scales", "banking", "bankings") if k in p})
+                if p.get("pins") and cv.get("terrain") == "follow":       # points held on a level (r6_track.pinned)
+                    cv["pins"] = [[num(v) for v in f["world"].point(q)] for q in p["pins"]]
             if f["kind"] == "rail":
                 # track-bed material (docs/roads.md §6): absent = the schema default (asphalt), except in legacy projects
                 # (hm_island's installed build keeps the bare-rock bed until the rail says otherwise)
@@ -80,13 +82,9 @@ def curves(b):
                     cv["ground_material"] = gm
             cs.append((f, cv, b.d("heightmap", "%s.curve.json" % f["name"])))
         text = sculpt3d_text(b)
-        if text:                                          # a terrain-following road the layer's 3D sculpt reaches follows its floors (a bore
-            import sculpt3d_surface                       # floor, not the hill over it): the log's digest in its spec, so a stroke there
-            for f, cv, _ in cs:                           # makes the settle follow it again (curves-only, RL-8)
-                if cv["kind"] == "road" and cv.get("terrain") == "follow":
-                    key = sculpt3d_surface.follow_key(cv["points"], text)
-                    if key:
-                        cv["sculpt3d"] = key
+        if text:                                          # a road the layer's 3D sculpt reaches follows its floors (a bore floor, not the
+            import sculpt3d_surface                       # hill over it) and gets its bed there: the log's digest in its spec, so a stroke
+            sculpt3d_surface.mark([cv for _, cv, _ in cs], text)     # there makes the settle follow it again (curves-only, RL-8)
         from . import bridges                             # B1 / C4: curves that cross a bridge deck are laid on it
         sts = bridges.structures(b)
         if sts:
@@ -138,6 +136,11 @@ def sculpt3d_text(b):
 def tunnels(b):
     """RD-11: the road tunnels' 3D-sculpt strokes this step derives (r6_track.py bores; empty or absent = none)."""
     return b.d("heightmap", "tunnels.jsonl")
+
+
+def beds(b):
+    """The strokes that plane the roads' strips into sculpted ground (r6_track.py bores --beds; empty or absent = none)."""
+    return b.d("heightmap", "beds.jsonl")
 
 
 def road_style(b):
@@ -299,6 +302,22 @@ def sculpt(b):
     return b.shared["sculpt"]
 
 
+BAKE = "bake.json"          # what terrain_sites.py bake was called with (do_heightmap)
+
+
+def stage_sculpt(b, tiles):
+    """The layer's sculpt tiles copied to work/heightmap/sculpt (None without tiles): the bake reads the copy, so a stroke saved during the build
+    cannot mix two sculpts, and the live worker knows the sculpt the game's files were made with after the editor has saved newer strokes."""
+    d = b.d("heightmap", "sculpt")
+    shutil.rmtree(d, ignore_errors=True)
+    if not tiles:
+        return None
+    os.makedirs(d, exist_ok=True)
+    for p in tiles:
+        shutil.copyfile(p, os.path.join(d, os.path.basename(p)))
+    return d
+
+
 _RULE_LINE = re.compile(r"^\s*(warning|ERROR): (.*)$")
 _RULE_WHO = re.compile(r"^(?:road|rail) ([^\s:]+)")
 _RULE_AT = re.compile(r"\((-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)\)")
@@ -458,12 +477,16 @@ def plan(b):
                 os.replace(rules_rec, os.path.join(was, RULES))
             print("  heightmap: roads / rails changed, the rest as built: the ground under the changed corridors only", flush=True)
         else:
-            if os.path.exists(rules_rec):
-                os.remove(rules_rec)
+            for p in (rules_rec, os.path.splitext(rules_rec)[0] + ".log"):      # (without a road the rules do not run: no old answers left)
+                if os.path.exists(p):
+                    os.remove(p)
             if last:
                 print("  heightmap: everything again (%s)" % why, flush=True)
             for p in (pads, h):          # decision #4: the live worker may map the installed ground; its view stays, the names are free
                 sharedfile.make_room(p)
+            for p in old + [curve_list]:     # the last build's curves (a deleted road's file must not pass for a built one: lt_live reads the list)
+                if os.path.normcase(os.path.dirname(os.path.abspath(p))) == here and os.path.exists(p):
+                    os.remove(p)
         for _, cv, cp in cvs:
             wj(cp, cv)
         if cvs:
@@ -481,22 +504,29 @@ def plan(b):
             if pds:      # PAD: the buildings' sites + the pads; the bake writes the pads' heights filled in (pads_sites.json)
                 base_sites = b.d("heightmap", "sites_in.json")
                 wj(base_sites, {"cell": [cx, cz], "sites": json.load(open(b.d("buildings", "sites.json"), encoding="utf-8"))["sites"] + pds})
+            sin = stage_sculpt(b, tiles)
             b.run("heightmap", ["terrain_sites.py", "bake", base_sites, b.png, pads, "--res", hspec["res"],
                                 "--hm-range", b.hm_range] + (["--shore", ",".join("%g" % v for v in hspec["shore"])] if shore else []) +
-                  ext_args + (["--sculpt", sdir] if sdir else []))
-        if any(cv.get("terrain") == "follow" for _, cv, _ in cvs):
+                  ext_args + (["--sculpt", sin] if sin else []))
+            # the same bake as data: the live worker repeats it on the tiles the editor changes (lt_live.LiveShape)
+            wj(b.d("heightmap", BAKE), {"sites": base_sites, "src": b.png, "hm_range": b.hm_range, "shore": hspec.get("shore"),
+                                        "cells": ex.get("cells", [1, 1]), "fade": float("%g" % ex.get("edge_fade", FADE)), "lower": bool(ex.get("lower")),
+                                        "vanilla": vanilla if ex.get("base") == "vanilla" else None, "sculpt": sin})
+        if any(cv.get("terrain") == "follow" or cv.get("sculpt3d") for _, cv, _ in cvs):
             # terrain-following roads (vanilla beach roads / tracks): their points onto the ground before the bake; through the layer's
-            # 3D sculpt where it reaches them (`sculpt3d` in their spec: a tunnel's floor, sculpt3d_surface)
+            # 3D sculpt where it reaches them (`sculpt3d` in their spec: a tunnel's floor, sculpt3d_surface); any road's beds on it
             from . import sculpt3d
             s3 = ["--sculpt3d", sculpt3d.log_path(b)] if any(cv.get("sculpt3d") for _, cv, _ in cvs) else []
             b.run("heightmap", ["r6_track.py", "follow", pads] + curve_args +
                   ["--cell", cell_arg] + s3, log="r6_follow")
-        if os.path.exists(tunnels(b)):
-            os.remove(tunnels(b))
+        for p in (tunnels(b), beds(b)):
+            if os.path.exists(p):
+                os.remove(p)
         if any(cv["kind"] == "road" for _, cv, _ in cvs):
             # RD-11 road tunnels: the stretches that run deep under the pads become bores (written into their curves: the bake, the sites and
             # the rules leave them alone) and 3D-sculpt tunnel strokes (tunnels.jsonl: the terrain and navmesh steps bake them, steps/sculpt3d.py)
-            b.run("heightmap", ["r6_track.py", "bores", pads] + curve_args + ["--cell", cell_arg, "--strokes", tunnels(b)], log="r6_bores")
+            b.run("heightmap", ["r6_track.py", "bores", pads] + curve_args + ["--cell", cell_arg, "--strokes", tunnels(b), "--beds", beds(b)],
+                  log="r6_bores")
         if cvs:
             since = ["--from", h, "--was", "@" + os.path.join(was, "curves.txt"), "--changes", changes] if fast else []
             b.run("heightmap", ["r6_track.py", "bake", pads, h] + curve_args + ["--cell", cell_arg, "--jobs", min(b.jobs, BAKE_JOBS)] + since,

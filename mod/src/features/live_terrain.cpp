@@ -43,9 +43,11 @@
 #include <deque>
 #include <future>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "code_patch.h"
@@ -1216,6 +1218,7 @@ std::string ApplyNow(const Ctx& c, const am::Payload& p, bool revert, const uint
                 if (LiveArr(d, name).p) s->applied.emplace_back(name, LiveOf(d, name).crc);
         }
     std::string persist = "null";
+    if (cpu_written && !g_reapplying) StampEdit(p.lod, p.x, p.z);
     if (!revert && fault.empty()) {
         KeepAfterApply(p.x, p.z, f.u, d, pre, p.stroke);
         if (const Kept* k = FindKept(p.x, p.z))
@@ -2582,6 +2585,25 @@ std::string Restream(const Ctx& c, const std::vector<std::array<int, 3>>& want, 
     return o + "],\"flagged\":" + Num(flagged) + "}";
 }
 
+// `lt loaded`: the terrain patches the streamer holds now, [lod, x, z] (what a new build's files must reach, LiveBake.ask_held).
+std::string Loaded(const Ctx& c) {
+    std::string o;
+    for (size_t i = 0; c.ss && i < kSsMapCount; ++i) {
+        uint8_t* pm = Ptr(c.ss + kSsMaps + i * kSsMapSize, kSmPatchMap);
+        const int L = pm ? static_cast<int>(Rd<uint32_t>(pm, kMapLod)) : 0;
+        if (L < 9 || L > 12) continue;
+        const uint16_t pool = Rd<uint16_t>(pm, kMapPool);
+        for (int s = 0; s < pool; ++s) {
+            const uint8_t* h = HeaderAt(pm, s);
+            const uint16_t st = Rd<uint16_t>(h, kHdrStatus);
+            if (!(st & 0x1) || (st & 0x2)) continue;  // constructed, not being destroyed
+            o += std::string(o.empty() ? "" : ",") + "[" + Num(L) + "," + Num(static_cast<int>(Rd<int16_t>(h, kHdrX))) + "," +
+                 Num(static_cast<int>(Rd<int16_t>(h, kHdrZ))) + "]";
+        }
+    }
+    return "{\"ok\":true,\"patches\":[" + o + "]}";
+}
+
 std::string HandleRestream(const std::vector<std::string>& args) {
     if (!config::GateOn(config::Gate::kLiveTerrainApply))  // first: sync_plan's probe
         return Error("live terrain writes are off: " + config::GateOff(config::Gate::kLiveTerrainApply));
@@ -2759,6 +2781,7 @@ std::string HandleCrater(const std::vector<std::string>& a) {
 std::string Handle(const std::vector<std::string>& args) {
     if (am::IsApplyCommand(args)) return HandleApply(args);
     if (args.size() >= 2 && args[0] == "lt" && args[1] == "restream") return HandleRestream(args);
+    if (args.size() == 2 && args[0] == "lt" && args[1] == "loaded") return Run([](const Ctx& c) { return Loaded(c); }, 3000);
     lm::ProbeRequest r;
     std::string err;
     if (!lm::ParseProbe(args, &r, &err, OriginX(), OriginZ())) return Error(err);
@@ -2772,6 +2795,51 @@ std::string Handle(const std::vector<std::string>& args) {
 
 // --- S3D-ENG (sculpt3d_live): the engine objects of one loaded patch, through the walks above (additive; one definition) ---------
 namespace jc3mod::features::live_terrain {
+
+namespace {
+std::mutex g_edit_lock;
+uint64_t g_edit_seq = 0;
+std::map<std::tuple<int, int, int>, uint64_t> g_edited;  // (lod, x, z) -> the number of its last edit
+}  // namespace
+
+uint64_t EditSeq() {
+    std::lock_guard<std::mutex> l(g_edit_lock);
+    return g_edit_seq;
+}
+
+void StampEdit(int lod, int x, int z) {
+    std::lock_guard<std::mutex> l(g_edit_lock);
+    g_edited[{lod, x, z}] = ++g_edit_seq;
+}
+
+bool EditedSince(int lod, int x, int z, uint64_t seq) {
+    std::lock_guard<std::mutex> l(g_edit_lock);
+    const auto it = g_edited.find({lod, x, z});
+    return it != g_edited.end() && it->second > seq;
+}
+
+bool FilePositions(int x, int z, const uint8_t* data, uint32_t* crc) {
+    const Kept* k = FindKept(x, z);
+    if (!k || k->pending || k->sig.data != data) return false;
+    for (const auto& [name, c] : k->file)
+        if (name == "positions") return *crc = c, true;
+    return false;
+}
+
+void PatchReplaced(int x, int z) {
+    DropKept(x, z);
+    DropSaved(x, z);
+}
+
+uint32_t CollisionPrint(float x, float z) {
+    const uint8_t* p = PhysTableEntry(lm::PatchOf(x, 9, OriginX()), lm::PatchOf(z, 9, OriginZ()));
+    uint8_t bodies[kPhysHk - kPhysBodyCount] = {};  // m_BodyCount, m_BodyId[16]
+    if (!p || !SafeRead(p + kPhysBodyCount, bodies, sizeof bodies)) return 0;
+    int n = 0;
+    memcpy(&n, bodies, sizeof n);
+    n = std::min(std::max(n, 0), static_cast<int>((sizeof bodies - sizeof n) / sizeof(uint32_t)));
+    return n ? std::max(1u, lm::Crc32(0, bodies + sizeof n, static_cast<size_t>(n) * sizeof(uint32_t))) : 0;
+}
 
 PatchObjects FindPatchObjects(void* patch_system, int lod, int x, int z) {
     PatchObjects o;

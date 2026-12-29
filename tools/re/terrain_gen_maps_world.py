@@ -152,14 +152,24 @@ def fast_ground(H, X, Z):
     return H(X, Z)
 
 
-def build_grid_rows(H, plan, mm, j0, j1):
-    n = plan.grid_n
-    X, Z = np.meshgrid(plan.ox + np.arange(n) * GRID, plan.oz + np.arange(j0, j1) * GRID)
+def grid_nodes(H, plan, js, is_):
+    """The ground grid's nodes at rows js, columns is_ (index arrays), float32."""
+    X, Z = np.meshgrid(plan.ox + is_ * GRID, plan.oz + js * GRID)
     y = fast_ground(H, X, Z)
     out = ((X < H.x0) | (X > H.x0 + H.w) | (Z < H.z0) | (Z > H.z0 + H.d))
     if out.any():
         y = np.where(out, OPEN_SEA_FILL, y)
-    mm[j0:j1] = y.astype(np.float32)
+    return y.astype(np.float32)
+
+
+class LiveGrid:
+    """The ground grid of a heightfield that is read where it is asked for (g[rows, cols], two slices): a part of the water maps needs no whole grid."""
+
+    def __init__(self, H, plan):
+        self.H, self.plan, self.shape = H, plan, (plan.grid_n, plan.grid_n)
+
+    def __getitem__(self, at):
+        return grid_nodes(self.H, self.plan, *(np.arange(*s.indices(n)) for s, n in zip(at, self.shape)))
 
 
 def grid_key(plan, heightmap, hm_range, seed, H):
@@ -183,7 +193,7 @@ def ground_grid(H, plan, path, heightmap="", hm_range="", seed=1, log=print):
     mm = np.lib.format.open_memmap(path + ".tmp.npy", "w+", np.float32, (n, n))
     step = max(1, GRID_ROWS // n)
     for j0 in range(0, n, step):
-        build_grid_rows(H, plan, mm, j0, min(n, j0 + step))
+        mm[j0:min(n, j0 + step)] = grid_nodes(H, plan, np.arange(j0, min(n, j0 + step)), np.arange(n))
     mm.flush()
     del mm
     os.replace(path + ".tmp.npy", path)
@@ -243,69 +253,101 @@ def water_depth_table():
     return tgm.depth_table(img)
 
 
-def water_rg(g, plan, table, areas=()):
-    """(N, N, 2) float32 R / G at the water_mod texel centres (row 0 = south): the vanilla function of the depth at the texel's ground; a wave
-    area (T3, terrain_gen_maps.area_weights) then sets R / G inside its outline. The centres lie on grid nodes (32 m texels, 8 m grid)."""
+def by_block(g, k, rect, op, rows=64):
+    """op (np.max / np.min) of the k x k grid nodes from the south-west corner of each block of the rect (i0, j0, nx, nz) of blocks, [nz, nx] float32."""
+    i0, j0, nx, nz = rect
+    out = np.empty((nz, nx), np.float32)
+    for a in range(0, nz, rows):
+        b = min(nz, a + rows)
+        blk = np.asarray(g[(j0 + a) * k:(j0 + b) * k, i0 * k:(i0 + nx) * k])
+        out[a:b] = op(blk.reshape(b - a, k, nx, k), axis=(1, 3))
+    return out
+
+
+def water_rg(g, plan, table, areas=(), sheltered=True, rect=None):
+    """(nz, nx, 2) float32 R / G at the water_mod texel centres of the texel rect (i0, j0, nx, nz), None = the map (row 0 = south): the vanilla function
+    of the depth at the texel's ground; a wave area (T3, terrain_gen_maps.area_weights) then sets R / G inside its outline. The centres lie on grid
+    nodes (32 m texels, 8 m grid). sheltered: near a shore the water is a coast's whatever its depth (terrain_gen_maps.shelter)."""
     n = plan.water_n
-    k = int(round((plan.S / n) / GRID))
-    ground = np.asarray(g[k // 2::k, k // 2::k][:n, :n], np.float32)
+    res = plan.S / n
+    k = int(round(res / GRID))
+    want = rect or (0, 0, n, n)
+    pad = int(tgm.SHELTER_END // res) + 2 if sheltered else 0                 # texels round the rect whose land shelters it
+    i0, j0 = max(0, want[0] - pad), max(0, want[1] - pad)
+    nx, nz = min(n, want[0] + want[2] + pad) - i0, min(n, want[1] + want[3] + pad) - j0
+    ground = np.asarray(g[j0 * k + k // 2:(j0 + nz) * k:k, i0 * k + k // 2:(i0 + nx) * k:k], np.float32)
     mids, R, G = table
     depth = SEA - ground
     rg = np.stack([np.interp(depth, mids, R), np.interp(depth, mids, G)], -1).astype(np.float32)
-    if areas:
-        for wt, waves, swell in tgm.area_weights(areas, n, n):
-            for ch, v in ((0, waves), (1, swell)):
-                if v is not None:
-                    rg[..., ch] = rg[..., ch] * (1 - wt) + 255.0 * float(v) * wt
+    if sheltered:
+        tgm.shelter(rg, by_block(g, k, (i0, j0, nx, nz), np.max) > SEA, res, table, col0=i0)     # (any grid node of the texel, as tgm.water_cell)
+    rg = rg[want[1] - j0:want[1] - j0 + want[3], want[0] - i0:want[0] - i0 + want[2]]
+    for wt, waves, swell in tgm.area_weights(areas, n, n) if areas else ():
+        wt = wt[want[1]:want[1] + want[3], want[0]:want[0] + want[2]]
+        for ch, v in ((0, waves), (1, swell)):
+            if v is not None:
+                rg[..., ch] = rg[..., ch] * (1 - wt) + 255.0 * float(v) * wt
     return rg
 
 
-def bake_water(g, plan, out_root, areas=(), log=print):
+def cpu_maps(rg, plan, at=(0, 0), into=None):
+    """The two CPU maps (uint8, north-up) of the R / G texels rg, whose first texel is `at` (i0, j0): node i at x = ox + i S/1023, row j at
+    z = oz + S - j S/1023, bilinear from the 32 m texels (centres). into: change only the nodes that read nothing but rg's texels."""
+    n, r = plan.water_n, plan.rawc_n
+    out = into or [np.empty((r, r), np.uint8) for _ in range(2)]
+    res = plan.S / n
+    xs = np.clip((np.arange(r) * plan.S / (r - 1)) / res - 0.5, 0, n - 1.000001)
+    zs = np.clip(((plan.S - np.arange(r) * plan.S / (r - 1))) / res - 0.5, 0, n - 1.000001)
+    cols, rows = (np.nonzero((v >= a) & (v.astype(np.int64) + 1 < a + m))[0] for v, a, m in ((xs, at[0], rg.shape[1]), (zs, at[1], rg.shape[0])))
+    X, Z = np.meshgrid(xs[cols], zs[rows])
+    i, j = X.astype(np.int64), Z.astype(np.int64)
+    ax, az = X - i, Z - j
+    i, j = i - at[0], j - at[1]
+    for ch in range(2):
+        c = rg[..., ch]
+        v = (c[j, i] * (1 - ax) + c[j, i + 1] * ax) * (1 - az) + (c[j + 1, i] * (1 - ax) + c[j + 1, i + 1] * ax) * az
+        out[ch][np.ix_(rows, cols)] = np.clip(np.rint(v), 0, 255).astype(np.uint8)
+    return out
+
+
+def bake_water(g, plan, out_root, areas=(), log=print, sheltered=True):
     like = open(tgm.WATER_TEX_BASE, "rb").read()
     table = water_depth_table()
-    rg = water_rg(g, plan, table, areas)
+    rg = water_rg(g, plan, table, areas, sheltered)
     n = plan.water_n
     img = np.concatenate([rg, np.zeros((n, n, 1), np.float32)], -1)
     chain = bc1_mip_chain(img)
     hdr = avtx.parse(like)
     tex = avtx.make(n, n, hdr["fmt"], chain, like, flags=hdr["flags"])
-    os.makedirs(os.path.join(out_root, "textures", "water"), exist_ok=True)
-    open(os.path.join(out_root, "textures", "water", "water_mod.ddsc"), "wb").write(tex)
-    # the CPU maps: north-up, node i at x = ox + i S/1023, row j at z = oz + S - j S/1023, bilinear from the 32 m R / G image (texel centres)
-    r = plan.rawc_n
-    res = plan.S / n
-    xs = (np.arange(r) * plan.S / (r - 1)) / res - 0.5
-    zs = ((plan.S - np.arange(r) * plan.S / (r - 1))) / res - 0.5
-    X, Z = np.meshgrid(np.clip(xs, 0, n - 1.000001), np.clip(zs, 0, n - 1.000001))
-    i, j = X.astype(np.int64), Z.astype(np.int64)
-    ax, az = X - i, Z - j
-    os.makedirs(os.path.join(out_root, "terrain"), exist_ok=True)
-    spots = {}
-    for name, ch in (("water_nvwaveworks_mod.rawc", 0), ("water_gerstner_mod.rawc", 1)):
-        c = rg[..., ch]
-        v = (c[j, i] * (1 - ax) + c[j, i + 1] * ax) * (1 - az) + (c[j + 1, i] * (1 - ax) + c[j + 1, i + 1] * ax) * az
-        arr = np.clip(np.rint(v), 0, 255).astype(np.uint8)
-        open(os.path.join(out_root, "terrain", name), "wb").write(arr.tobytes())
-        spots[name] = {"min": int(arr.min()), "max": int(arr.max())}
+    maps = cpu_maps(rg, plan)
+    for rel, v in zip(tgm.WATER_FILES, (tex, maps[0].tobytes(), maps[1].tobytes())):
+        p = os.path.join(out_root, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "wb").write(v)
     log("water: water_mod %dx%d BC1 with %d mips, rawc %dx%d (R %d..%d, G %d..%d)" % (
-        n, n, len(chain), r, r, spots["water_nvwaveworks_mod.rawc"]["min"], spots["water_nvwaveworks_mod.rawc"]["max"],
-        spots["water_gerstner_mod.rawc"]["min"], spots["water_gerstner_mod.rawc"]["max"]))
+        n, n, len(chain), plan.rawc_n, plan.rawc_n, maps[0].min(), maps[0].max(), maps[1].min(), maps[1].max()))
     return rg
+
+
+def water_rect(g, plan, files, rect, table, areas, window):
+    """Make the WATER_ALIGN texel rect of the world's water maps `files` (terrain_gen_maps.read_water) what `bake_water` and `bake_cull` (its window at
+    `window`) write there, but for the mips below 5 (a texel of them is 2 km and more)."""
+    n, (i0, j0, nx, nz) = plan.water_n, rect
+    a0, b0 = max(0, i0 - 2), max(0, j0 - 2)                                  # (a CPU map's node reads the texels on both sides of it)
+    wide = water_rg(g, plan, table, areas, rect=(a0, b0, min(n, i0 + nx + 2) - a0, min(n, j0 + nz + 2) - b0))
+    rg = wide[j0 - b0:j0 - b0 + nz, i0 - a0:i0 - a0 + nx]
+    tgm.put_texels(files[0], n, rect, np.concatenate([rg, np.zeros((nz, nx, 1), np.float32)], -1))
+    cpu_maps(wide, plan, (a0, b0), files[1:3])
+    cells = tuple(v // 2 for v in rect)
+    cull_bits(by_block(g, int(64 // GRID), cells, np.min), plan, window[0], window[1], at=cells[:2], into=files[3])
 
 
 # ---------------------------------------------------------------- cull mask + its window
 
 def lowest_by_cell(g, plan, cell=64.0):
     """(n64, n64) lowest ground of every 64 m cell ([z, x], world Y; the 8 x 8 grid nodes from the cell's corner), from the 8 m grid."""
-    k = int(cell // GRID)
     n64 = int(plan.S // cell)
-    out = np.empty((n64, n64), np.float32)
-    rows = 64
-    for j0 in range(0, n64, rows):
-        j1 = min(n64, j0 + rows)
-        blk = np.asarray(g[j0 * k:j1 * k, :n64 * k])
-        out[j0:j1] = blk.reshape(j1 - j0, k, n64, k).min((1, 3))
-    return out
+    return by_block(g, int(cell // GRID), (0, 0, n64, n64), np.min)
 
 
 def window_score(lo, margin=CULL_MARGIN):
@@ -340,21 +382,14 @@ def choose_window(lo, plan, margin=CULL_MARGIN, step_m=512.0):
         "low_land_cells_world": int((land & (lo <= SEA + 12.0)).sum())}
 
 
-def cull_bits(lo, plan, mask_x, mask_z, margin=CULL_MARGIN):
+def cull_bits(lo, plan, mask_x, mask_z, margin=CULL_MARGIN, at=(0, 0), into=None):
     """The 512 x 512 bit mask (bool, [row, col] as stored: row 0 = the window's north edge): 1 = water; 0 = a land cell of the world inside
-    the window; cells outside the world stay 1."""
-    bits = np.ones((plan.cull_n, plan.cull_n), bool)
-    i0, j0 = int(round((mask_x - plan.ox) / 64)), int(round((mask_z - plan.oz) / 64))
-    n64 = lo.shape[0]
-    for j in range(plan.cull_n):                       # window cell row j = z from the window's south edge
-        wj = j0 + j
-        if not 0 <= wj < n64:
-            continue
-        cols = np.arange(plan.cull_n) + i0
-        ok = (cols >= 0) & (cols < n64)
-        land = np.zeros(plan.cull_n, bool)
-        land[ok] = lo[wj, cols[ok]] > SEA + margin
-        bits[plan.cull_n - 1 - j] = ~land
+    the window; cells outside the world stay 1. lo: the lowest ground of the cells from cell `at` (column, row) on; into: a mask to change only there."""
+    bits = np.ones((plan.cull_n, plan.cull_n), bool) if into is None else into
+    di, dj = at[0] - int(round((mask_x - plan.ox) / 64)), at[1] - int(round((mask_z - plan.oz) / 64))      # lo's corner in window cells
+    a, b, c, d = max(0, di), max(0, dj), min(plan.cull_n, di + lo.shape[1]), min(plan.cull_n, dj + lo.shape[0])
+    if a < c and b < d:
+        bits[plan.cull_n - d:plan.cull_n - b, a:c] = (lo[b - dj:d - dj, a - di:c - di] <= SEA + margin)[::-1]      # (north-up)
     return bits
 
 

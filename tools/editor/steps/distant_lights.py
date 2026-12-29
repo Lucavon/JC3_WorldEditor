@@ -10,7 +10,6 @@ dials `object.clip` / `object.lod_factor`).
 """
 import hashlib
 import os
-import shutil
 
 from .context import StepError, issue, tree_files, wj
 
@@ -77,8 +76,6 @@ def plan(b):
             if f["props"].get("distant") == "on":
                 issue("warning", NAME, "light '%s' has Distant dot on, but the island's Lights > distant is off: no dot "
                       "(switch it to auto)" % f["name"], f["id"], [f["world"].pos[0], f["world"].pos[2]])
-        if os.path.isdir(b.d(NAME)):
-            shutil.rmtree(b.d(NAME))
         return
     b.join()                    # the concurrent steps (bridges ...) have written their stages
     import distant_lights as dl

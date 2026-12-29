@@ -61,12 +61,18 @@ struct FileLayer {
     std::vector<uint8_t> records;  // count x live_veg_math::kInstanceSize
     std::vector<uint32_t> kept_remove;
     std::vector<live_veg_math::YEdit> kept_y;
+    std::vector<live_veg_math::Added> kept_add;
+    bool kept_has_bounds = false;
+    std::array<float, 6> kept_bounds{};
     long long kept_stroke = 0;
     bool kept = false;
 };
 // Every loaded, settled block layer whose tile meets one of the world boxes {x0, z0, x1, z1}. Any thread but the patch-system thread
 // (runs a kPatchSystem job and waits). "" = done, else the reason. Gate: `[live_veg] enabled`.
 std::string FileLayersIn(const std::vector<std::array<double, 4>>& boxes, std::vector<FileLayer>* out);
+// The patch maps whose plants are records of the terrain files (trees, their far pictures, their collision), not samples of the ground: what a change of
+// the ground's material leaves as it is. Empty when the vegetation system is not there. Game thread.
+std::vector<const uint8_t*> StoredPlantMaps();
 // `veg set` from memory: the same gates and apply path as `veg set PATH`. Any thread but the patch-system thread. The reply JSON.
 std::string SetPayload(live_veg_math::VegPayload p);
 

@@ -22,10 +22,11 @@ use jc3_texel::coast::{DistWindow, KindWindow};
 use jc3_texel::seamio::RasterWin;
 use jc3_texel::waters::Waters;
 use jc3_texel::{BlockIn, Ground, Kernel, PatchData};
+use rayon::prelude::*;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 // ---------------------------------------------------------------------------------------------------------------- the run's constants
@@ -42,7 +43,8 @@ pub struct WholeCfg {
     pub(crate) mix_all: bool,
     /// `terrain_mesh_adaptive.TEXEL_MISS`: metres a texel may be off its surface on the adaptive mesh.
     pub(crate) texel_miss: f64,
-    pub(crate) skeletons: Vec<Skeleton>,
+    /// Added while patches of the same worker are built (`jc3_whole_skeleton`): a patch holds its own from the lock on.
+    pub(crate) skeletons: RwLock<Vec<Arc<Skeleton>>>,
 }
 
 /// `jc3_whole_config`: the texture tables and constants. Pointers stay Python's only for the call.
@@ -104,17 +106,18 @@ pub unsafe extern "C" fn jc3_whole_config(w: *mut Worker, c: *const WholeCfgIn) 
     })
 }
 
-/// `jc3_whole_skeleton`: the skeleton file `id` (an ADF file made by `avadf` from the template, instances empty).
+/// `jc3_whole_skeleton`: the skeleton file `id` (an ADF file made by `avadf` from the template, instances empty). Patches may be under way.
 #[no_mangle]
 pub unsafe extern "C" fn jc3_whole_skeleton(w: *mut Worker, id: i32, data: *const u8, len: i64) -> i32 {
     crate::guard_quiet(|| {
-        let w = &mut *w;
-        let sk = Skeleton::parse(slice(data, len))?;
+        let w = &*w;
+        let sk = Arc::new(Skeleton::parse(slice(data, len))?);
         let id = id as usize;
-        if w.whole.skeletons.len() <= id {
-            w.whole.skeletons.resize(id + 1, sk.clone());
+        let mut all = w.whole.skeletons.write().unwrap_or_else(|e| e.into_inner());
+        if all.len() <= id {
+            all.resize(id + 1, sk.clone());
         }
-        w.whole.skeletons[id] = sk;
+        all[id] = sk;
         Ok(())
     })
 }
@@ -124,7 +127,7 @@ pub unsafe extern "C" fn jc3_whole_skeleton(w: *mut Worker, id: i32, data: *cons
 /// One build of the patch: the mesh as `build_patch_adaptive` or `build_patch` is asked for it.
 #[repr(C)]
 pub struct RungDesc {
-    /// 0: the adaptive mesher; 1: `uniform_mesh` (with `grid`); 2: `build_patch`'s grid; 3: LOD 10 from its four LOD 9 children's meshes (a 3D sculpt), rim ring = the grid's cells.
+    /// 0: the adaptive mesher; 1: `uniform_mesh` (with `grid`); 2: `build_patch`'s grid; 3: LOD 10-12 over a 3D sculpt (`jc3_mesher::far`), rim ring = the grid's cells.
     pub kind: i32,
     /// 0 vertical, 1 slope, 2 rim.
     pub directions: i32,
@@ -188,6 +191,7 @@ pub const FLAG_MATERIAL: i64 = 1;
 /// Only the calls whose texels reach `live_box` get their classes; the others stay 0 (`LIVE_BOX`).
 pub const FLAG_LIVE_BOX: i64 = 2;
 
+#[derive(PartialEq)]
 struct RungOwned {
     kind: i32,
     directions: i32,
@@ -389,15 +393,23 @@ fn classes_half(w: &Worker, res: &PatchRes, t: &TaskOwned, win: &coastwin::Windo
     // S3D: the texels under a roof of sculpted rock (bore floors and walls, the ground under an overhang) take the bare class: no near vegetation there
     let roof: Vec<bool> = match hs.solid {
         Some(s) => {
+            let under: Vec<(usize, Vec<bool>)> = st
+                .tiles
+                .par_iter()
+                .enumerate()
+                .filter(|(i, _)| {
+                    let b = &tbox[i * 4..i * 4 + 4];
+                    !skip(*i) && s.changed(b[0], b[1], b[2], b[3])
+                })
+                .map(|(_, tile)| {
+                    let a = tile.at as usize;
+                    let of = |j: usize| jc3_core::solid::roofed(s, &hs, st.xw[j], st.y[j], st.zw[j]);
+                    (a, (a..a + tile.pl as usize * tile.pl as usize).map(of).collect())
+                })
+                .collect();
             let mut r = vec![false; st.y.len()];
-            for (i, tile) in st.tiles.iter().enumerate() {
-                let b = &tbox[i * 4..i * 4 + 4];
-                if skip(i) || !s.changed(b[0], b[1], b[2], b[3]) {
-                    continue;
-                }
-                for j in tile.at as usize..tile.at as usize + tile.pl as usize * tile.pl as usize {
-                    r[j] = jc3_core::solid::roofed(s, &hs, st.xw[j], st.y[j], st.zw[j]);
-                }
+            for (a, t) in under {
+                r[a..a + t.len()].copy_from_slice(&t);
             }
             r
         }
@@ -493,13 +505,32 @@ struct RungOut {
     normal: Vec<u8>,
     stats: Vec<f64>,
     b_dropped: i64,
+    /// `PatchRes::strict`.
+    strict: Option<String>,
 }
 
 /// One rung.
 fn run_rung(w: &Worker, t: &TaskOwned, r: &RungOwned, times: &mut [f64; N_TIMES]) -> Result<RungOut, KernelError> {
     let mut clock = Instant::now();
+    let grid = || {
+        let p = |o: &Option<Vec<u8>>| o.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
+        geometry_grid(
+            w,
+            &GridCfg {
+                lod: t.lod,
+                px: t.px,
+                pz: t.pz,
+                split_tile: r.split_tile,
+                ox: t.ox,
+                oz: t.oz,
+                grid: r.grid,
+                mask: p(&r.mask),
+                nb: [p(&r.nb[0]), p(&r.nb[1]), p(&r.nb[2]), p(&r.nb[3])],
+            },
+        )
+    };
     let mut res = match r.kind {
-        0 | 1 | 3 => geometry_adaptive(
+        0 | 1 | 3 => match geometry_adaptive(
             w,
             &AdaptiveIn {
                 lod: t.lod,
@@ -514,24 +545,11 @@ fn run_rung(w: &Worker, t: &TaskOwned, r: &RungOwned, times: &mut [f64; N_TIMES]
                 directions: r.directions,
                 relax: r.relax,
             },
-        )?,
-        2 => {
-            let p = |o: &Option<Vec<u8>>| o.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
-            geometry_grid(
-                w,
-                &GridCfg {
-                    lod: t.lod,
-                    px: t.px,
-                    pz: t.pz,
-                    split_tile: r.split_tile,
-                    ox: t.ox,
-                    oz: t.oz,
-                    grid: r.grid,
-                    mask: p(&r.mask),
-                    nb: [p(&r.nb[0]), p(&r.nb[1]), p(&r.nb[2]), p(&r.nb[3])],
-                },
-            )?
-        }
+        )? {
+            Some(res) => res,
+            None => grid()?,
+        },
+        2 => grid()?,
         k => return Err(KernelError::BadInput(format!("whole: mesh kind {k}"))),
     };
     lap(&mut clock, &mut times[0]);
@@ -588,7 +606,7 @@ fn run_rung(w: &Worker, t: &TaskOwned, r: &RungOwned, times: &mut [f64; N_TIMES]
         lap(&mut clock, &mut times[5]);
         let mut stats: Vec<f64> = bytes_to(&res.blobs[ID_STATS as usize]);
         stats.truncate(STATS_LEN);
-        return Ok(RungOut { bytes: bytemuck::cast_slice(&raw).to_vec(), normal: res.blobs[ID_NORMAL as usize].clone(), stats, b_dropped: 0 });
+        return Ok(RungOut { bytes: bytemuck::cast_slice(&raw).to_vec(), normal: res.blobs[ID_NORMAL as usize].clone(), stats, b_dropped: 0, strict: res.strict });
     }
     let tex = write_textures(&consts, &tin)?;
     drop(half);
@@ -650,7 +668,7 @@ fn run_rung(w: &Worker, t: &TaskOwned, r: &RungOwned, times: &mut [f64; N_TIMES]
     };
     let tp = encode_terrain_patch(&fields)?;
     lap(&mut clock, &mut times[6]);
-    let skel = w.whole.skeletons.get(t.variant).ok_or_else(|| KernelError::BadInput(format!("whole: no skeleton {}", t.variant)))?;
+    let skel = w.whole.skeletons.read().unwrap_or_else(|e| e.into_inner()).get(t.variant).cloned().ok_or_else(|| KernelError::BadInput(format!("whole: no skeleton {}", t.variant)))?;
     let mut parts: Vec<Part> = Vec::with_capacity(t.parts.len());
     let mut tp = Some(tp);
     for p in &t.parts {
@@ -669,20 +687,29 @@ fn run_rung(w: &Worker, t: &TaskOwned, r: &RungOwned, times: &mut [f64; N_TIMES]
             PartOwned::Data(d) => Part::Data(d.clone()),
         });
     }
-    let bytes = assemble(skel, &parts)?;
+    let bytes = assemble(&skel, &parts)?;
     lap(&mut clock, &mut times[6]);
     let mut stats: Vec<f64> = bytes_to(&res.blobs[ID_STATS as usize]);
     stats.truncate(STATS_LEN);
-    Ok(RungOut { bytes, normal: Vec::new(), stats, b_dropped })
+    Ok(RungOut { bytes, normal: Vec::new(), stats, b_dropped, strict: res.strict })
 }
 
 /// The ladder: the rungs in order until one builds the patch.
 fn run_task(w: &Worker, t: &TaskOwned) -> Done {
     let started = Instant::now();
     let mut d = Done { token: t.token, ..Default::default() };
-    for (k, r) in t.rungs.iter().enumerate() {
-        match run_rung(w, t, r, &mut d.times) {
+    let mut k = 0;
+    while let Some(r) = t.rungs.get(k) {
+        // the next rung is this one but for `relax`, which only lets sphere codes above vanilla's through: its run answers for both (most sculpted patches need it, and were made twice)
+        let both = t.rungs.get(k + 1).filter(|n| r.kind == 0 && r.relax == 0 && n.relax != 0 && RungOwned { relax: 0, mask: n.mask.clone(), nb: n.nb.clone(), ..**n } == *r);
+        match run_rung(w, t, both.unwrap_or(r), &mut d.times) {
             Ok(out) => {
+                let k = if let (Some(_), Some(m)) = (both, out.strict) {
+                    d.refused.push(m);
+                    k + 1
+                } else {
+                    k
+                };
                 d.bytes = out.bytes;
                 d.normal = out.normal;
                 d.stats = out.stats;
@@ -693,7 +720,8 @@ fn run_task(w: &Worker, t: &TaskOwned) -> Done {
             }
             Err(KernelError::Refused(m)) => {
                 d.refused.push(m.clone());
-                if k + 1 < t.rungs.len() && (is_guard(&m) || r.kind == 3) {   // kind 3 (LOD 10 sculpt children): any refusal -> the grid
+                k += if both.is_some() { 2 } else { 1 };
+                if k < t.rungs.len() && (is_guard(&m) || r.kind == 3) {   // kind 3 (a sculpt in the far LODs): any refusal -> the grid
                     continue; // the next rung, as write_patch_ladder
                 }
                 d.code = 2;

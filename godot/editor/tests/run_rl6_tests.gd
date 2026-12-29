@@ -8,7 +8,9 @@ extends SceneTree
 ## road within GAME_SNAP_M and losing it again, remove with the minimum kept), the RL-5 feed previews them while they last and sends the final
 ## request at their end, cancel takes them back with no undo step, an editor interaction makes the game's gesture wait out, a lost end is
 ## committed by the next gesture, no `rl handles` during a game gesture and the result after it; a road click (`sel_click` kind road, its piece
-## oid in objects.json) selects the road through GameSelection and its handles go out.
+## oid in objects.json) selects the road through GameSelection and its handles go out. A road that follows the ground has its points where the worker laid
+## it (`heights`), others shown and points just put down included; an edit made while the round of the one before, a build or another gesture still runs
+## shows at once, is never lost and never thrown back by an older answer (`seen`, previews beside a round, a round's overtaken pieces).
 ## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_rl6_tests.gd
 
 const LT4 = preload("res://tests/run_lt4_tests.gd")
@@ -30,6 +32,12 @@ var origin: Vector2
 var outd := ""
 var said: Array = []
 var handles_reply := {}
+var w_region := false  # a final's ground goes as a ground region (3D-sculpted ground)
+var w_pieces := false  # every reply has a piece file
+var w_heights := false  # the worker says where the roads lie
+var w_n := 0
+var building := false
+var old_mod := false  # the game's mod is from before `seen=` and `via=`
 var live: LiveObjects
 var gs: GameSelection
 
@@ -113,6 +121,10 @@ func _run() -> void:
 	test_point_edits()
 	await test_handles()
 	await test_game_edits()
+	await test_on_rock()
+	await test_edit_during_round()
+	await test_edit_during_build()
+	await test_answers()
 	await test_road_click()
 	print("%d checks, %d failed" % [checks, fails])
 	if gs != null:
@@ -183,6 +195,11 @@ func fresh() -> void:
 	lr.clock = func() -> int: return now_ms
 	lr.setup(ctx, lt)
 	lr.warm_enabled = false
+	lt.building = func() -> bool: return building
+	building = false
+	w_region = false
+	w_pieces = false
+	w_heights = false
 	said = []
 	lr.message.connect(func(t: String) -> void: said.append(t))
 	handles_reply = {}
@@ -194,10 +211,44 @@ func fresh() -> void:
 func _worker(req: Dictionary) -> Dictionary:
 	if req["op"] != "roads":
 		return {"ok": true}
-	return {"ok": true, "stroke": int(req.get("stroke", 0)), "pieces": null, "payloads": [], "issues": [], "settle": null, "ms": {"op": 1.0}, "sent": []}
+	w_n += 1
+	var rep := {"ok": true, "stroke": int(req.get("stroke", 0)), "pieces": null, "payloads": [], "issues": [], "settle": null, "ms": {"op": 1.0}, "sent": []}
+	if w_heights:
+		rep["heights"] = {}
+		for e: Dictionary in req["entities"]:
+			if (req["heights"] as Array).has(e["id"]):
+				rep["heights"][e["id"]] = laid(e["props"]["points"])
+	if w_pieces and not req.has("warm"):
+		rep["pieces"] = outd.path_join("rlp_%d_%s.bin" % [w_n, "p" if req["preview"] else "f"])
+		var f := FileAccess.open(rep["pieces"], FileAccess.WRITE)
+		f.store_string("RLP1")
+		f.close()
+		rep["sent"] = (req["changed"] as Array).map(func(id: String) -> Dictionary: return {"oid": PIECE if id == "ra" else "0123456789" + id, "name": id})
+	if w_region and not req["preview"]:
+		rep["s3d_regions"] = [{"path": outd.path_join("reg.f32"), "cols": 2, "rows": 2, "x0": 0, "z0": 0, "step": 2, "key": "1"}]
+	return rep
+
+
+## The rock of the stub worker: 1000 m high, 1 m up every 10 m of local X, 1 m per 10 m of local Z; one point of the road's own between two of its points, 3 m higher.
+func rock(x: float, z: float) -> float:
+	return 1000.0 + x * 0.1 + z * 0.1
+
+
+func laid(points: Array) -> Dictionary:
+	var h := {"at": [], "y": [], "via": []}
+	for i in points.size():
+		var p: Array = points[i]
+		h["at"].append([p[0], p[2]])
+		h["y"].append(rock(p[0], p[2]))
+		if i + 1 < points.size():
+			var m := W((p[0] + points[i + 1][0]) * 0.5, (p[2] + points[i + 1][2]) * 0.5)
+			h["via"].append([[m.x, rock(m.x - origin.x, m.y - origin.y) + 3.0, m.y]])
+	return h
 
 
 func _game(cmd: String) -> Dictionary:
+	if cmd.begins_with("rl handles ") and old_mod and cmd.contains(" seen="):
+		return {"ok": false, "error": "rl handles %s: unknown option 'seen=7' (flags= closed= ground= passive= snap= label=)" % cmd.split(" ")[2]}
 	if cmd.begins_with("rl handles ") and not handles_reply.is_empty():
 		return handles_reply
 	if cmd.begins_with("rl handles "):
@@ -253,7 +304,7 @@ func test_point_edits() -> void:
 func test_handles() -> void:
 	print("handles")
 	await fresh()
-	check(handles_lines().is_empty(), "nothing selected: no `rl handles` line")
+	check(handles_lines() == ["rl handles clear"], "a new link: the handles of a session before go; nothing selected: nothing else")
 	ctx.selection.set_single("ra")
 	await step(10)
 	var ls := handles_lines("rl handles ra ")
@@ -262,7 +313,7 @@ func test_handles() -> void:
 	var words := line.split(" ")
 	var wp := Curves.world_points(doc, "ra")
 	var y0 := (doc.world_xf3("ra")[0] as Vector3).y
-	var ok := words.size() == 3 + 9 + 4
+	var ok := words.size() == 3 + 9 + 1 + 4 and words[12] == "seen=0"
 	for i in 3:
 		ok = ok and absf(float(words[3 + 3 * i]) - wp[i].x) < 0.001 and absf(float(words[5 + 3 * i]) - wp[i].y) < 0.001
 		ok = ok and absf(float(words[4 + 3 * i]) - (y0 + [10.0, 12.0, 14.0][i])) < 0.001
@@ -469,6 +520,257 @@ func test_game_edits() -> void:
 	check(is_equal_approx(float(pts_of("ra")[1][2]), 50.0) and roads_reqs(true).size() == pv1, "with Live roads off the edit is made, nothing previewed")
 	lr.set_enabled(true)
 	check(lr.game_edits >= 9, "game_edits counts the gestures (%d)" % lr.game_edits)
+
+
+# --- a road on sculpted rock: its points lie where the road lies ---------------------------------
+
+## The heights of the points in a line of `rl handles`.
+func ys(line: String) -> Array:
+	var out: Array = []
+	var words := line.split(" ")
+	for k in range(4, words.size(), 3):
+		if words[k - 1].contains("="):
+			break
+		out.append(snappedf(float(words[k]), 0.01))
+	return out
+
+
+func last_line(id: String) -> String:
+	var ls := handles_lines("rl handles %s " % id)
+	return ls.back() if not ls.is_empty() else ""
+
+
+func warms() -> Array:
+	return wk.ops("roads").filter(func(r: Dictionary) -> bool: return r.has("warm"))
+
+
+func test_on_rock() -> void:
+	print("points on the rock the road lies on")
+	await fresh()
+	w_heights = true
+	lr.warm_enabled = true
+	for id: String in ["ra", "rb"]:
+		doc.set_property(id, "terrain", "follow")
+	await step(1000)
+	var b0 := Curves.world_points(doc, "rb")[0]
+	ctx.link.camera = {"pos": [b0.x, 1000.0, b0.y]}
+	ctx.selection.set_single("ra")
+	await step(10)
+	await step(200)
+	check(ys(last_line("ra")) == [1000.0, 1010.0, 1020.0], "the selected road's points are on the rock, not at the document's 10 to 14 m (%s)" % last_line("ra"))
+	var m := W(50, 0)
+	check(last_line("ra").contains(" via=0:%.2f,1008.00,%.2f;1:" % [m.x, m.y]), "...and the line between them runs as the road does")
+	check(ys(last_line("rb")) == [1030.0, 1050.0, 1070.0], "so are the points of the other road shown there (%s)" % last_line("rb"))
+	var n := warms().size()
+	await step(500)
+	await step(500)
+	check(warms().size() == n and n <= 2, "asked once, not again and again (%d)" % n)
+	# a point put down in the game keeps the height the cursor showed, before the worker has said anything
+	wk.hold = true
+	await push(ev("drag", "move", "ra", 1, W(100, 20), 1055.0, 1, {"ground": 1055.0}))
+	await push(ev("end", "move", "ra", 1, W(100, 40), 1056.5, 1, {"ground": 1056.5}))
+	await step(10)
+	check(ys(last_line("ra")) == [1000.0, 1056.5, 1020.0] and last_line("ra").contains("seen=1 "), "let go: the point stays on the rock under the cursor (%s)" % last_line("ra"))
+	check(not last_line("ra").contains("via="), "its two stretches are straight until the worker has laid them")
+	await push(ev("end", "extend", "ra", 3, W(260, 0), 1031.0, 2, {"at": "end", "ground": 1031.0}))
+	await step(10)
+	check(ys(last_line("ra")) == [1000.0, 1056.5, 1020.0, 1031.0], "a point added with +: the same (%s)" % last_line("ra"))
+	check(is_equal_approx(float(pts_of("ra")[1][1]), 12.0), "the document keeps its own heights")
+	lr._take_heights({"heights": {"ra": laid([[0.0, 10.0, 0.0], [100.0, 12.0, 20.0], [200.0, 14.0, 0.0]])}})
+	await step(10)
+	check(ys(last_line("ra")) == [1000.0, 1056.5, 1020.0, 1031.0], "an answer to an older state does not move the points put down since (%s)" % last_line("ra"))
+	wk.hold = false
+	await step(1000)
+	await step(200)
+	check(ys(last_line("ra")) == [1000.0, 1014.0, 1020.0, 1026.0], "then every point is where the worker laid the road (%s)" % last_line("ra"))
+	# an edit on the map: no height from the game; between its neighbours until the worker answers
+	wk.hold = true
+	PointEdits.insert(doc, "ra", 1, W(50, 20))
+	await step(10)
+	check(ys(last_line("ra")) == [1000.0, 1007.0, 1014.0, 1020.0, 1026.0], "a point inserted on the map lies between its neighbours meanwhile (%s)" % last_line("ra"))
+	wk.hold = false
+	await step(1000)
+	# an end that joins the other road's point lies on that point
+	wk.hold = true
+	await push(ev("end", "move", "ra", 4, W(202.0, 98.0), 999.0, 3, {"ground": 999.0}))
+	await step(10)
+	check(Junctions.entries(doc, "ra").size() == 1 and ys(last_line("ra"))[4] == 1030.0, "a joined end lies on the point it joins (%s)" % last_line("ra"))
+	wk.hold = false
+	await step(1000)
+	# the road moved as a whole: what was known of its place says nothing any more
+	check(not lr._laid_of("ra").is_empty(), "its place is known")
+	doc.set_property("ra", "pos", Vector2(4, 0))
+	check(lr._laid_of("ra").is_empty(), "the frame moved: the old heights are not used")
+	# nothing known (Live roads off, no worker): the document's heights, and the one point put down where the cursor was
+	await fresh()
+	lr.set_enabled(false)
+	doc.set_property("ra", "terrain", "follow")
+	ctx.selection.set_single("ra")
+	await step(10)
+	await push(ev("end", "move", "ra", 1, W(100, 40), 1056.5, 1, {"ground": 1056.5}))
+	await step(10)
+	check(ys(last_line("ra")) == [10.0, 1056.5, 14.0], "without the worker the other points stay (%s)" % last_line("ra"))
+
+
+# --- edits while something else runs ---------------------------------------------------------------
+
+## Road A's first drag, its final round now waits for the game (the ground region of a sculpted patch: seconds).
+func round_in_game() -> void:
+	await fresh()
+	w_region = true
+	w_pieces = true
+	ctx.selection.set_single("ra")
+	await step(10)
+	stub.slow = "s3d ground_region"
+	await push(ev("end", "move", "ra", 0, W(0, 10), 10.0, 1))
+	await step(400)
+	check(stub.waiting.size() == 1 and lr._final_busy and handles_lines("rl handles ra ").back().contains("seen=1 "), "the first drag's round waits for the game's ground")
+
+
+func sets(kind: String) -> Array:
+	return stub.lines.filter(func(l: String) -> bool: return l.begins_with("rl set ") and l.ends_with("_%s.bin" % kind))
+
+
+## The points of the last `roads` request with road A in it.
+func asked_points(preview: bool) -> Array:
+	var r: Dictionary = roads_reqs(preview).back()
+	for e: Dictionary in r["entities"]:
+		if e["id"] == "ra":
+			return e["props"]["points"]
+	return []
+
+
+## `edit` was made while the round waited: it shows before the round is over, and is what is left at the end.
+func check_beside_round(what: String, pv0: int) -> void:
+	await step(200)
+	check(roads_reqs(true).size() > pv0 and Schemas.same(asked_points(true), pts_of("ra")), "%s: previewed at once, as it is now, while the round still runs" % what)
+	check(sets("p").size() > 0 and sets("f").is_empty() and stub.waiting.size() == 1, "%s: the game shows it before the older round is over" % what)
+	var n_sets := sets("p").size()
+	var fn0 := roads_reqs(false).size()
+	var acks: int = wk.ops("ack").size()
+	stub.answer_slow({"ok": true, "held": [], "meshed": []})
+	await step(10)
+	await step(10)
+	check(wk.ops("ack").slice(acks).any(func(r: Dictionary) -> bool: return r.get("oids") == [PIECE] and not r["ok"]), "%s: the older round's pieces are not sent, the worker hears it" % what)
+	await step(400)
+	check(roads_reqs(false).size() == fn0 + 1 and Schemas.same(asked_points(false), pts_of("ra")), "%s: the next final has it" % what)
+	check(sets("f").size() == 1 and sets("p").size() == n_sets, "%s: only its pieces go to the game" % what)
+	check(not lr._final_busy and lr.dirty.is_empty(), "%s: nothing is left over" % what)
+
+
+func test_edit_during_round() -> void:
+	print("edits while the round of the one before runs")
+	await round_in_game()
+	var pv0 := roads_reqs(true).size()
+	await push(ev("drag", "move", "ra", 1, W(100, 20), 12.0, 2))
+	await step(200)
+	check(roads_reqs(true).size() > pv0, "a second drag previews while the round runs")
+	await push(ev("end", "move", "ra", 1, W(100, 60), 12.0, 2))
+	await step(10)
+	check(last_line("ra").contains("seen=2 ") and last_line("ra").contains(" %.3f 12.000 %.3f " % [W(100, 60).x, W(100, 60).y]), "let go: the game gets the point where it was left (%s)" % last_line("ra"))
+	await check_beside_round("a drag", pv0)
+	await round_in_game()
+	pv0 = roads_reqs(true).size()
+	await push(ev("end", "remove", "ra", 1, W(100, 0), 0.0, 2))
+	check(pts_of("ra").size() == 2, "a point is deleted meanwhile")
+	await check_beside_round("a deleted point", pv0)
+	await round_in_game()
+	pv0 = roads_reqs(true).size()
+	await push(ev("end", "insert", "ra", 1, W(50, 30), 0.0, 2))
+	await push(ev("end", "extend", "ra", 4, W(260, 0), 0.0, 3, {"at": "end"}))
+	check(pts_of("ra").size() == 5, "points are added meanwhile")
+	await check_beside_round("added points", pv0)
+	await round_in_game()
+	pv0 = roads_reqs(true).size()
+	doc.undo(S)
+	await check_beside_round("an undo", pv0)
+	# another road meanwhile: nothing of the round is older than what the game shows
+	await round_in_game()
+	await push(ev("end", "move", "rb", 0, W(200, 130), 0.0, 2))
+	await step(200)
+	stub.answer_slow({"ok": true, "held": [], "meshed": []})
+	await step(400)
+	check(sets("p").size() == 1 and sets("f").size() == 2 and lr.dirty.is_empty(), "an edit of another road does not hold the round's pieces up")
+	# two quick drags, one right after the other (no time for anything between them)
+	await fresh()
+	w_pieces = true
+	ctx.selection.set_single("ra")
+	await step(10)
+	await push(ev("drag", "move", "ra", 1, W(100, 10), 0.0, 1))
+	await push(ev("end", "move", "ra", 1, W(100, 15), 0.0, 1))
+	await push(ev("drag", "move", "ra", 2, W(200, 10), 0.0, 2))
+	var h := handles_lines().size()
+	await step(200)
+	check(handles_lines().size() == h, "no line of the first goes out into the second")
+	await push(ev("end", "move", "ra", 2, W(200, 25), 0.0, 2))
+	await step(400)
+	check(is_equal_approx(float(pts_of("ra")[1][2]), 15.0) and is_equal_approx(float(pts_of("ra")[2][2]), 25.0) and last_line("ra").contains("seen=2 "), "two quick drags: both points are where they were left")
+	check(Schemas.same(asked_points(false), pts_of("ra")), "and the last final has both")
+
+
+func test_edit_during_build() -> void:
+	print("edits while a build replaces the game's files")
+	await fresh()
+	w_pieces = true
+	ctx.selection.set_single("ra")
+	await step(10)
+	await push(ev("drag", "move", "ra", 1, W(100, 10), 0.0, 1))
+	await step(200)
+	building = true
+	await step(10)
+	var n: int = wk.ops("roads").size()
+	await push(ev("drag", "move", "ra", 1, W(100, 30), 0.0, 1))
+	await step(200)
+	await push(ev("end", "move", "ra", 1, W(100, 40), 0.0, 1))
+	await step(200)
+	check(is_equal_approx(float(pts_of("ra")[1][2]), 40.0) and last_line("ra").contains("seen=1 ") and last_line("ra").contains(" %.3f " % W(100, 40).y),
+		"a drag that runs when a build begins goes on: the point stays where it was left")
+	await push(ev("end", "remove", "ra", 0, W(0, 0), 0.0, 2))
+	await push(ev("drag", "move", "ra", 1, W(200, 5), 0.0, 3))
+	await step(200)
+	check(wk.ops("roads").size() == n and lr.state() == "held", "meanwhile nothing maps the build's files, the chip says that it waits")
+	building = false
+	await step(200)
+	check(wk.ops("roads").size() > n and lr.game_dragging(), "a drag that runs when the build is over goes on and shows")
+	await push(ev("end", "move", "ra", 1, W(200, 50), 0.0, 3))
+	await step(400)
+	check(Schemas.same(asked_points(false), pts_of("ra")) and pts_of("ra").size() == 2 and is_equal_approx(float(pts_of("ra")[1][2]), 50.0),
+		"at the end the road has all of it (%s)" % str(asked_points(false)))
+
+
+## Every gesture that is over is answered, also one that was not made; an older mod and a new link.
+func test_answers() -> void:
+	print("the answer to a gesture")
+	await fresh()
+	ctx.selection.set_single("ra")
+	await step(10)
+	doc.begin_interaction("map drag")
+	await push(ev("end", "move", "ra", 1, W(100, 40), 0.0, 5))
+	doc.end_interaction()
+	await step(200)
+	check(last_line("ra").contains("seen=5 ") and last_line("ra").contains(" %.3f 12.000 %.3f " % [W(100, 0).x, W(100, 0).y]), "refused (the editor was busy): answered with the point where it is")
+	said.clear()
+	await push(ev("end", "move", "ra", 9, W(100, 40), 0.0, 6))
+	await step(10)
+	check(last_line("ra").contains("seen=6 ") and said.any(func(t: String) -> bool: return t.contains("was not made")), "a point the road does not have: said, and answered")
+	await push(ev("drag", "move", "ra", 1, W(100, 40), 0.0, 7))
+	await push(ev("cancel", "move", "ra", 1, W(100, 0), 0.0, 7))
+	await step(10)
+	check(last_line("ra").contains("seen=7 "), "cancelled: answered")
+	# a mod from before `seen` / `via`
+	old_mod = true
+	doc.set_property("ra", "name", "A2")
+	await step(10)
+	await step(10)
+	old_mod = false
+	check(lr.handles_off == "" and not last_line("ra").contains("seen=") and last_line("ra").ends_with("label=A2"), "an older mod gets its handles without the new options (%s)" % last_line("ra"))
+	# a new link: a game that kept its handles starts from the document
+	stub.lines.clear()
+	for p in stub.peers:
+		(p["peer"] as StreamPeerTCP).disconnect_from_host()
+	stub.peers.clear()
+	check(await until(func() -> bool: return stub.lines.has("rl handles clear") and last_line("ra") != ""), "a new link: the handles are made anew")
+	check(stub.lines.find("rl handles clear") < stub.lines.find(last_line("ra")) and last_line("ra").contains("seen=0 "), "...cleared first, no gesture answered yet (%s)" % last_line("ra"))
 
 
 # --- a road click selects the road (GameSelection + objects.json) ----------------------------------

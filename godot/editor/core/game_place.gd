@@ -11,6 +11,7 @@ extends RefCounted
 ##    names, `with: prefab` etc. from Placement.new_props). The game sends the model origin, yaw, tilt, roll and the surface point it hit: on the ground
 ##    (within GROUND_TOL m of the baked / sculpted ground) the prop stays `ground: true` and keeps its height above it, else (a roof, a rock top, the
 ##    inside of a tunnel) it gets `ground: false` and the world height. LiveSpawn then stands each prop in the game.
+##  - roads (`road:<preset>`): each click is a point of a new road (GameRoadDraw); `back` (Backspace) takes the last one away.
 ## Moving an existing object is the gizmo path (GameSelection / GameDrag `xf` events), not this class.
 
 signal message(text: String)
@@ -31,11 +32,13 @@ var ground_y := Callable()  ## (Vector2) -> absolute ground y or NAN; default Ga
 var recent: Array = []  ## model keys, newest first
 var placing := false  ## the game says it is placing / carrying (its `state` event)
 var placed_total := 0
+var draw := GameRoadDraw.new()  ## the road being drawn in the game
 
 const CAT_DEPTH := 3  ## categories are the first three folders of a model's path ("jc_environments/structures/military")
 const MISS := -1.0e9  ## rank() of an entry that does not match
 const PREFAB_PREFIX := "prefab:"
 const CAT_PREFIX := "cat:"
+const ROAD_PREFIX := "road:"
 
 var _hay: Dictionary = {}  # model key -> lower case search text (label, readable name, path)
 var _cat_rows: Array = []  # the default view: one row per category, most used first
@@ -50,6 +53,9 @@ var _last_query: Dictionary = {}
 func setup(p_ctx: EditorContext, p_gs: GameSelection) -> void:
 	ctx = p_ctx
 	gs = p_gs
+	draw.ctx = ctx
+	draw.send = _send
+	draw.refuse = _refuse
 	if ctx.link != null:
 		ctx.link.event_received.connect(_on_event)
 		ctx.link.link_state.connect(_on_link_state)
@@ -77,10 +83,18 @@ func _on_event(ev: Dictionary) -> void:
 			query(ev)
 		"pick":
 			note_pick(str(ev.get("key", "")))
+			if str(ev.get("key", "")).begins_with(ROAD_PREFIX):
+				draw.start(str(ev["key"]).trim_prefix(ROAD_PREFIX))
+			else:
+				draw.stop()
+		"back":
+			draw.back()
 		"add":
 			add_items(str(ev.get("key", "")), ev.get("items", []), str(ev.get("kind", "prop")))
 		"state":
 			placing = int(ev.get("on", 0)) != 0
+			if not placing:
+				draw.stop()
 
 
 # --- catalogue ---------------------------------------------------------------------------------------
@@ -150,8 +164,8 @@ static func _thousands(n: int) -> String:
 
 func entry_of(key: String) -> Dictionary:
 	entries()
-	if key.begins_with(PREFAB_PREFIX):
-		for e: Dictionary in prefab_entries():
+	if key.begins_with(PREFAB_PREFIX) or key.begins_with(ROAD_PREFIX):
+		for e: Dictionary in prefab_entries() + road_entries():
 			if str(e["v"]) == key:
 				return e
 		return {}
@@ -184,6 +198,12 @@ func prefab_entries() -> Array:
 	return out
 
 
+## The roads that can be drawn: one per road type (the presets of the road's schema).
+static func road_entries() -> Array:
+	return (Schemas.prop_def("road", "preset").get("options", []) as Array).map(func(o: Dictionary) -> Dictionary:
+		return {"v": ROAD_PREFIX + str(o["value"]), "label": str(o.get("label", o["value"])), "cat": "roads", "n": 0, "kind": "road"})
+
+
 ## The entries a query names, in page order: the exact key, the recent picks, or the browser's filter (most used first, no destruction pieces).
 func matches(q: String, cat: String, only_recent: bool, key: String) -> Array:
 	entries()  # (builds the indexes and the category rows)
@@ -200,6 +220,7 @@ func matches(q: String, cat: String, only_recent: bool, key: String) -> Array:
 	var words := q.to_lower().split(" ", false)
 	if words.is_empty() and cat == "":  # the default view: categories first (a builder picks a kind of thing, then the most used models of it)
 		var rows := _cat_rows.duplicate()
+		rows.push_front({"v": CAT_PREFIX + "roads", "label": "Roads", "cat": "draw a new road, point by point", "n": 0, "kind": "cat", "uses": 0, "top": ""})
 		var pf := prefab_entries()
 		if not pf.is_empty():
 			rows.push_front({"v": CAT_PREFIX + "prefabs", "label": "Prefabs", "cat": "%d prefabs of this project" % pf.size(), "n": 0, "kind": "cat", "uses": 0, "top": str(pf[0]["v"])})
@@ -208,7 +229,7 @@ func matches(q: String, cat: String, only_recent: bool, key: String) -> Array:
 	for w in words:
 		piece_search = piece_search or ModelCatalog.PIECE_WORDS.has(str(w))
 	var scored: Array = []
-	for e: Dictionary in entries() + prefab_entries():
+	for e: Dictionary in entries() + prefab_entries() + road_entries():
 		if cat != "" and cat3(e) != cat:
 			continue
 		if not piece_search and e.get("kind", "prop") == "prop" and ModelCatalog.is_piece(e):
@@ -271,7 +292,7 @@ func query(ev: Dictionary) -> void:
 	var missing: Array = []
 	for e: Dictionary in page:
 		var k := thumb_key_of(e)
-		if str(e.get("kind", "prop")) != "prefab" and not ModelCatalog.has_thumb(k):
+		if k != "" and not k.begins_with(PREFAB_PREFIX) and not k.begins_with(ROAD_PREFIX) and not ModelCatalog.has_thumb(k):
 			missing.append(k)
 	if not missing.is_empty():
 		_make_thumbs(missing, seq, found.size(), off, page)
@@ -296,7 +317,7 @@ func token(e: Dictionary) -> String:
 	if bb is Array and (bb as Array).size() == 6 and kind != "cat":
 		box = ",".join(PackedStringArray((bb as Array).map(func(v) -> String: return "%.3f" % float(v))))
 	var label := str(e.get("label", ""))
-	var shown := label if kind in ["cat", "prefab"] else ModelCatalog.pretty_name(label)
+	var shown := label if kind in ["cat", "prefab", "road"] else ModelCatalog.pretty_name(label)
 	var cat_text := str(e.get("cat", "")) if kind == "cat" else strip_cat(cat3(e))
 	if kind == "prefab":  # S3D-F: the picture is the plan PrefabService.write_index drew (prefabs/thumbs/<id>_v<version>.png), not a model preview
 		var tp := str(e.get("thumb", ""))
@@ -440,6 +461,8 @@ func add_items(key: String, items: Array, kind: String = "prop") -> Array:
 		return []
 	if kind == "prefab" or key.begins_with(PREFAB_PREFIX):
 		return _add_prefabs(key.trim_prefix(PREFAB_PREFIX), items)
+	if kind == "road" or key.begins_with(ROAD_PREFIX):
+		return _add_road_point(key.trim_prefix(ROAD_PREFIX), items[0])
 	var doc := ctx.doc
 	if doc.frozen:
 		_refuse("Busy: the editor is in the middle of an edit")
@@ -548,6 +571,17 @@ func _add_prefabs(id: String, items: Array) -> Array:
 	placed_total += ids.size()
 	message.emit("Placed prefab %s x%d in the game (Ctrl+Z undoes it)" % [id, ids.size()])
 	return ids
+
+
+## A click while a road is drawn: its point is where the cursor met the ground.
+func _add_road_point(preset: String, item: Dictionary) -> Array:
+	var at = item.get("hit", item.get("pos"))
+	if not (at is Array and (at as Array).size() == 3):
+		return []
+	if draw.preset != preset:
+		draw.start(preset)  # (the pick's own event was lost: a link that came back)
+	draw.click(Vector3(float(at[0]), float(at[1]), float(at[2])))
+	return [draw.road] if draw.road != "" else []
 
 
 ## PrefabOps.place(id, pos, yaw) when the editor has that class (S3D-F), else an invalid Callable.

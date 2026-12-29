@@ -196,7 +196,8 @@ class StepTests(unittest.TestCase):
         def b_of(props_list):
             flat = [{"layer": layer, "id": eid, "kind": "paint_layer", "props": pr} for eid, pr in props_list]
             return types.SimpleNamespace(of=lambda *k: flat if "paint_layer" in k else [], layer=layer, origin=(X0, Z0),
-                                         t=layer["terrain"], cell=(1, 5), shared={}, proj=proj)
+                                         t=layer["terrain"], cell=(1, 5), shared={}, proj=proj,
+                                         d=lambda *p: os.path.join(TMP, "build", *p))
         self.assertIsNone(terrain.paint_spec(b_of([])))                         # no paint layer: as before
         self.assertIsNone(terrain.paint_spec(b_of([("ent_p", {"look": "forest"})])))   # a layer with no tiles (erased)
         tile_png(os.path.join(d, "layers", "island", "paint", "ent_p", "1_1.png"), np.full((256, 256), 200))

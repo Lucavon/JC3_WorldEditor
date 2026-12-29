@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "features/sculpt3d_bake_math.h"
 #include "features/sculpt3d_live_math.h"
 
 namespace sm = jc3mod::sculpt3d_live_math;
@@ -15,6 +16,65 @@ static int g_fail = 0;
             ++g_fail;                                                    \
         }                                                                \
     } while (0)
+
+// A container as tools/re/lt_bake.py writes it: one tiny LOD 9 patch (atlas 2 x 2, maps 1 x 1, 2 triangles, 1 quad).
+static std::vector<uint8_t> Ltb1(const std::string& from = "", const std::string& to = "") {
+    const std::pair<const char*, int> sizes[] = {{"vertices", 32}, {"positions", 48}, {"indices", 12}, {"quad_infos", 24}, {"triangle_indices", 8},
+        {"group_tri_indices", 2}, {"primitives", 32}, {"cull_buckets", 18}, {"quad_buffer", 2}, {"collision", 5}, {"triangle_map", 4},
+        {"displacement", 8}, {"baked_displacement", 2}, {"normal", 16}, {"material", 4}, {"color", 4}, {"ssdf", 512}, {"indirection", 4}};
+    std::string j = "{\"stroke\":7,\"patches\":[{\"lod\":9,\"x\":19,\"z\":45,\"sha1\":\"" + std::string(40, 'a') +
+                    "\",\"index_size\":2,\"nquads\":1,\"nbuckets\":1,\"bbox\":[0,1,2,3,4,5],\"atlas\":[2,2],\"map\":[1,1],\"material\":[1,1],"
+                    "\"indirection\":[1,1],\"grass\":[[0,0,64,32]],\"arrays\":[";
+    int off = 0;
+    for (const auto& [n, s] : sizes) {
+        j += (off ? "," : "") + std::string("{\"name\":\"") + n + "\",\"offset\":" + std::to_string(off) + ",\"size\":" + std::to_string(s) + "}";
+        off += (s + 15) / 16 * 16;
+    }
+    j += "]}]}";
+    if (const size_t at = j.find(from); !from.empty() && at != std::string::npos) j.replace(at, from.size(), to);
+    std::vector<uint8_t> f = {'L', 'T', 'B', '1'};
+    const uint32_t n = static_cast<uint32_t>(j.size());
+    f.insert(f.end(), reinterpret_cast<const uint8_t*>(&n), reinterpret_cast<const uint8_t*>(&n) + 4);
+    f.insert(f.end(), j.begin(), j.end());
+    for (int i = 0; i < off; ++i) f.push_back(static_cast<uint8_t>(i));
+    return f;
+}
+
+static void TestBakeCommand() {
+    namespace bm = jc3mod::sculpt3d_bake_math;
+    bm::BakeCommand c;
+    CHECK(bm::ParseBakeCommand({"s3d", "bake", "seq=12", "C:/Users/A", "B/JC3", "Map", "Editor/x.ltb", "veg=C:/Users/A", "B/y", "z.veg"}, 2, &c));
+    CHECK(c.seq == 12 && c.path == "C:/Users/A B/JC3 Map Editor/x.ltb" && c.veg == "C:/Users/A B/y z.veg");
+    CHECK(bm::ParseBakeCommand({"s3d", "bake", "x.ltb"}, 2, &c) && c.seq == ~0ull && c.path == "x.ltb" && c.veg.empty());
+    CHECK(!bm::ParseBakeCommand({"s3d", "bake"}, 2, &c));
+    CHECK(!bm::ParseBakeCommand({"s3d", "bake", "seq=1"}, 2, &c));
+    CHECK(!bm::ParseBakeCommand({"s3d", "bake", "seq=1x", "f"}, 2, &c));
+}
+
+static void TestBake() {
+    namespace bm = jc3mod::sculpt3d_bake_math;
+    std::vector<bm::BakedPatch> out;
+    std::string err;
+    const auto f = Ltb1();
+    CHECK(bm::ParseBake(f, &out, &err));
+    CHECK(out.size() == 1 && out[0].lod == 9 && out[0].x == 19 && out[0].z == 45 && out[0].sha1.size() == 40);
+    CHECK(out[0].vertices.size == 32 && out[0].positions.p[0] == 32 && out[0].aw == 2 && out[0].mh == 1 && out[0].bbox[4] == 4.0f);
+    CHECK(out[0].grass.size() == 1 && out[0].grass[0][2] == 64.0);
+    auto refused = [&](const char* from, const char* to) {
+        const auto b = Ltb1(from, to);
+        return !bm::ParseBake(b, &out, &err) && !err.empty();
+    };
+    CHECK(refused("\"lod\":9", "\"lod\":8"));
+    CHECK(refused("\"nquads\":1", "\"nquads\":2"));             // quad_infos no longer fits
+    CHECK(refused("\"atlas\":[2,2]", "\"atlas\":[2,3]"));
+    CHECK(refused("\"material\":[1,1]", "\"material\":[0,0]"));  // LOD 9 needs its material
+    CHECK(refused("\"name\":\"collision\"", "\"name\":\"other\""));
+    CHECK(refused("\"name\":\"ssdf\",\"offset\":", "\"name\":\"ssdf\",\"offset\":9"));
+    CHECK(refused("[0,0,64,32]", "[0,40,64,32]"));
+    auto cut = f;
+    cut.resize(cut.size() - 16);
+    CHECK(!bm::ParseBake(cut, &out, &err));
+}
 
 static void TestS3mRoundTrip() {
     sm::MeshRec a;
@@ -166,7 +226,7 @@ static void TestRock() {
 // The file's material texels for the live converter (2026-12-07 squares): one 17-texel tile over a 64 m quad in a 32 x 32 atlas gives the 9 x 9
 // MaterialDuplex texels it covers, each at its world X / Z (4 m per atlas texel) with its own word; the gap texels are not taken.
 static void TestTexelWords() {
-    const std::vector<float> vx = {100, 164, 100, 164}, vz = {200, 200, 264, 264};  // 00, 10, 01, 11
+    const std::vector<float> vx = {100, 164, 100, 164}, vy = {1100, 1164, 1100, 1164}, vz = {200, 200, 264, 264};  // 00, 10, 01, 11
     const uint32_t aw = 32, ah = 32, mw = 16, mh = 16;
     std::vector<uint8_t> rec(8 * 4);
     const int st[4][2] = {{0, 0}, {16, 0}, {0, 16}, {16, 16}};
@@ -180,23 +240,42 @@ static void TestTexelWords() {
     std::vector<uint32_t> dup(mw * mh);
     for (uint32_t t = 0; t < mh; ++t)
         for (uint32_t s = 0; s < mw; ++s) dup[t * mw + s] = s + 100 * t;
-    std::vector<double> txz;
+    std::vector<double> txz, tyn;
+    std::vector<uint32_t> normal(aw * ah);  // the texel's normal y: its column
+    for (uint32_t i = 0; i < aw * ah; ++i) normal[i] = 128 | (i % aw) << 8 | 128 << 16;
     std::vector<uint32_t> tw;
-    sm::TexelWords(reinterpret_cast<const uint8_t*>(idx), 2, 6, rec.data(), 4, vx, vz, aw, ah, dup, mw, mh, &txz, &tw);
-    CHECK(tw.size() == 81 && txz.size() == 162);
+    sm::TexelWords(reinterpret_cast<const uint8_t*>(idx), 2, 6, rec.data(), 4, vx, vy, vz, aw, ah, normal, dup, mw, mh, &txz, &tyn, &tw);
+    CHECK(tw.size() == 81 && txz.size() == 162 && tyn.size() == 162);
     bool all = true;
     for (size_t i = 0; i < tw.size(); ++i) {
         const uint32_t ms = tw[i] % 100, mt = tw[i] / 100;
         all &= ms <= 8 && mt <= 8 && std::fabs(txz[2 * i] - (100 + 8.0 * ms)) < 0.01 && std::fabs(txz[2 * i + 1] - (200 + 8.0 * mt)) < 0.01;
+        all &= std::fabs(tyn[2 * i] - (1100 + 8.0 * ms)) < 0.01 && std::fabs(tyn[2 * i + 1] - (2.0 * ms - 127.5) / 127.5) < 1e-9;  // its height, and its own normal
     }
     CHECK(all);
 }
 
-int main() {
+int main(int argc, char** argv) {
     TestRock();
     TestLift();
     TestColumnsAndPlants();
     TestS3mRoundTrip();
+    TestBakeCommand();
+    TestBake();
+    for (int i = 1; i < argc; ++i) {  // containers lt_bake.py wrote (optional)
+        std::vector<uint8_t> f;
+        std::vector<jc3mod::sculpt3d_bake_math::BakedPatch> out;
+        std::string err;
+        FILE* h = nullptr;
+        if (fopen_s(&h, argv[i], "rb") == 0 && h) {
+            uint8_t b[4096];
+            for (size_t n; (n = fread(b, 1, sizeof b, h)) > 0;) f.insert(f.end(), b, b + n);
+            fclose(h);
+        }
+        const bool ok = jc3mod::sculpt3d_bake_math::ParseBake(f, &out, &err);
+        std::printf("%s: %zu patches %s\n", argv[i], out.size(), err.c_str());
+        CHECK(ok);
+    }
     TestConstructArgs();
     TestOrigin();
     TestBodiesAndRetire();

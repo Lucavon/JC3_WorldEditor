@@ -1,28 +1,31 @@
-"""U1: the island layer's one-word vegetation setting `vegetation.preset` (none / sparse / normal / dense).
+"""U1: the island layer's one-word vegetation setting `vegetation.preset` (none / sparse / normal / dense): what grows BY ITSELF.
+What the user paints grows on every island, whatever this says (terrain_paint.py, style "paint_ground" and "canopy").
 
 The builder expands it, before any step reads the layer, into the fields that really decide the plants (docs/terrain.md
 "Vegetation", "Materials decide near vegetation"). Anything the layer sets itself wins: a vegetation field that is present
 keeps its value, a palette class that is present keeps its materials. No preset (or "normal") changes nothing, so existing
-projects build byte for byte as before.
+projects build byte for byte as before. The field values live in the schema (layers/island.json, `sets` of each option): the
+editor shows them as the values in effect.
 
-  none    no trees, no far canopy, no baked small plants, near vegetation at its minimum density (0.1), and the ground classes that
-          carry grass / trees / bushes painted with the three rock materials 1009 / 1011 / 158, which spawn no near vegetation
-          (sea, beach, shore and the building / road classes keep their own materials, none of them grows anything)
+  none    no trees, no far canopy, no baked small plants, and the ground classes that carry grass / trees / bushes painted with the
+          three rock materials 1009 / 1011 / 158, which spawn no near vegetation (sea, beach, shore and the building / road classes
+          keep their own materials, none of them grows anything). The near vegetation's density stays the game's: on bare rock there is
+          nothing to thin, and climate/vegetation.vegetationinfo holds for the whole game and for painted forests
   sparse  a few trees (0.4 x), half the near density
   normal  today's defaults
   dense   1.5 x trees, vanilla-density small plants, 1.5 x near density
 """
+import json
+import os
 
-NAMES = ("none", "sparse", "normal", "dense")
 BARE = [1009, 1011, 158]                         # veg: [] in terrain_gen_materials.json = nothing grows (docs/terrain.md)
 BARE_CLASSES = ("flat", "mid", "rock", "forest", "gravel", "yard")
+PAINTED_CLASSES = ("flat", "mid", "forest", "gravel")      # the bare classes a painted biome look brings its own ground for (rock is bare anyway)
 
-VEGETATION = {
-    "none": {"tree_density": 0.0, "far_forest": False, "small_plants": 0.0, "near_density": 0.1},
-    "sparse": {"tree_density": 0.4, "near_density": 0.5},
-    "normal": {},
-    "dense": {"tree_density": 1.5, "small_plants": 1.0, "near_density": 1.5},
-}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema", "layers", "island.json"), encoding="utf-8") as _f:
+    VEGETATION = {o["value"]: {k.split(".", 1)[1]: v for k, v in o.get("sets", {}).items()}
+                  for d in json.load(_f)["props"] if d["name"] == "vegetation.preset" for o in d["options"]}
+NAMES = tuple(VEGETATION)
 PALETTE = {"none": {c: list(BARE) for c in BARE_CLASSES}}
 
 
@@ -53,4 +56,5 @@ def apply(layer):
             if c not in pal:
                 pal[c] = m
                 set_keys.append("terrain.palette." + c)
+                layer.setdefault("_bare", []).append(c)            # bare by the preset, not by the user's own choice
     return set_keys

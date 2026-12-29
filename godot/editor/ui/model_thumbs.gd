@@ -106,6 +106,8 @@ func request() -> void:
 
 
 func _done() -> void:
+	if _thread == null:  # closed while the thread ran: _exit_tree has waited for it
+		return
 	_thread.wait_to_finish()
 	_thread = null
 	poll()

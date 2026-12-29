@@ -2,7 +2,8 @@
 //! topology; a solid may change it (a tunnel through a hill is a handle), so where it was sculpted the sheet is replaced by a dual quad mesh of the field:
 //!
 //! * **Cells** are 4 m in X / Z, centred on the patch's 4 m lattice points (the corners of the mesher's 4 m quads), and 2 m layers in Y stacked over the ground:
-//!   layer `k` spans `H + 2k + 1 .. H + 2k + 3` (a grid sheared by the ground; deeper than `DEEP_TOP` it turns to the ground's 48 m mean, `deep_corr`).
+//!   layer `k` spans `H + 2k + 1 .. H + 2k + 3` (a grid sheared by the ground; deeper than `DEEP_TOP` it turns to the ground's 48 m mean, `deep_corr`; around rock
+//!   high over the ground the layers above it turn level, `high_frame.rs`).
 //!   Where nothing was sculpted the field has the sign of `y - H`, so exactly layer -1 holds the surface and the
 //!   dual mesh of those cells IS the 4 m height-field mesh: the sculpt region stitches to the mesher's own quads through their shared lattice vertices, without a seam.
 //! * **Region** R = the cells a change reaches (+2 m). Their vertices are free: the mean of the cell's edge crossings (bisected: only the field's sign is trusted),
@@ -15,12 +16,13 @@
 //!
 //! Texels are solved by the writer along the vertex directions onto the zero set (`jc3_core::solid::solve`), as a fold quad's are onto its sheet.
 
+use crate::high_frame::HighFrame;
 use crate::lattice::yraw;
+use jc3_core::hash::{FxMap as HashMap, FxSet as HashSet};
 use jc3_core::solid::{nearest, normal as solid_normal, reaches, Solid};
 use jc3_core::{clip_np, ControlMesh, ControlQuad, ControlVertex, HeightSampler, KernelError};
 use jc3_surface::{sphere_codes, vert_pos, xz_pack, V3};
 use rayon::prelude::*;
-use std::collections::HashMap;
 
 /// The gate on free vertices (S3D-R pass 7): at most this far from the zero set (m) after the repairs ...
 pub const OFF_FREE: f64 = 2.5;
@@ -152,7 +154,8 @@ pub struct SculptStats {
     pub worst_aspect: f64,
 }
 
-struct Grid<'a> {
+/// The dual grid of one patch's sculpt (`sculpt_grid`).
+pub struct Grid<'a> {
     h: &'a HeightSampler<'a>,
     ox: f64,
     oz: f64,
@@ -163,6 +166,8 @@ struct Grid<'a> {
     hn: Vec<f64>,
     /// Per node column: `deep_ground` there.
     gd: Vec<f64>,
+    /// The levels around rock high over the ground (None: no such rock, every layer leans with the ground).
+    high: Option<HighFrame>,
     f: Vec<f64>,
     k0: i64,
     nk: usize,
@@ -184,8 +189,7 @@ impl Grid<'_> {
         if !self.near[j * NN + i] {
             return [x, self.h.base_height(x, z) + LAYER * k as f64 + LAYER / 2.0 + self.corr(x, z, k), z];
         }
-        let hn = self.hn[j * NN + i];
-        [x, hn + LAYER * k as f64 + LAYER / 2.0 + deep_corr(hn, self.gd[j * NN + i], k), z]
+        [x, level(self.high.as_ref(), self.hn[j * NN + i], self.gd[j * NN + i], j * NN + i, k), z]
     }
     /// `deep_ground` at (x, z): bilinear between the node columns around it (each computed once), directly where one is not sampled.
     fn deep_at(&self, x: f64, z: f64) -> f64 {
@@ -201,8 +205,18 @@ impl Grid<'_> {
         }
         deep_ground(self.h, x, z)
     }
-    /// `deep_corr` at any (x, z): a vertex's own layer frame.
+    /// What the frame adds to `H + LAYER k + LAYER / 2` at any (x, z): a vertex's own layer frame (`deep_corr`, `HighFrame`).
     fn corr(&self, x: f64, z: f64, k: i64) -> f64 {
+        if let (true, Some(hf)) = (k >= 1, &self.high) {
+            let (fi, fj) = ((x - self.ox + CELL / 2.0) / CELL, (z - self.oz + CELL / 2.0) / CELL);
+            let (i, j) = (fi.floor(), fj.floor());
+            if i >= 0.0 && j >= 0.0 && (i as usize) < NN - 1 && (j as usize) < NN - 1 {
+                if let Some(y) = hf.between(i as usize, j as usize, fi - i, fj - j, k) {
+                    return y - self.h.base_height(x, z) - (LAYER * k as f64 + LAYER / 2.0);
+                }
+            }
+            return 0.0;
+        }
         if -(LAYER * k as f64 + LAYER / 2.0) <= DEEP_TOP {
             return 0.0;
         }
@@ -224,6 +238,12 @@ impl Grid<'_> {
     fn air(&self, i: usize, j: usize, k: i64) -> bool {
         self.f(i, j, k) > 0.0
     }
+}
+
+/// The height of level k at node column `at` over the ground `g` (`gd` = `deep_ground` there).
+#[inline(always)]
+fn level(high: Option<&HighFrame>, g: f64, gd: f64, at: usize, k: i64) -> f64 {
+    high.and_then(|hf| hf.level(at, k)).unwrap_or_else(|| g + LAYER * k as f64 + LAYER / 2.0 + deep_corr(g, gd, k))
 }
 
 /// Stage times of `sculpt_mesh` on stderr when `JC3_S3D_DEBUG` is set (profiling only).
@@ -254,6 +274,7 @@ impl Timer {
 }
 
 /// A free vertex of the dual mesh, before the spacing repair: its position and cell.
+#[derive(Clone)]
 struct Free {
     p: V3,
     cx: f64,
@@ -389,7 +410,7 @@ fn tube_flips(gr: &Grid<'_>, cells: &[(i64, i64, i64)]) -> HashMap<(i64, i64, i6
     }
     cand.sort_unstable();
     cand.dedup();
-    let mut flips: HashMap<(i64, i64, i64), [bool; 6]> = HashMap::new();
+    let mut flips: HashMap<(i64, i64, i64), [bool; 6]> = HashMap::default();
     for _ in 0..8 {
         let mut changed = false;
         for &(c, f) in &cand {
@@ -406,6 +427,48 @@ fn tube_flips(gr: &Grid<'_>, cells: &[(i64, i64, i64)]) -> HashMap<(i64, i64, i6
         }
     }
     flips
+}
+
+/// `cell_free` from the solid's memo where it has the vertex: besides the field near the cell it depends on the cell, its piece and its layers' levels.
+#[allow(clippy::too_many_arguments)]
+fn cell_kept(gr: &Grid<'_>, s: &dyn Solid, h: &HeightSampler<'_>, name: &str, a: i64, b: i64, k: i64, mask: u16) -> Result<Free, KernelError> {
+    let Some(m) = s.memo() else { return cell_free(gr, s, h, name, a, b, k, mask) };
+    let (cx, cz) = (gr.ox + CELL * a as f64, gr.oz + CELL * b as f64);
+    let (on_x, on_z) = (a == 0 || a == N as i64, b == 0 || b == N as i64);
+    // (its layer's levels at the four node columns, the ones under and over it too: a border vertex may lie there)
+    let (i, j) = (a as usize, b as usize);
+    let mut q = [0u64; 23];
+    let mut n = 0;
+    let mut say = |v: u64| {
+        q[n] = v;
+        n += 1;
+    };
+    say(k as u64);
+    say(mask as u64 | (on_x as u64) << 16 | (on_z as u64) << 17);
+    say(cx.to_bits());
+    say(cz.to_bits());
+    say(cell_nodes(a, b, k).iter().enumerate().fold(0, |m, (n, c)| m | (gr.air(c.0, c.1, c.2) as u64) << n));
+    let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+    for l in k - 1..=k + 2 {
+        for c in [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)] {
+            let y = gr.node(c.0, c.1, l)[1];
+            (lo, hi) = (lo.min(y), hi.max(y));
+            say(y.to_bits());
+        }
+    }
+    // (a column that leaves the ground's layers and one that keeps them blend otherwise inside the cell)
+    let on = |c: (usize, usize)| gr.high.as_ref().is_some_and(|f| f.level(c.1 * NN + c.0, 1).is_some()) as u64;
+    say(on((i, j)) | on((i + 1, j)) << 1 | on((i, j + 1)) << 2 | on((i + 1, j + 1)) << 3);
+    say(gr.high.is_some() as u64);
+    let f = m.keep([cx, lo, cz], q.into_iter(), || {
+        // (what it reads: the cell and its levels, a search's reach of 4 m around a point in it, a border vertex up and down its crossings' span)
+        let (r, up) = (CELL / 2.0 + 4.0 + 1.0, hi - lo + LAYER + LEAN + 4.0 + 1.0);
+        (cell_free(gr, s, h, name, a, b, k, mask).ok(), [cx - r, lo - up, cz - r, cx + r, hi + up, cz + r])
+    });
+    match &*f {
+        Some(f) => Ok(f.clone()),
+        None => cell_free(gr, s, h, name, a, b, k, mask),
+    }
 }
 
 /// The free vertex of one surface piece of R cell (a, b, k) (`mask`: its edges, bit per local edge): the mean of those edges' crossings, clamped to its cell,
@@ -573,6 +636,27 @@ const COARSE_RAD: f64 = 4.0 * 1.7320508075688772 * 4.0 - 2.0;
 /// How far a coarsened quad's normal may turn from what it was (cos 60 degrees).
 const COARSE_COS: f64 = 0.5;
 
+/// A texel's residual over which its direction counts as missing the surface (m).
+const AIM_OFF: f64 = 0.5;
+
+/// The direction for a vertex at `p` (world) whose own `d` does not reach the surface: `d` turned towards the nearest rock point in steps, the first that lands on it.
+/// None: `d` reaches it, or nothing within reach does.
+fn aim_at_surface(s: &dyn Solid, h: &HeightSampler<'_>, p: V3, d: V3) -> Option<V3> {
+    let off = |d: V3| jc3_core::solid::solve(s, h, &[p], &[d]).2[0];
+    if off(d) <= AIM_OFF {
+        return None;
+    }
+    let (_, to) = nearest(s, h, p, jc3_core::solid::REACH, (false, false))?;
+    let out = if s.dist(p, h) > 0.0 { to.map(|c| -c) } else { to };
+    (1..=4).find_map(|k| {
+        let w = k as f64 / 4.0;
+        let v: V3 = std::array::from_fn(|c| d[c] * (1.0 - w) + out[c] * w);
+        let l = len(v);
+        let v = v.map(|c| c / l.max(1e-9));
+        (l > 1e-3 && off(v) <= AIM_OFF).then_some(v)
+    })
+}
+
 /// The sculpt tool Optimize: within `Solid::coarse` regions, collapse sculpt quads along a diagonal (two opposite corners merge into one vertex on the zero set)
 /// while every quad around stays within the region's tolerance of the zero set, turns its normal by at most 60 degrees, keeps its winding against its grid edge,
 /// keeps a longest edge of at least `MIN_EDGE` and fits tile 5. Only quads of four free vertices off the patch borders (and away from the ring that stitches to the
@@ -605,7 +689,7 @@ fn coarsen(sq: &mut Vec<([(i64, i64, i64); 4], V3, V3)>, sverts: &mut Vec<[u32; 
     };
     // the crossing along the field's normal through `p` (both ways) within `t`: the signed offset along the normal (bisected). Two rays, not `nearest`'s 28: a
     // surface within `t` off the normal is missed, which only refuses a collapse
-    let along = |p: V3, t: f64| -> Option<(f64, V3)> {
+    let look = |p: V3, t: f64| -> Option<(f64, V3)> {
         let f0 = s.dist(p, h);
         if f0 == 0.0 {
             return Some((0.0, [0.0, 1.0, 0.0]));
@@ -634,10 +718,16 @@ fn coarsen(sq: &mut Vec<([(i64, i64, i64); 4], V3, V3)>, sverts: &mut Vec<[u32; 
         }
         None
     };
+    let along = |p: V3, t: f64| -> Option<(f64, V3)> {
+        match s.memo() {
+            Some(m) => m.point(jc3_core::memo::ALONG, p, t, || look(p, t)),
+            None => look(p, t),
+        }
+    };
     let close = |p: V3, t: f64| -> bool { along(p, t).is_some() };
     // One quad's collapse against the state given: (kept vertex ka, merged vertex kb, the merged position) along its first diagonal that passes, or None.
     // It reads only the quad's corners, the quads around them (alive, their corners and positions) and those corners' incidence: its star.
-    let eval = |q: usize, free: &[Free], sverts: &[[u32; 4]], alive: &[bool], inc: &[Vec<usize>]| -> Option<(usize, usize, V3)> {
+    let eval = |q: usize, free: &[Free], sverts: &[[u32; 4]], alive: &[bool], inc: &[Vec<usize>], (na, nb): &mut (Vec<u32>, Vec<u32>)| -> Option<(usize, usize, V3)> {
         let c = sverts[q];
         let ix = c.iter().map(|&v| fi(v)).collect::<Option<Vec<usize>>>()?;
         let t = ix.iter().map(|&i| tol[i]).collect::<Option<Vec<f64>>>().map(|t| t.into_iter().fold(f64::INFINITY, f64::min))?;
@@ -653,8 +743,8 @@ fn coarsen(sq: &mut Vec<([(i64, i64, i64); 4], V3, V3)>, sverts: &mut Vec<[u32; 
                 continue;
             }
             // link: the vertices next to both (along quad edges) are o1 and o2 only
-            let nbr = |i: usize| -> Vec<u32> {
-                let mut out = Vec::new();
+            let nbr = |i: usize, out: &mut Vec<u32>| {
+                out.clear();
                 for &n in &inc[i] {
                     if alive[n] {
                         let cc = sverts[n];
@@ -663,9 +753,9 @@ fn coarsen(sq: &mut Vec<([(i64, i64, i64); 4], V3, V3)>, sverts: &mut Vec<[u32; 
                         out.push(cc[(at + 3) % 4]);
                     }
                 }
-                out
             };
-            let (na, nb) = (nbr(ka), nbr(kb));
+            nbr(ka, na);
+            nbr(kb, nb);
             if na.iter().any(|v| nb.contains(v) && *v != base + o1 as u32 && *v != base + o2 as u32) {
                 continue;
             }
@@ -736,53 +826,42 @@ fn coarsen(sq: &mut Vec<([(i64, i64, i64); 4], V3, V3)>, sverts: &mut Vec<[u32; 
         }
         None
     };
-    // the free vertices `eval` reads for quad q: its corners and the corners of the live quads around them
-    let star = |q: usize, sverts: &[[u32; 4]], alive: &[bool], inc: &[Vec<usize>]| -> Vec<usize> {
-        let mut out: Vec<usize> = sverts[q].iter().filter_map(|&v| fi(v)).collect();
-        for &i in &sverts[q] {
-            if let Some(i) = fi(i) {
-                out.extend(inc[i].iter().filter(|&&n| alive[n]).flat_map(|&n| sverts[n].iter().filter_map(|&v| fi(v))));
-            }
-        }
-        out.sort_unstable();
-        out.dedup();
-        out
-    };
     // Quads in order, each collapse applied before the next quad is tested (the greedy order decides the mesh). The tests are the cost (`along`), so each
     // round tests every quad at once against the round's state, then walks the quads in order and takes a quad's answer as it is unless a collapse before
     // it in this walk touched its star (a collapse changes its four corners' positions, quads and incidence, nothing else): then it is tested again, there.
     // A quad whose star no collapse touched since its last test gives the same answer, so later rounds test only those. The same mesh as one quad at a time.
-    let mut touched = vec![0u64; nf];
-    let mut clock = 0u64;
-    // per quad: (the clock of its test, its answer, its star then)
-    let mut res: Vec<Option<(u64, Option<(usize, usize, V3)>, Vec<usize>)>> = vec![None; sverts.len()];
-    let stale = |r: &Option<(u64, Option<(usize, usize, V3)>, Vec<usize>)>, touched: &[u64]| match r {
-        None => true,
-        Some((at, _, st)) => st.iter().any(|&i| touched[i] > *at),
-    };
+    // (`stale`: the quads to test again: the collapse marks every quad with a corner in a live quad around one of its four vertices, which is the star
+    // seen from the other side)
+    let mut stale = vec![true; sverts.len()];
+    let mut res: Vec<Option<(usize, usize, V3)>> = vec![None; sverts.len()];
+    let mut buf = (Vec::new(), Vec::new());
     let mut removed = 0;
     for _round in 0..4 {
-        let todo: Vec<usize> = (0..sverts.len()).filter(|&q| alive[q] && stale(&res[q], &touched)).collect();
+        let todo: Vec<usize> = (0..sverts.len()).filter(|&q| alive[q] && stale[q]).collect();
         let (fr, sv, al, ic) = (&*free, &*sverts, &alive, &inc);
-        let got: Vec<_> = todo.par_iter().map(|&q| (eval(q, fr, sv, al, ic), star(q, sv, al, ic))).collect();
-        for (q, (r, st)) in todo.into_iter().zip(got) {
-            res[q] = Some((clock, r, st));
+        let got: Vec<_> = todo.par_iter().map_init(Default::default, |buf, &q| eval(q, fr, sv, al, ic, buf)).collect();
+        for (q, r) in todo.into_iter().zip(got) {
+            (res[q], stale[q]) = (r, false);
         }
         let mut any = false;
         for q in 0..sverts.len() {
             if !alive[q] {
                 continue;
             }
-            if stale(&res[q], &touched) {
-                res[q] = Some((clock, eval(q, free, sverts, &alive, &inc), star(q, sverts, &alive, &inc)));
+            if stale[q] {
+                (res[q], stale[q]) = (eval(q, free, sverts, &alive, &inc, &mut buf), false);
             }
-            let Some((_, Some((ka, kb, p)), _)) = &res[q] else { continue };
-            let (ka, kb, p) = (*ka, *kb, *p);
-            // apply: kb becomes ka at p; q goes
-            clock += 1;
+            let Some((ka, kb, p)) = res[q] else { continue };
             for &v in &sverts[q] {
-                touched[(v - base) as usize] = clock;
+                for &n in inc[(v - base) as usize].iter().filter(|&&n| alive[n]) {
+                    for i in sverts[n].iter().filter_map(|&v| fi(v)) {
+                        for &m in &inc[i] {
+                            stale[m] = true;
+                        }
+                    }
+                }
             }
+            // apply: kb becomes ka at p; q goes
             free[ka].p = p;
             alive[q] = false;
             let moved: Vec<usize> = inc[kb].iter().copied().filter(|&n| alive[n]).collect();
@@ -907,19 +986,14 @@ pub fn sculpt_mesh(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Solid) -
     sculpt_mesh_aim(cm, h, s, STEP_AIM_DEFAULT)
 }
 
-/// `sculpt_mesh` with the texel step a long quad's tile aims at (`STEP_AIM`; None: the tile by sphere code only, `MeshParams::step_aim`).
-pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Solid, step_aim: Option<f64>) -> Result<SculptStats, KernelError> {
-    let lod = cm.lod as u32;
-    let name = format!("patch 9_{}_{}", cm.px, cm.pz);
-    let mut st = SculptStats::default();
+/// The first stage of a patch's sculpt: its region R, the node columns next to it and the field at their layers; None where the solid changed nothing. It does
+/// not need the patch's height-field mesh (`patch_mesh` makes the two at once).
+pub fn sculpt_grid<'a>(h: &'a HeightSampler<'a>, s: &dyn Solid, ox: f64, oz: f64) -> Option<Grid<'a>> {
     let mut _tm = Timer::new();
-    let Some(bounds) = s.bounds() else { return Ok(st) };
-    let (ox, oz) = (cm.ox, cm.oz);
-    if cm.size != CELL * N as f64 || lod != 9 {
-        return Err(refuse(format!("{name}: a sculpt needs a LOD 9 patch of 512 m")));
-    }
-    if !s.changed(ox - MARGIN - CELL, oz - MARGIN - CELL, ox + cm.size + MARGIN + CELL, oz + cm.size + MARGIN + CELL) {
-        return Ok(st);
+    let bounds = s.bounds()?;
+    let size = CELL * N as f64;
+    if !s.changed(ox - MARGIN - CELL, oz - MARGIN - CELL, ox + size + MARGIN + CELL, oz + size + MARGIN + CELL) {
+        return None;
     }
     _tm.lap("R");
     // R, over the world's cells: this patch's own (0..=N) and one more on each side (the neighbour's), so that whether a node column next to a border
@@ -934,9 +1008,8 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
         }
     }
     let r: Vec<bool> = (0..(N + 1) * (N + 1)).map(|k| rw[(k / (N + 1) + 1) * NE + k % (N + 1) + 1]).collect();
-    st.region_cells = r.iter().filter(|&&v| v).count();
-    if st.region_cells == 0 {
-        return Ok(st);
+    if !r.iter().any(|&v| v) {
+        return None;
     }
     _tm.lap("cols");
     // node columns next to R: their ground and the layers that reach the changes' height
@@ -961,6 +1034,12 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
             kmax = kmax.max(((bounds[4] - g.min(d) - LAYER / 2.0) / LAYER).ceil() as i64 + 1);
         }
     }
+    _tm.lap("high");
+    let high = HighFrame::new(h, s, ox, oz, NN, &near, &hn);
+    if let Some(hf) = &high {
+        kmax = kmax.max(hf.top() + 1);
+    }
+    _tm.lap("field");
     let nk = (kmax - kmin + 1) as usize;
     // (each node column on its own thread: the values do not depend on the order). Only the field's sign is used, and over the column's own changes
     // (`Solid::top`: none near = the plain ground) and under them (`Solid::bottom`) it is the ground's, whose sign at a layer's middle is the layer's: no
@@ -976,23 +1055,48 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
         let bot = s.bottom(x, z).map_or(bounds[1], |b| b.max(bounds[1]));
         for (kk, v) in col.iter_mut().enumerate() {
             let k = kmin + kk as i64;
-            let y = hn[at] + LAYER * k as f64 + LAYER / 2.0 + deep_corr(hn[at], gd[at], k);
+            let y = level(high.as_ref(), hn[at], gd[at], at, k);
             *v = if y < bot - 1.0 || y > top + 1.0 { LAYER * k as f64 + LAYER / 2.0 } else { s.dist([x, y, z], h) };
         }
     });
     _tm.lap("grid");
-    let gr = Grid { h, ox, oz, r, near, hn, gd, f, k0: kmin, nk };
+    _tm.done("grid");
+    Some(Grid { h, ox, oz, r, near, hn, gd, high, f, k0: kmin, nk })
+}
+
+/// `sculpt_mesh` with the texel step a long quad's tile aims at (`STEP_AIM`; None: the tile by sphere code only, `MeshParams::step_aim`).
+pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Solid, step_aim: Option<f64>) -> Result<SculptStats, KernelError> {
+    let grid = sculpt_grid(h, s, cm.ox, cm.oz);
+    sculpt_mesh_on(cm, h, s, grid, step_aim, SCULPT_BUDGET)
+}
+
+/// `sculpt_mesh_aim` over the patch's `sculpt_grid`, coarsened over `budget` quads.
+pub fn sculpt_mesh_on(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Solid, grid: Option<Grid<'_>>, step_aim: Option<f64>, budget: usize) -> Result<SculptStats, KernelError> {
+    let lod = cm.lod as u32;
+    let name = format!("patch 9_{}_{}", cm.px, cm.pz);
+    let mut st = SculptStats::default();
+    let mut _tm = Timer::new();
+    if s.bounds().is_none() {
+        return Ok(st);
+    }
+    let (ox, oz) = (cm.ox, cm.oz);
+    if cm.size != CELL * N as f64 || lod != 9 {
+        return Err(refuse(format!("{name}: a sculpt needs a LOD 9 patch of 512 m")));
+    }
+    let Some(gr) = grid else { return Ok(st) };
+    let (kmin, kmax) = (gr.k0, gr.k0 + gr.nk as i64 - 1);
+    st.region_cells = gr.r.iter().filter(|&&v| v).count();
 
     // the mesher's vertices on the 4 m lattice (the ring cells' vertices)
     let (off, rng, div) = xz_pack(lod);
     let q = |v: f64| ((v - off) * div / rng).round_ties_even() as i64;
-    let mut lattice: HashMap<(i64, i64), u32> = HashMap::new();
+    let mut lattice: HashMap<(i64, i64), u32> = HashMap::default();
     for (k, v) in cm.verts.iter().enumerate() {
         lattice.entry((v.xr as i64, v.zr as i64)).or_insert(k as u32);
     }
 
     // free vertices: one per R cell a quad uses (cell_free, each on its own thread), numbered in the order the quads first use them
-    let mut cell_vert: HashMap<(i64, i64, i64), u32> = HashMap::new(); // (a, b, k) -> index into cm.verts (old) or base + free index
+    let mut cell_vert: HashMap<(i64, i64, i64), u32> = HashMap::default(); // (a, b, k) -> index into cm.verts (old) or base + free index
     let base = cm.verts.len() as u32;
     let mut vertex_of = |a: i64, b: i64, k: i64| -> Result<u32, KernelError> {
         if let Some(&v) = cell_vert.get(&(a, b, k)) {
@@ -1119,7 +1223,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
 
     _tm.lap("verts");
     // the new quads' corners: the surface pieces of the R cells in first use (one vertex per piece), their vertices in parallel, numbered in that order
-    let mut pieces: HashMap<(i64, i64, i64), ([u8; 12], u8)> = HashMap::new();
+    let mut pieces: HashMap<(i64, i64, i64), ([u8; 12], u8)> = HashMap::default();
     let mut rcells: Vec<(i64, i64, i64)> = sq.iter().flat_map(|(cells, _, _)| cells.iter().copied()).filter(|c| gr.rc(c.0, c.1)).collect();
     rcells.sort_unstable();
     rcells.dedup();
@@ -1140,7 +1244,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
     };
     let mut qpiece: Vec<[u8; 4]> = Vec::with_capacity(sq.len());
     let mut order: Vec<(i64, i64, i64, u8, u16)> = Vec::new();
-    let mut seen: std::collections::HashSet<(i64, i64, i64, u8)> = std::collections::HashSet::new();
+    let mut seen: HashSet<(i64, i64, i64, u8)> = HashSet::default();
     for (n, (cells, _, _)) in sq.iter().enumerate() {
         let mut qp = [0u8; 4];
         for (c, cell) in cells.iter().enumerate() {
@@ -1157,8 +1261,8 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
         }
         qpiece.push(qp);
     }
-    let mut free: Vec<Free> = order.par_iter().map(|&(a, b, k, _, mask)| cell_free(&gr, s, h, &name, a, b, k, mask)).collect::<Result<Vec<_>, _>>()?;
-    let mut fixed: HashMap<(i64, i64, i64, u8), u32> = HashMap::with_capacity(order.len());
+    let mut free: Vec<Free> = order.par_iter().map(|&(a, b, k, _, mask)| cell_kept(&gr, s, h, &name, a, b, k, mask)).collect::<Result<Vec<_>, _>>()?;
+    let mut fixed: HashMap<(i64, i64, i64, u8), u32> = HashMap::with_capacity_and_hasher(order.len(), Default::default());
     for (n, c) in order.iter().enumerate() {
         fixed.insert((c.0, c.1, c.2, c.3), base + n as u32);
     }
@@ -1187,6 +1291,15 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
             free[(i - base) as usize].p
         }
     };
+    // the writer's own measure, on the positions as the file holds them, the height in steps of 6.6 cm: corner 00 is an end of the shorter diagonal, the one with
+    // the longer edge; its tile 3 needs that edge >= 2 x 1.33 m
+    let writer_long = |p: &[V3; 4]| {
+        let p = p.map(|p| vert_pos(&ControlVertex { xr: q(p[0] - ox) as i32, yr: yraw(p[1]) as i32, zr: q(p[2] - oz) as i32, dir: [0; 3] }, lod));
+        let rot = if len(sub(p[2], p[0])) <= len(sub(p[3], p[1])) { 0 } else { 1 };
+        let at = |k: usize| len(sub(p[(k + 1) % 4], p[k])).max(len(sub(p[(k + 3) % 4], p[k])));
+        at(rot).max(at(rot + 2))
+    };
+    let floor = 2.0 * jc3_surface::MIN_TEXEL_SPACING;
     // border slivers (RD-11's Europe tunnels: 14 patches refused at texel spacing 1.12-1.32 m): a quad lying in a patch border plane whose corners are two
     // pairs of stacked border vertices on one crossing each. The repairs below never move a border vertex (the patch beyond must agree), but such a quad is
     // made by BOTH patches with the same corners, so a pass over the in-plane quads alone, in world order, moves them alike in both: each corner slides
@@ -1194,30 +1307,24 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
     // corner's longer edge reaches MIN_EDGE (the writer's texel spacing reads the longer edge at a corner)
     {
         // (the plane of a border cell's vertex, in the plane or off it: its cell centre's coordinate across the border; all four corners border-cell
-        // vertices of one plane = a quad around an edge whose four cells are border cells, which both patches make)
-        let plane = |f: &Free| -> Option<(usize, u64)> {
-            if f.on_x && f.on_z {
-                None
-            } else if f.on_z {
-                Some((2, f.cz.to_bits()))
-            } else if f.on_x {
-                Some((0, f.cx.to_bits()))
-            } else {
-                None
-            }
+        // vertices of one plane = a quad around an edge whose four cells are border cells, which both patches make. A vertex at the patch's corner is in two
+        // planes and stays where it is, four patches have it; the quad's other two corners move away from it)
+        let in_plane = |c: &[u32; 4], free: &[Free], ax: usize| -> bool {
+            let at = |v: u32| {
+                let f = &free[(v - base) as usize];
+                if ax == 0 { f.on_x.then_some(f.cx.to_bits()) } else { f.on_z.then_some(f.cz.to_bits()) }
+            };
+            at(c[0]).is_some() && c.iter().all(|&v| at(v) == at(c[0]))
         };
         let mut inplane: Vec<([[u64; 3]; 4], [u32; 4], usize)> = Vec::new();
         for c in &sverts {
             if c.iter().any(|&v| v < base) {
                 continue;
             }
-            let pl: Vec<Option<(usize, u64)>> = c.iter().map(|&v| plane(&free[(v - base) as usize])).collect();
-            if pl[0].is_none() || pl.iter().any(|x| *x != pl[0]) {
-                continue;
-            }
+            let Some(ax) = [0, 2].into_iter().find(|&ax| in_plane(c, &free, ax)) else { continue };
             let mut key: [[u64; 3]; 4] = std::array::from_fn(|k| free[(c[k] - base) as usize].p.map(f64::to_bits));
             key.sort();
-            inplane.push((key, *c, pl[0].expect("a plane").0));
+            inplane.push((key, *c, ax));
         }
         inplane.sort();
         inplane.dedup_by(|x, y| x.0 == y.0);
@@ -1233,6 +1340,9 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
                 let mut moved = false;
                 for k in 0..4 {
                     let f = &mut free[(c[k] - base) as usize];
+                    if f.on_x && f.on_z {
+                        continue;
+                    }
                     let centre = if along == 0 { f.cx } else { f.cz };
                     let dir = if f.p[along] >= mid { 1.0 } else { -1.0 };
                     let to = clip_np(f.p[along] + dir * 0.1, centre - HALF, centre + HALF);
@@ -1244,6 +1354,34 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
                 if !moved {
                     break;
                 }
+            }
+        }
+        // the walk's later quads slide corners of the earlier ones back: those left short go again, a step only where it leaves no other quad of the plane short
+        for _ in 0..4 {
+            let short: Vec<usize> = (0..inplane.len()).filter(|&i| writer_long(&std::array::from_fn(|k| pos(inplane[i].1[k], &free))) < floor).collect();
+            for &i in &short {
+                let (_, c, ax) = inplane[i];
+                let along = 2 - ax;
+                for _ in 0..12 {
+                    let p: [V3; 4] = std::array::from_fn(|k| pos(c[k], &free));
+                    if writer_long(&p) >= floor {
+                        break;
+                    }
+                    let mid = p.iter().map(|q| q[along]).sum::<f64>() / 4.0;
+                    for v in c {
+                        let f = &free[(v - base) as usize];
+                        let (old, centre) = (f.p, if along == 0 { f.cx } else { f.cz });
+                        let mut to = old;
+                        to[along] = clip_np(old[along] + if old[along] >= mid { 0.1 } else { -0.1 }, centre - HALF, centre + HALF);
+                        let kept = |x: V3, o: &[u32; 4]| writer_long(&std::array::from_fn(|k| if o[k] == v { x } else { pos(o[k], &free) })) >= floor;
+                        if !(f.on_x && f.on_z) && inplane.iter().enumerate().all(|(n, (_, o, _))| n == i || !o.contains(&v) || kept(to, o) || !kept(old, o)) {
+                            free[(v - base) as usize].p = to;
+                        }
+                    }
+                }
+            }
+            if short.is_empty() {
+                break;
             }
         }
     }
@@ -1264,9 +1402,12 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
             [x, g + clip_np(p[1] - g, lo_s - LEAN + c0, lo_s + LAYER + LEAN + c1), z]
         };
         let mut q = if sliver {
+            // (up and down it aims at its layer's middle; in a layer over 2 LAYER thick, `HighFrame`'s under an arm, only LAYER into it: the middle hangs metres
+            // under the arm there, and the corner stayed there as a spike)
             let g0 = h.base_height(p[0], p[2]);
-            let cm0 = 0.5 * (gr.corr(p[0], p[2], fk) + gr.corr(p[0], p[2], fk + 1));
-            clampv([(p[0] + cx) / 2.0, (p[1] + g0 + lo_s + LAYER / 2.0 + cm0) / 2.0, (p[2] + cz) / 2.0])
+            let (c0, c1) = (gr.corr(p[0], p[2], fk), gr.corr(p[0], p[2], fk + 1));
+            let y = if LAYER + c1 - c0 <= 2.0 * LAYER { g0 + lo_s + LAYER / 2.0 + 0.5 * (c0 + c1) } else { p[1].clamp(g0 + lo_s + LAYER + c0, g0 + lo_s + c1) };
+            clampv([(p[0] + cx) / 2.0, (p[1] + y) / 2.0, (p[2] + cz) / 2.0])
         } else {
             clampv([(p[0] + cx) / 2.0, p[1], (p[2] + cz) / 2.0])
         };
@@ -1277,7 +1418,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
     };
     type PullKey = (usize, [u64; 4], bool);
     let pkey = |i: usize, p: V3, bx: f64, sliver: bool| -> PullKey { (i, [p[0].to_bits(), p[1].to_bits(), p[2].to_bits(), bx.to_bits()], sliver) };
-    let mut pulls: HashMap<PullKey, (V3, f64)> = HashMap::new();
+    let mut pulls: HashMap<PullKey, (V3, f64)> = HashMap::default();
     // which branch a quad takes now: Some(Some(short edge k)) a sliver, Some(None) too short, None neither
     let branch = |c: &[u32; 4], free: &[Free]| -> Option<Option<usize>> {
         let p: [V3; 4] = std::array::from_fn(|k| pos(c[k], free));
@@ -1294,7 +1435,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
     for _ in 0..8 {
         {
             // (vertex, sliver, pulls in a row)
-            let mut want: HashMap<(usize, bool), usize> = HashMap::new();
+            let mut want: HashMap<(usize, bool), usize> = HashMap::default();
             for c in &sverts {
                 match branch(c, &free) {
                     Some(Some(k)) => {
@@ -1383,7 +1524,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
         // to the rock point nearest that middle, within its cell box, while the edge stays that far out (4 rounds). Only such edges move anything
         const AIR_EDGE: f64 = 3.5;
         let corner_long = |p: &[V3; 4]| (0..4).map(|k| len(sub(p[(k + 1) % 4], p[k])).max(len(sub(p[(k + 3) % 4], p[k])))).fold(f64::MAX, f64::min);
-        let mut quads_of: HashMap<u32, Vec<usize>> = HashMap::new();
+        let mut quads_of: HashMap<u32, Vec<usize>> = HashMap::default();
         for (qi, c) in sverts.iter().enumerate() {
             for &v in c {
                 quads_of.entry(v).or_default().push(qi);
@@ -1470,14 +1611,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
     // across (X / Z), 0.1 m at a time within HALF of their centres, until every corner's longer edge keeps a 3-texel tile over the 1.33 m floor. Free
     // (non-border) vertices only:
     // patch-local, the rims are untouched
-    // (the writer's own measure: corner 00 is an end of the shorter diagonal, the one with the longer edge; its tile 3 needs that edge >= 2 x 1.33 m)
-    let writer_long = |p: &[V3; 4]| {
-        let rot = if len(sub(p[2], p[0])) <= len(sub(p[3], p[1])) { 0 } else { 1 };
-        let at = |k: usize| len(sub(p[(k + 1) % 4], p[k])).max(len(sub(p[(k + 3) % 4], p[k])));
-        at(rot).max(at(rot + 2))
-    };
-    let floor = 2.0 * jc3_surface::MIN_TEXEL_SPACING + 0.02;
-    let mut quads_of: HashMap<u32, Vec<usize>> = HashMap::new();
+    let mut quads_of: HashMap<u32, Vec<usize>> = HashMap::default();
     for (qi, c) in sverts.iter().enumerate() {
         for &v in c {
             quads_of.entry(v).or_default().push(qi);
@@ -1502,21 +1636,19 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
                 if l < 1e-9 {
                     continue;
                 }
-                let to = [clip_np(f.p[0] + 0.1 * dx / l, f.cx - HALF, f.cx + HALF), f.p[1], clip_np(f.p[2] + 0.1 * dz / l, f.cz - HALF, f.cz + HALF)];
-                if to == f.p {
-                    continue;
-                }
-                // (no other quad of this vertex may fall under the floor by the move)
                 let old = f.p;
-                let ok = quads_of[&v].iter().all(|&o| {
-                    if o == qi {
-                        return true;
-                    }
-                    let co = &sverts[o];
-                    let at = |x: V3| -> [V3; 4] { std::array::from_fn(|k| if co[k] == v { x } else { pos(co[k], &free) }) };
-                    writer_long(&at(to)) >= floor || writer_long(&at(old)) < floor
-                });
-                if ok {
+                let to = |wx: f64, wz: f64| [clip_np(old[0] + 0.1 * wx * dx / l, f.cx - HALF, f.cx + HALF), old[1], clip_np(old[2] + 0.1 * wz * dz / l, f.cz - HALF, f.cz + HALF)];
+                // (no other quad of this vertex may fall under the floor by the move)
+                let ok = |to: &V3| {
+                    *to != old
+                        && quads_of[&v].iter().all(|&o| {
+                            let co = &sverts[o];
+                            let at = |x: V3| -> [V3; 4] { std::array::from_fn(|k| if co[k] == v { x } else { pos(co[k], &free) }) };
+                            o == qi || writer_long(&at(*to)) >= floor || writer_long(&at(old)) < floor
+                        })
+                };
+                // straight away, else along one axis: beside another quad as short, only one of the two is free
+                if let Some(to) = [to(1.0, 1.0), to(1.0, 0.0), to(0.0, 1.0)].into_iter().find(ok) {
                     free[(v - base) as usize].p = to;
                     moved = true;
                 }
@@ -1524,6 +1656,69 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
             if !moved {
                 break;
             }
+        }
+    }
+    _tm.lap("back on");
+    // back onto the surface: the repairs pull a corner towards its cell's centre, and beside a thin arm that lies up to a layer away from the rock. Each one left
+    // over ON_SHAPE off it goes to the nearest rock point within its cell, or part of the way, as far as its quads keep the writer's floor and MAX_ASPECT and
+    // hang no further off the surface in their middle (where any of that is broken already: no worse)
+    const ON_SHAPE: f64 = 0.5;
+    const HANG: f64 = 1.0;
+    // (in groups of vertices that share no quad: a group's moves do not see each other, so each group runs in parallel and the result is always the same)
+    let mut group = vec![u32::MAX; free.len()];
+    for i in 0..free.len() {
+        let taken: Vec<u32> = quads_of.get(&(base + i as u32)).into_iter().flatten().flat_map(|&o| sverts[o]).filter(|&v| v >= base).map(|v| group[(v - base) as usize]).collect();
+        group[i] = (0..).find(|g| !taken.contains(g)).expect("a free group");
+    }
+    let groups = group.iter().max().map_or(0, |g| g + 1);
+    for _ in 0..4 {
+        let aims: Vec<Option<V3>> = free
+            .par_iter()
+            .map(|f| {
+                if f.on_x || f.on_z {
+                    return None;
+                }
+                let (t, d) = nearest(s, h, f.p, 4.0, (false, false)).filter(|n| n.0 > ON_SHAPE)?;
+                Some([clip_np(f.p[0] + d[0] * t, f.cx - HALF, f.cx + HALF), f.p[1] + d[1] * t, clip_np(f.p[2] + d[2] * t, f.cz - HALF, f.cz + HALF)])
+            })
+            .collect();
+        let mut moved = false;
+        let step = |i: usize, free: &[Free]| -> Option<V3> {
+            let (to, qs) = (aims[i]?, quads_of.get(&(base + i as u32))?);
+            let (v, old) = (base + i as u32, free[i].p);
+            let at = |x: V3, o: usize| -> [V3; 4] { std::array::from_fn(|k| if sverts[o][k] == v { x } else { pos(sverts[o][k], free) }) };
+            // the writer's edge and the longest edge over the shortest
+            let shape = |p: &[V3; 4]| -> (f64, f64) {
+                let e: [f64; 4] = std::array::from_fn(|k| len(sub(p[(k + 1) % 4], p[k])));
+                (writer_long(p), e.iter().copied().fold(0.0, f64::max) / e.iter().copied().fold(f64::MAX, f64::min).max(1e-9))
+            };
+            // the farthest of its middle and its edges' middles from the surface
+            let hangs = |p: &[V3; 4]| -> f64 {
+                let mid = |a: V3, b: V3| -> V3 { std::array::from_fn(|c| (a[c] + b[c]) / 2.0) };
+                let m = [mid(p[0], p[1]), mid(p[1], p[2]), mid(p[2], p[3]), mid(p[3], p[0]), mid(mid(p[0], p[1]), mid(p[2], p[3]))];
+                m.iter().map(|&m| nearest(s, h, m, 6.0, (false, false)).map_or(6.0, |n| n.0)).fold(0.0, f64::max)
+            };
+            let fits = |x: V3| {
+                qs.iter().all(|&o| {
+                    let (n, w) = (shape(&at(x, o)), shape(&at(old, o)));
+                    (n.0 >= floor || n.0 >= w.0) && (n.1 <= MAX_ASPECT || n.1 <= w.1)
+                }) && qs.iter().all(|&o| {
+                    let n = hangs(&at(x, o));
+                    n <= HANG || n <= hangs(&at(old, o))
+                })
+            };
+            let part = |w: f64| -> V3 { std::array::from_fn(|c| old[c] + (to[c] - old[c]) * w) };
+            [1.0, 0.5, 0.25].map(part).into_iter().find(|&x| fits(x))
+        };
+        for g in 0..groups {
+            let now: Vec<(usize, V3)> = (0..free.len()).into_par_iter().filter(|&i| group[i] == g && aims[i].is_some()).filter_map(|i| Some((i, step(i, &free)?))).collect();
+            moved |= !now.is_empty();
+            for (i, x) in now {
+                free[i].p = x;
+            }
+        }
+        if !moved {
+            break;
         }
     }
     _tm.lap("off count");
@@ -1541,11 +1736,11 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
     }
     _tm.lap("coarsen");
     st.coarsened = coarsen(&mut sq, &mut sverts, &mut free, base, s, h, [ox, oz, cm.size], None);
-    // the quad budget (a LOD 9 patch holds 8192 engine quads; the live converter adds seam skirts): over SCULPT_BUDGET the sculpt quads coarsen everywhere,
+    // the quad budget (a LOD 9 patch holds 8192 engine quads; the live converter adds seam skirts): over `budget` (SCULPT_BUDGET) the sculpt quads coarsen everywhere,
     // 0.5 m, then 1 and 2 m, before any refusal (S3D-K, orchestrator: no silent failure at the limit)
     let kept_hf = keep.iter().filter(|&&v| v).count();
     for t in [0.5, 1.0, 2.0] {
-        if kept_hf + sq.len() <= SCULPT_BUDGET {
+        if kept_hf + sq.len() <= budget {
             break;
         }
         st.coarsened += coarsen(&mut sq, &mut sverts, &mut free, base, s, h, [ox, oz, cm.size], Some(t));
@@ -1570,7 +1765,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
     // the free vertices' records; a vertex the cell kept off the surface is counted, its direction aims at the nearest surface point (outward)
     let dn = |c: f64| clip_np((c * 127.0).round_ties_even(), -127.0, 127.0) as i8;
     let mut new_verts: Vec<ControlVertex> = Vec::with_capacity(free.len());
-    let mut taken: std::collections::HashSet<(i32, i32, i32)> = cm.verts.iter().map(|v| (v.xr, v.yr, v.zr)).collect();
+    let mut taken: HashSet<(i32, i32, i32)> = cm.verts.iter().map(|v| (v.xr, v.yr, v.zr)).collect();
     let mut on_rim: Vec<bool> = Vec::with_capacity(free.len());
     // (the searches on their own threads: each vertex's answer depends on it alone)
     let dirs: Vec<(bool, V3)> = free
@@ -1694,6 +1889,17 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
             v.dir = [dn(acc[k][0]), dn(acc[k][1]), dn(acc[k][2])];
         }
     }
+    _tm.lap("aim");
+    // a corner the repairs left off the surface whose direction passes the rock by: its texels would stay out there, a spike on the shape's side or a dent in it.
+    // Its direction turns towards the nearest rock, only as far as it takes to land on it (every other vertex keeps its own; a border vertex's position and
+    // direction come from world data alone, so both patches turn it alike)
+    new_verts.par_iter_mut().for_each(|v| {
+        let p = vert_pos(v, lod);
+        let p = [p[0] + ox, p[1], p[2] + oz];
+        if let Some(d) = aim_at_surface(s, h, p, v.dir.map(|c| c as f64 / 127.0)) {
+            v.dir = d.map(|c| clip_np((c * 127.0).round_ties_even(), -127.0, 127.0) as i8);
+        }
+    });
     if step_aim.is_some() {
         equal_tiles_along(&mut out, &new_verts, cm, base, lod);
     }
@@ -1730,7 +1936,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
         solid.push(true);
     }
     let all: Vec<ControlVertex> = cm.verts.iter().copied().chain(new_verts.iter().copied()).collect();
-    let mut first: HashMap<u32, u32> = HashMap::new();
+    let mut first: HashMap<u32, u32> = HashMap::default();
     let mut verts: Vec<ControlVertex> = Vec::new();
     for qd in quads.iter_mut() {
         for c in qd.v.iter_mut() {
@@ -1741,7 +1947,7 @@ pub fn sculpt_mesh_aim(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Soli
             *c = n;
         }
     }
-    let unique: std::collections::HashSet<(i32, i32, i32, [i8; 3])> = verts.iter().map(|v| (v.xr, v.yr, v.zr, v.dir)).collect();
+    let unique: HashSet<(i32, i32, i32, [i8; 3])> = verts.iter().map(|v| (v.xr, v.yr, v.zr, v.dir)).collect();
     if unique.len() != verts.len() {
         return Err(refuse(format!("{name}: two sculpt vertices quantise to one position")));
     }

@@ -5,6 +5,9 @@
 //! Sign: negative = rock, positive = air (above plain ground the field is about `y - H(x, z)`). Where nothing was sculpted the field is the ground itself: the kernel reads it
 //! through [`Ground`], which the builder's [`crate::HeightSampler`] provides (its ground without folds or solid).
 
+use crate::memo::{self, Memo};
+use std::sync::Arc;
+
 pub type V3 = [f64; 3];
 
 /// The ground under the sculpt: the height field a missing brick stands for.
@@ -36,6 +39,50 @@ pub trait Solid: Sync {
     fn coarse(&self, _p: V3) -> Option<f64> {
         None
     }
+    /// The answers this solid keeps between two meshings of a live edit (`memo.rs`). None (the default, the builder's): every search asks the field.
+    fn memo(&self) -> Option<&Memo> {
+        None
+    }
+}
+
+/// A solid 1 : `f` (a power of two, so no value is rounded), as [`crate::HeightSampler::shrunk`] is its ground: what the far LODs mesh with the one LOD 9 mesher, so
+/// their cells are `f` times as large. It keeps no answers (`memo`): the kept ones are filed by world points.
+pub struct Shrunk<'a> {
+    pub solid: &'a dyn Solid,
+    pub f: f64,
+}
+
+/// The shrunk world's ground at world size, for the solid that is asked at world size.
+struct Grown<'a> {
+    g: &'a dyn Ground,
+    f: f64,
+}
+
+impl Ground for Grown<'_> {
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        self.g.ground(x / self.f, z / self.f) * self.f
+    }
+}
+
+impl Solid for Shrunk<'_> {
+    fn dist(&self, p: V3, g: &dyn Ground) -> f64 {
+        self.solid.dist(p.map(|c| c * self.f), &Grown { g, f: self.f }) / self.f
+    }
+    fn changed(&self, x0: f64, z0: f64, x1: f64, z1: f64) -> bool {
+        self.solid.changed(x0 * self.f, z0 * self.f, x1 * self.f, z1 * self.f)
+    }
+    fn bounds(&self) -> Option<[f64; 6]> {
+        self.solid.bounds().map(|b| b.map(|c| c / self.f))
+    }
+    fn top(&self, x: f64, z: f64) -> Option<f64> {
+        self.solid.top(x * self.f, z * self.f).map(|y| y / self.f)
+    }
+    fn bottom(&self, x: f64, z: f64) -> Option<f64> {
+        self.solid.bottom(x * self.f, z * self.f).map(|y| y / self.f)
+    }
+    fn coarse(&self, p: V3) -> Option<f64> {
+        self.solid.coarse(p.map(|c| c * self.f)).map(|t| t / self.f)
+    }
 }
 
 /// Where a column scan at (x, z) starts: over the column's own changes (`Solid::top`) or over all of them, and over the ground `y`.
@@ -52,8 +99,16 @@ pub fn column_top(s: &dyn Solid, g: &dyn Ground, y: f64, x: f64, z: f64) -> f64 
     if x < b[0] || x > b[3] || z < b[2] || z > b[5] || !s.changed(x, z, x, z) {
         return y;
     }
+    match s.memo() {
+        Some(m) => m.top(x, z, y, || top_scan(s, g, &b, y, x, z)),
+        None => top_scan(s, g, &b, y, x, z),
+    }
+}
+
+/// `column_top`'s scan of a changed column.
+fn top_scan(s: &dyn Solid, g: &dyn Ground, b: &[f64; 6], y: f64, x: f64, z: f64) -> f64 {
     // from above the column's changes (and the ground) down to its lowest change: the first sign change from air to rock
-    let mut hi = scan_top(s, &b, y, x, z) + SCAN;
+    let mut hi = scan_top(s, b, y, x, z) + SCAN;
     let lo = s.bottom(x, z).unwrap_or(b[1]).min(y) - SCAN;
     let mut fh = s.dist([x, hi, z], g);
     while hi > lo {
@@ -134,8 +189,16 @@ pub fn reaches(s: &dyn Solid, h: &dyn Ground, p: V3, reach: f64, fixed: (bool, b
     search(s, h, p, reach, fixed, true).is_some()
 }
 
-/// `nearest`'s rays; `first`: return at the first crossing found (unmeasured), for `reaches`.
+/// `nearest`'s rays; `first`: return at the first crossing found (unmeasured), for `reaches`. From the solid's memo where it has the answer.
 fn search(s: &dyn Solid, h: &dyn Ground, p: V3, reach: f64, fixed: (bool, bool), first: bool) -> Option<(f64, V3)> {
+    let what = fixed.0 as u8 + 2 * fixed.1 as u8 + if first { memo::REACHES } else { 0 };
+    match s.memo() {
+        Some(m) => m.point(what, p, reach, || search_rays(s, h, p, reach, fixed, first)),
+        None => search_rays(s, h, p, reach, fixed, first),
+    }
+}
+
+fn search_rays(s: &dyn Solid, h: &dyn Ground, p: V3, reach: f64, fixed: (bool, bool), first: bool) -> Option<(f64, V3)> {
     let g = normal(s, h, p, 0.25);
     let mut dirs: Vec<V3> = vec![g, [-g[0], -g[1], -g[2]]];
     for a in -1i32..=1 {
@@ -187,6 +250,18 @@ fn search(s: &dyn Solid, h: &dyn Ground, p: V3, reach: f64, fixed: (bool, bool),
 /// `REACH` / `FACING` stays within that plus the quad's sag (S3D-R pass 7). Was 3 (with a 12 m reach far texels jumped instead), then 6 for a day.
 pub const APPROX: f64 = 4.0;
 
+/// At most this share of a patch's sculpt texels may be more than `FAR` m off the surface: the build's checker's rule too (terrain_gen_check.py `SOLID_FAR`,
+/// `SOLID_FAR_SHARE`). While only the checker had it, a stroke the writer took could fail the build later (2026-12-29).
+pub const FAR: f64 = 1.0;
+pub const FAR_SHARE: f64 = 0.04;
+
+/// The far LODs solve a sculpt's texels, and hold them to their limits (`REACH`, `APPROX`, `FAR`), in the world shrunk to 1 : this ([`Shrunk`]): 1 at LOD 9 and 10, 2 at
+/// LOD 11, 4 at LOD 12, half of what their quads grow by. terrain_gen_check.py `check_far_sculpt` holds the files to the same. (LOD 10 at world size: the game's live
+/// patches ask the volume itself, `s3d_solve_texels`.)
+pub fn scale(lod: u8) -> f64 {
+    f64::from(1u32 << lod.saturating_sub(10))
+}
+
 /// Texel search range along the direction (m): one 4 m cell. The control mesh lies within a cell of its own surface, so a crossing further away is
 /// another sheet (an overhang's top seen from the floor under it, the back of thin rock): taking it made S3D-G's fins and plates. Was 12.
 pub const REACH: f64 = 4.0;
@@ -206,6 +281,18 @@ pub const RESID_REACH: f64 = 12.0;
 /// `terrain_sculpt3d.Solid.dist`): one rule for the writer and the gate (S3D-K2, 2026-11-17: a Python copy with 26 rays only failed texels this passed).
 pub fn resid_far(s: &dyn Solid, g: &dyn Ground, p: V3) -> f64 {
     nearest(s, g, p, RESID_REACH, (false, false)).map_or(RESID_REACH, |(t, _)| t)
+}
+
+/// `solve` for one sculpt quad's texels, from the solid's memo where it has them (a quad no change came near keeps its answer).
+pub fn solve_quad(s: &dyn Solid, g: &dyn Ground, b: &[V3], dv: &[V3]) -> Arc<(Vec<f64>, Vec<V3>, Vec<f64>)> {
+    let (Some(m), Some(&at)) = (s.memo(), b.first()) else { return Arc::new(solve(s, g, b, dv)) };
+    m.keep(at, std::iter::once(b.len() as u64).chain(b.iter().chain(dv).flatten().map(|v| v.to_bits())), || {
+        let v = solve(s, g, b, dv);
+        // (how far it looked: `REACH` along a direction, no longer than 1 but for its rounding; a texel that stayed on its quad was measured further)
+        let far = v.0.iter().zip(&v.2).any(|(&d, &r)| d == 0.0 && r != 0.0);
+        let l = dv.iter().map(|v| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()).fold(1.0, f64::max);
+        (v, memo::around(b, if far { RESID_REACH } else { REACH * l }))
+    })
 }
 
 /// The texels `b` (world) along their directions `dv` (out of the rock) onto the zero set: per texel the rock-to-air crossing nearest to `d = 0` within [`REACH`]; (d, normal, residual m). A texel with no

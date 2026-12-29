@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 
 import numpy as np
@@ -91,8 +92,19 @@ class RegionTest(unittest.TestCase):
         data, info = w.edit(PX, PZ, 1)
         self.assertIsNone(data)
         self.assertIn("held by the 3D sculpt", info["skipped"])
+        # nor a road's or the paint's ground material: the game would not take it, and making it keeps the worker from the next drag's preview for seconds
+        x, z = -16384 + PX * 512 + 100.0, -16384 + PZ * 512 + 100.0
+        for kind in ("roads", "paint"):
+            files, skipped = w.material([(x, z, x + 20.0, z + 20.0)], [], 1, None, kind)
+            self.assertEqual((files, [(s["x"], s["z"]) for s in skipped]), ([], [(PX, PZ)]))
+            self.assertIn("the finished patch brings its material", skipped[0]["skipped"])
         w.set_s3d(None, held=[])
         self.assertEqual(w.s3d_held, set())
+        self.assertFalse(w.sculpted(PX, PZ))
+        # the finished patch is in (nothing is held any more): its mesh is still not the build's
+        w.roads = types.SimpleNamespace(s3d_boxes=[[x, z, x + 20.0, z + 20.0]])
+        self.assertTrue(w.sculpted(PX, PZ))
+        self.assertFalse(w.sculpted(PX + 2, PZ))
 
 
 @unittest.skipUnless(HAVE, "needs build/verify_lt0/out and build/assets.db")

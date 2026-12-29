@@ -1934,6 +1934,27 @@ def world_entry(template, new, lo, hi, nobj, near=None, far=None):
     return e
 
 
+def row_values(e):
+    """(box min, box max, near distance, far distance) of a location index row."""
+    v = e["values"]
+    return np.array(v["ABFB1DC7"][1], float), np.array(v["B37D021F"][1], float), v[HX("near_load_distance")][1], v[HX("far_load_distance")][1]
+
+
+def grown_row(row, title, lo, hi, near=None, far=None):
+    """The index row a location gets when objects in the box lo..hi join it live, for `world locbox`: {"lo", "hi", "near", "far", "built"}. row = its
+    built row (None: the build has none): the box grown by lo..hi, the distances world_entry gives that box (near / far: the objects' own), never
+    below the built row's."""
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    if row is not None:
+        blo, bhi, bnear, bfar = row_values(row)
+        lo, hi = np.minimum(blo, lo), np.maximum(bhi, hi)
+    _, _, n, f = row_values(world_entry("locations/world_locations/world_roads/region_02_roads", title, lo, hi, 0, near, far))
+    if row is not None:
+        n, f = max(n, bnear), max(f, bfar)
+    return {"lo": [round(float(x), 3) for x in lo], "hi": [round(float(x), 3) for x in hi], "near": round(float(n), 2),
+            "far": round(float(f), 2), "built": row is not None}
+
+
 def main(argv):
     if not argv:
         sys.exit(__doc__)

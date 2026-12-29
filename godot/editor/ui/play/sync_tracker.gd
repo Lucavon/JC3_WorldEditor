@@ -38,7 +38,7 @@ func setup(p_bp: BuildPlay) -> void:
 
 
 func _project_time() -> int:
-	return FileAccess.get_modified_time(bp.project_path().path_join("project.json"))
+	return ProjectCatalog.saved_time(bp.project_path())
 
 
 func _edited(id: String) -> void:

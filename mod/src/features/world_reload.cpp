@@ -5,7 +5,9 @@
 // Commands (one per line):
 //   locadd <file>      feed a small world.bin-format file to ReadLocationInfos (0x1404cb020), then GameLocationSystemReset
 //   locinfo <substr>   log the SLocationInfo records whose title contains <substr>
-//   horizon            invalidate both CShadowManager horizon slices, UpdateHorizon streams them again
+//   horizon            invalidate both CShadowManager horizon slices, UpdateHorizon streams them again (after a load in flight)
+//   horizon DIR        the terrain's sun shadow: put DIR\horizon_N.ddsc in place of the slices N the game holds now (the editor's live maps,
+//                      tools/re/lt_maps.py; the game's files come back with the next slice or `horizon`); on unless [live_terrain] apply=0
 //   ghf [x z]          re-read terrain/global_heightfield.rawc through the VFS into the live buffer; log heights
 //   ghfq x z           log the global heightfield height at x z
 //   roads              CRoadGraphManager::LoadGraphs again; roadinfo logs the graph pointers. The old graphs / routes / extra info are
@@ -35,10 +37,17 @@
 // O6d (docs/research/O6_distant_lod.md §6), gated by [world_reload] lights=1 (default 0, D4):
 //   lights             re-read global/all_lightobjects.light_infoc (distant light dots) after the render thread went idle
 //   lights status      log the dot list state; fails while the gate is off (sync_plan asks this before planning `world lights`)
+// The ocean's wave maps (water_reload_math.h), on unless [live_terrain] apply=0:
+//   water [DIR]        read textures/water/water_mod.ddsc and the three terrain/*.rawc wave maps again, through the VFS or from a folder that holds
+//                      all four (the editor's live maps, tools/re/lt_maps.py); all or nothing. No wait: the texture is a new one put into the
+//                      engine's texture object, the CPU maps are plain bytes the ocean block reads every frame
+//   water status       log the maps' state; fails when they cannot be replaced
 #include "features/world_reload.h"
 
 #include <Windows.h>
+#include <d3d11.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -47,11 +56,14 @@
 #include <vector>
 
 #include "code_patch.h"
+#include "config.h"
 #include "features/game_jobs.h"
 #include "features/harness.h"
 #include "features/light_reload_math.h"
+#include "features/live_veg.h"
 #include "features/patch_system.h"
 #include "features/vegx_scope_math.h"
+#include "features/water_reload_math.h"
 #include "features/world_size.h"
 #include "log.h"
 
@@ -181,15 +193,19 @@ uint8_t* ShadowManager() {
     return eng ? *reinterpret_cast<uint8_t**>(eng + 0x158) : nullptr;
 }
 
+constexpr size_t kHorizonSlot = 0x61a0, kHorizonSlotSize = 0x10, kHorizonLoaded = 8;  // SHorizonSlot[2] {HTexture_t*, int32 m_LoadedSlice}
+bool g_horizonAgain = false;  // `horizon` came while a slice was loading: maybe from the old file, so it is done after it (CheckLoadHook)
+
 void Horizon() {
+    g_horizonAgain = false;
     uint8_t* cm = ShadowManager();
     if (!cm) return;
-    int* a = reinterpret_cast<int*>(cm + 0x61a8);
-    int* b = reinterpret_cast<int*>(cm + 0x61b8);
+    int* a = reinterpret_cast<int*>(cm + kHorizonSlot + kHorizonLoaded);
+    int* b = reinterpret_cast<int*>(cm + kHorizonSlot + kHorizonSlotSize + kHorizonLoaded);
     int busy = *reinterpret_cast<int*>(cm + 0x61c0);
     Say("world_reload: horizon: slices %d %d, request pending %d -> invalidating", *a, *b, busy);
     if (busy) {
-        Say("world_reload: horizon: a load is in flight, try again");
+        g_horizonAgain = true;
         return;
     }
     *a = -1;
@@ -203,6 +219,19 @@ float GhfAt(float x, float z) {
     return Fn<float (*)(uint8_t*, float*)>(kGhfSample)(m, p);
 }
 
+// The whole file through the game's file system (dropzone wins as in the game). want: its size, 0 = any.
+bool VfsRead(const char* path, uint64_t want, std::vector<uint8_t>* out, std::string* why) {
+    void* vfs = Fn<void* (*)()>(kVfsGet)();
+    uint64_t size = 0, got = 0;
+    int err = Fn<int (*)(void*, const char*, uint64_t*)>(kVfsFileSize)(vfs, path, &size);
+    if (err != 0 || size == 0 || (want && size != want))
+        return *why = std::string(path) + ": file size error " + std::to_string(err) + ", " + std::to_string(size) + " bytes", false;
+    out->resize(size);
+    err = Fn<int (*)(void*, const char*, uint64_t, void*, uint64_t, uint64_t*)>(kVfsReadFile)(vfs, path, 0, out->data(), size, &got);
+    if (err != 0 || got != size) return *why = std::string(path) + ": read error " + std::to_string(err) + ", " + std::to_string(got) + " bytes", false;
+    return true;
+}
+
 void Ghf(float x, float z, bool reload) {
     uint8_t* m = Deref(kGlobalHeightfield);
     if (!m) {
@@ -211,23 +240,9 @@ void Ghf(float x, float z, bool reload) {
     }
     const float before = GhfAt(x, z);
     if (reload) {
-        const char* path = "terrain/global_heightfield.rawc";
-        void* vfs = Fn<void* (*)()>(kVfsGet)();
-        uint64_t size = 0;
-        int err = Fn<int (*)(void*, const char*, uint64_t*)>(kVfsFileSize)(vfs, path, &size);
-        if (err != 0 || size != 0x100000) {
-            Say("world_reload: ghf: VfsFileSize err %d size %llu (want 1048576)", err, static_cast<unsigned long long>(size));
-            return;
-        }
-        std::vector<uint8_t> buf(size);
-        uint64_t got = 0;
-        err = Fn<int (*)(void*, const char*, uint64_t, void*, uint64_t, uint64_t*)>(kVfsReadFile)(vfs, path, 0, buf.data(),
-                                                                                                   size, &got);
-        if (err != 0 || got != size) {
-            Say("world_reload: ghf: VfsReadFile err %d read %llu", err, static_cast<unsigned long long>(got));
-            return;
-        }
-        memcpy(m + 4, buf.data(), size);
+        std::vector<uint8_t> buf;
+        if (!VfsRead("terrain/global_heightfield.rawc", 0x100000, &buf, &g_fail)) return;
+        memcpy(m + 4, buf.data(), buf.size());
     }
     Say("world_reload: ghf (%.0f, %.0f): %.3f -> %.3f (%s)", x, z, before, GhfAt(x, z), reload ? "reloaded" : "query");
 }
@@ -447,14 +462,17 @@ struct PatchPosition {
 static_assert(sizeof(PatchPosition) == jc3mod::patch_system::kPatchPositionSize, "SPatchPosition");
 
 // F3 (rl-r2a-dll.md §9): with rects, keep only the entries VegetationSystemReloadAllPatches just appended (from `before` on) whose patch
-// meets a rect; the vector only shrinks (its end moves back, the capacity stays the engine's). Game thread, like every writer of the list.
+// meets a rect and holds plants sampled from the ground (a tree is a record of the patch file: `veg set` flags its patches itself, and a flagged one is
+// not drawn until the streamer made it again); the vector only shrinks (its end moves back, the capacity stays the engine's). Game thread, like every writer of the list.
 size_t KeepVegInRects(uint8_t* ps, size_t before, const std::vector<jc3mod::vegx_scope_math::Rect>& rects) {
     namespace ps_ = jc3mod::patch_system;
     auto* begin = *reinterpret_cast<PatchPosition**>(ps + ps_::kFlaggedBegin);
     auto** end = reinterpret_cast<PatchPosition**>(ps + ps_::kFlaggedEnd);
     const auto sq = world_size::WorldSquare();
     PatchPosition* first = begin + before;
-    *end = jc3mod::vegx_scope_math::KeepMeeting(first, *end, rects, sq.origin_x, sq.origin_z, [](const uint8_t* map) {
+    const std::vector<const uint8_t*> stored = live_veg::StoredPlantMaps();
+    *end = jc3mod::vegx_scope_math::KeepMeeting(first, *end, rects, sq.origin_x, sq.origin_z, [&](const uint8_t* map) {
+        if (std::find(stored.begin(), stored.end(), map) != stored.end()) return jc3mod::vegx_scope_math::kNotSampled;
         return map ? static_cast<int>(*reinterpret_cast<const uint32_t*>(map + ps_::kMapLod)) : -1;
     });
     return static_cast<size_t>(*end - first);
@@ -516,15 +534,139 @@ void TerrX() {
     Say("world_reload: terrx: done");
 }
 
-// CWaterPatchManager::Init loads each water texture with FUN_1419694f0(*([0x142ed0e18]+0x18d8), manager+slot, path, 1).
-void WaterX(const char* path, size_t slot) {
-    uint8_t* eng = Deref(0x142ed0e18);
-    uint8_t* wpm = Deref(0x142f15638);
-    if (!eng || !wpm) return;
-    WaitRenderIdle();
-    void* before = *reinterpret_cast<void**>(wpm + slot);
-    Fn<void (*)(void*, void*, const char*, int)>(0x1419694f0)(*reinterpret_cast<void**>(eng + 0x18d8), wpm + slot, path, 1);
-    Say("world_reload: waterx: %s into slot +0x%zx: %p -> %p", path, slot, before, *reinterpret_cast<void**>(wpm + slot));
+// --- the maps of the ground: the ocean's waves, the terrain's sun shadow (water_reload_math.h) -------------------------------------------------------------------------
+// CWaterPatchManager::Init (0x14038d1b0) gets the texture from the resource cache, which keeps the first copy of a path for good (asking again gives
+// that one back, R4b), and hands its HTexture_t to the ocean's render block type: every user holds the same HTexture_t, so what is replaced is the D3D
+// texture and its view inside it. The ones before stay alive until the next reload: the render thread may have read their pointers for this frame.
+constexpr uintptr_t kWaterPatchManager = 0x142f15638;
+constexpr size_t kWpmWaveTexture = 0x1b8, kWpmOcean = 0x300;  // Graphics::HTexture_t*, CNvWaterHighEndRenderBlock*
+struct HTexture {                                             // Graphics::HTexture_t (final PDB)
+    ID3D11Texture2D* texture;
+    void* sys_mem_copy;
+    ID3D11ShaderResourceView* srv;
+    void* views[3];
+    uint16_t width, height, depth;
+    uint8_t mips, pool;
+};
+static_assert(offsetof(HTexture, srv) == 0x10 && offsetof(HTexture, width) == 0x30 && offsetof(HTexture, mips) == 0x36);
+struct Replaced {  // what a map replaced last
+    ID3D11Texture2D* texture = nullptr;
+    ID3D11ShaderResourceView* srv = nullptr;
+};
+Replaced g_lastWaves, g_lastHorizon[2];
+constexpr const char* kWaterFiles[4] = {"textures/water/water_mod.ddsc", "terrain/water_nvwaveworks_mod.rawc", "terrain/water_gerstner_mod.rawc",
+                                        "terrain/nv_water_cull_mask.rawc"};
+
+bool ReadFileIn(const std::string& dir, const char* rel, uint64_t want, std::vector<uint8_t>* out, std::string* why) {
+    const std::string path = dir + "\\" + rel;
+    FILE* f = nullptr;
+    if (fopen_s(&f, path.c_str(), "rb") != 0 || !f) return *why = "cannot open " + path, false;
+    fseek(f, 0, SEEK_END);
+    const long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    out->resize(size > 0 ? size : 0);
+    const size_t got = fread(out->data(), 1, out->size(), f);
+    fclose(f);
+    if (got == 0 || got != out->size() || (want && got != want)) return *why = path + ": " + std::to_string(got) + " bytes", false;
+    return true;
+}
+
+// A texture and view like the ones `h` holds, with the file's texels.
+bool MakeTexture(const HTexture* h, const std::vector<uint8_t>& file, const water_reload::Texture& t, Replaced* made, std::string* why) {
+    D3D11_TEXTURE2D_DESC d;
+    h->texture->GetDesc(&d);
+    d.Width = d.Height = t.size;
+    d.MipLevels = t.mips;
+    if (d.Usage == D3D11_USAGE_DYNAMIC) d.Usage = D3D11_USAGE_DEFAULT, d.CPUAccessFlags = 0;
+    D3D11_SUBRESOURCE_DATA mips[water_reload::kMaxMips] = {};
+    for (uint32_t m = 0; m < t.mips; ++m) mips[m].pSysMem = file.data() + t.offset[m], mips[m].SysMemPitch = t.pitch[m];
+    D3D11_SHADER_RESOURCE_VIEW_DESC v;
+    h->srv->GetDesc(&v);
+    v.Texture2D.MostDetailedMip = 0;
+    v.Texture2D.MipLevels = static_cast<UINT>(-1);
+    ID3D11Device* dev = nullptr;
+    h->texture->GetDevice(&dev);
+    HRESULT hr = dev->CreateTexture2D(&d, mips, &made->texture);
+    if (SUCCEEDED(hr) && FAILED(hr = dev->CreateShaderResourceView(made->texture, &v, &made->srv))) made->texture->Release(), made->texture = nullptr;
+    dev->Release();
+    if (FAILED(hr)) {
+        char b[80];
+        snprintf(b, sizeof b, "Direct3D made no texture of %u x %u (0x%08lx)", t.size, t.size, static_cast<unsigned long>(hr));
+        *why = b;
+    }
+    return SUCCEEDED(hr);
+}
+
+// Put it into `h`. What it held stays alive in `last` until the next time.
+void PutTexture(HTexture* h, const water_reload::Texture& t, const Replaced& made, Replaced* last) {
+    if (last->srv) last->srv->Release(), last->texture->Release();
+    *last = {h->texture, h->srv};
+    InterlockedExchangePointer(reinterpret_cast<void**>(&h->srv), made.srv);
+    InterlockedExchangePointer(reinterpret_cast<void**>(&h->texture), made.texture);
+    h->width = h->height = static_cast<uint16_t>(t.size);
+    h->mips = static_cast<uint8_t>(t.mips);
+}
+
+bool MapsGate() {
+    if (config::GateOn(config::Gate::kLiveTerrainApply)) return true;
+    g_fail = "the maps of the ground are not reloaded: " + config::GateOff(config::Gate::kLiveTerrainApply);
+    return false;
+}
+
+void HorizonMaps(const std::string& dir) {
+    if (!MapsGate()) return;
+    uint8_t* cm = ShadowManager();
+    if (!cm) return void(g_fail = "the game has no shadow manager yet");
+    struct {
+        HTexture* h = nullptr;
+        water_reload::Texture t;
+        Replaced made;
+    } slot[2];
+    std::string said;
+    for (int i = 0; i < 2 && g_fail.empty(); ++i) {
+        HTexture* h = *reinterpret_cast<HTexture**>(cm + kHorizonSlot + i * kHorizonSlotSize);
+        const int k = *reinterpret_cast<int*>(cm + kHorizonSlot + i * kHorizonSlotSize + kHorizonLoaded);
+        const std::string name = "horizon_" + std::to_string(k) + ".ddsc";
+        if (k < 0 || !h || !h->texture || !h->srv || GetFileAttributesA((dir + "\\" + name).c_str()) == INVALID_FILE_ATTRIBUTES) continue;  // (the clock moved on)
+        std::vector<uint8_t> file;
+        const char* bad = nullptr;
+        if (!ReadFileIn(dir, name.c_str(), 0, &file, &g_fail)) break;
+        if (!water_reload::ReadTexture(file.data(), file.size(), water_reload::kBc4, &slot[i].t, &bad)) g_fail = name + ": " + bad;
+        else if (slot[i].t.size != h->width) g_fail = name + ": another size than the game's";
+        else if (MakeTexture(h, file, slot[i].t, &slot[i].made, &g_fail)) slot[i].h = h, said += " " + std::to_string(k);
+    }
+    for (int i = 0; i < 2; ++i) {
+        if (!slot[i].h) continue;
+        if (g_fail.empty()) PutTexture(slot[i].h, slot[i].t, slot[i].made, &g_lastHorizon[i]);
+        else slot[i].made.srv->Release(), slot[i].made.texture->Release();
+    }
+    if (g_fail.empty()) Say("world_reload: horizon: slices%s from %s", said.empty() ? " (none of them is loaded now)" : said.c_str(), dir.c_str());
+}
+
+void Water(const std::string& arg) {
+    if (!MapsGate()) return;
+    uint8_t* wpm = Deref(kWaterPatchManager);
+    uint8_t* ocean = wpm ? *reinterpret_cast<uint8_t**>(wpm + kWpmOcean) : nullptr;
+    HTexture* h = wpm ? *reinterpret_cast<HTexture**>(wpm + kWpmWaveTexture) : nullptr;
+    if (!ocean || !h || !h->texture || !h->srv || !water_reload::Ready(ocean)) return void(g_fail = "the game has not loaded its ocean yet");
+    if (arg == "status") {
+        D3D11_TEXTURE2D_DESC d;
+        h->texture->GetDesc(&d);
+        return Say("world_reload: water: wave texture %u x %u, %u mips, format %d, usage %d; %s", d.Width, d.Height, d.MipLevels, static_cast<int>(d.Format),
+                   static_cast<int>(d.Usage), g_lastWaves.srv ? "reloaded in this session" : "as loaded at the start");
+    }
+    const uint64_t want[4] = {0, water_reload::kMapBytes, water_reload::kMapBytes, water_reload::kCullBytes};
+    std::vector<uint8_t> file[4];
+    for (int i = 0; i < 4; ++i)
+        if (arg.empty() ? !VfsRead(kWaterFiles[i], want[i], &file[i], &g_fail) : !ReadFileIn(arg, kWaterFiles[i], want[i], &file[i], &g_fail)) return;
+    water_reload::Texture t;
+    const char* bad = nullptr;
+    if (!water_reload::ReadTexture(file[0].data(), file[0].size(), water_reload::kBc1, &t, &bad)) return void(g_fail = std::string(kWaterFiles[0]) + ": " + bad);
+    Replaced made;
+    if (!MakeTexture(h, file[0], t, &made, &g_fail)) return;
+    PutTexture(h, t, made, &g_lastWaves);
+    water_reload::SetMaps(ocean, file[1].data(), file[2].data(), file[3].data());
+    Say("world_reload: water: wave maps from %s (%u x %u, %u mips)", arg.empty() ? "the game's files" : arg.c_str(), t.size, t.size, t.mips);
 }
 
 // --- O6d: distant light dots (docs/research/O6_distant_lod.md §6) ------------------------------------------------------
@@ -633,9 +775,9 @@ void Lights(const std::string& arg) {
 // False for a command we don't know.
 bool Run(const Cmd& c) {
     bool known = true;
-    char op[32] = {};
-    char arg[400] = {};
-    sscanf_s(c.line.c_str(), "%31s %399[^\n]", op, static_cast<unsigned>(sizeof op), arg, static_cast<unsigned>(sizeof arg));
+    const std::string word = c.line.substr(0, c.line.find(' ')), rest = c.line.size() > word.size() ? c.line.substr(word.size() + 1) : "";
+    const char *op = word.c_str(), *arg = rest.c_str();  // (the whole line: `vegx 4` names up to vegx_scope_math::kMaxRects rects)
+    while (*arg == ' ') ++arg;
     float x = -10116.0f, z = 1892.0f;
     g_fail.clear();
     if (!strcmp(op, "locadd")) LocAdd(c);
@@ -647,9 +789,9 @@ bool Run(const Cmd& c) {
         Fn<void (*)()>(kLocationReset)();
         Say("world_reload: locreset: GameLocationSystemReset called");
     }
-    else if (!strcmp(op, "horizon")) Horizon();
+    else if (!strcmp(op, "horizon")) *arg ? HorizonMaps(arg) : Horizon();
     else if (!strcmp(op, "terrx")) TerrX();
-    else if (!strcmp(op, "waterx")) WaterX("textures/water/water_mod.ddsc", 0x1b8);
+    else if (!strcmp(op, "water")) Water(arg);
     else if (!strcmp(op, "vegq")) VegQuery();
     else if (!strcmp(op, "vegx")) VegX(arg);
     else if (!strcmp(op, "locloaded")) LocLoaded();
@@ -735,6 +877,7 @@ void CheckLoadHook(uint64_t arg) {
         bool crashed = false;
         SafeRun(c, &crashed);
     }
+    if (g_horizonAgain) Horizon();
     game_jobs::Drain(game_jobs::kLocationLoad);  // `world <cmd>` over the link
     g_origCheck(arg);
 }
@@ -785,6 +928,11 @@ DWORD WINAPI PollThread(void*) {
 
 }  // namespace
 
+void HorizonSlices(int out[2]) {
+    const uint8_t* cm = ShadowManager();
+    for (int i = 0; i < 2; ++i) out[i] = cm ? *reinterpret_cast<const int*>(cm + kHorizonSlot + i * kHorizonSlotSize + kHorizonLoaded) : -1;
+}
+
 std::string Exec(const std::string& line) {
     if (line.empty() || line.find_first_of("\r\n") != std::string::npos) return "{\"ok\":false,\"error\":\"one command per call\"}";
     if (!g_origCheck) return "{\"ok\":false,\"error\":\"world_reload hook not installed\"}";
@@ -801,9 +949,9 @@ std::string Exec(const std::string& line) {
         if (sz > 0) fread(c.data.data(), 1, sz, d);
         fclose(d);
     }
-    // vegx (except mode 4: VegXParks) / terrx / waterx / lights park the game thread until the render thread is idle (up to 4 s).
+    // vegx (except mode 4: VegXParks) / terrx / lights park the game thread until the render thread is idle (up to 4 s).
     const bool vegx = line.rfind("vegx", 0) == 0;
-    const unsigned timeout = ((vegx && VegXParks(atoi(line.c_str() + 4))) || line.rfind("terrx", 0) == 0 || line.rfind("waterx", 0) == 0 ||
+    const unsigned timeout = ((vegx && VegXParks(atoi(line.c_str() + 4))) || line.rfind("terrx", 0) == 0 ||
                               line == "lights") ? 15000 : 4000;
     return game_jobs::Run(
         game_jobs::kLocationLoad, "world",

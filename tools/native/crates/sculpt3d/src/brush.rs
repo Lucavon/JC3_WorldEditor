@@ -4,6 +4,8 @@
 //!
 //! Units: radius, strength of add / dig / inflate / deflate / noise / crease in metres per dab; smooth / flatten / pinch /
 //! fill / carve / tunnel / grab strength is a fraction (0..1). `hardness` (0..1) is the part of the radius at full weight.
+//!
+//! That is a stroke without `WHOLE_STROKE`; with it (and always for extrude) the stroke is one shape: `whole.rs`.
 
 use crate::ground::quant;
 use crate::volume::{OptRegion, Volume};
@@ -13,7 +15,7 @@ use rayon::prelude::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum Tool {
-    /// Move the surface out along the dab normal (extrude / draw).
+    /// Move the surface out along the dab normal, a step per dab.
     Add = 0,
     /// Push it in along the dab normal (the opposite of add).
     Dig = 1,
@@ -21,13 +23,15 @@ pub enum Tool {
     Inflate = 2,
     Deflate = 3,
     Smooth = 4,
-    /// Pull towards the brush plane (`plane`; flags 1 = only cut, 2 = only fill).
+    /// Pull towards the brush plane (`plane`; flags 1 = only cut, 2 = only fill, 4 = a wall in whole strokes: `FLATTEN_WALL`). `param` (whole strokes) = the
+    /// part of the way that may be left: where a stroke comes that close, the surface lies on the plane.
     Flatten = 5,
     /// Pull the surface towards the stroke axis (sideways).
     Pinch = 6,
     /// Pinch plus a groove (`param` = depth per dab, 0 = 0.1·radius·strength).
     Crease = 7,
-    /// Drag the region by the dab's `d` (the cursor's move since the last dab).
+    /// Drag the region by the dab's `d` (the cursor's move since the last dab). `param` (whole strokes) = the core in m that is carried as it is, a ball of rock (`grab.rs`;
+    /// the first point's `n` is then the surface's normal there); 0 = none.
     Grab = 8,
     /// Add value noise (`param` = feature size in m, 0 = radius/4; `seed`).
     Noise = 9,
@@ -36,19 +40,22 @@ pub enum Tool {
     /// Subtract the brush shape.
     Carve = 11,
     /// Subtract a capsule along the stroke with an optional flat floor (`param` = floor depth below the axis as a fraction of
-    /// the radius, 0 = round bore).
+    /// the radius, 0 = round bore). Flag `TUNNEL_BED`: also fill under that floor, so a road bed lies flat over bumps and hollows alike.
     Tunnel = 12,
     /// Mark the region (a sphere of the radius) where the one mesher may use fewer quads, staying within `strength` metres of the surface (no
     /// field change; `Solid::coarse`, `jc3_mesher::sculpt` "coarsen").
     Optimize = 13,
+    /// Rock along the stroke's path: one tube of the radius, built whole from the field before the stroke (`tube.rs`; `param` = the blend at the root in m).
+    Extrude = 14,
 }
 
-pub const TOOL_NAMES: [&str; 14] = ["add", "dig", "inflate", "deflate", "smooth", "flatten", "pinch", "crease", "grab", "noise", "fill", "carve", "tunnel", "optimize"];
+pub const TOOL_NAMES: [&str; 15] =
+    ["add", "dig", "inflate", "deflate", "smooth", "flatten", "pinch", "crease", "grab", "noise", "fill", "carve", "tunnel", "optimize", "extrude"];
 
 impl Tool {
     pub fn from_i32(v: i32) -> Option<Tool> {
         use Tool::*;
-        [Add, Dig, Inflate, Deflate, Smooth, Flatten, Pinch, Crease, Grab, Noise, Fill, Carve, Tunnel, Optimize].get(v as usize).copied()
+        [Add, Dig, Inflate, Deflate, Smooth, Flatten, Pinch, Crease, Grab, Noise, Fill, Carve, Tunnel, Optimize, Extrude].get(v as usize).copied()
     }
     pub fn name(self) -> &'static str {
         TOOL_NAMES[self as usize]
@@ -136,9 +143,53 @@ impl Brush {
         }
         Ok(())
     }
+
+    /// Whether the stroke is one function of the field before it and all its points (`whole.rs`). A tunnel with a bed never is: the build lays it dab by dab.
+    pub fn whole(&self) -> bool {
+        use Tool::*;
+        match self.tool {
+            Extrude => true,
+            Add | Carve | Optimize => false,
+            Tunnel if self.flags & TUNNEL_BED != 0 => false,
+            _ => self.flags & WHOLE_STROKE != 0,
+        }
+    }
+
+    /// Whether the hand works on the surface from before the stroke while it draws, not on the growing shape (`capi::raycast`).
+    pub fn on_old_surface(&self) -> bool {
+        self.whole() && matches!(self.tool, Tool::Extrude | Tool::Dig | Tool::Tunnel | Tool::Fill)
+    }
+
+    /// Flatten's plane for a dab: (normal, offset).
+    pub(crate) fn plane_at(&self, dab: &Dab) -> (V3, f64) {
+        let n = [self.plane[0], self.plane[1], self.plane[2]];
+        if len(n) > 0.0 {
+            (norm(n), self.plane[3])
+        } else {
+            (dab.normal(), dot(dab.normal(), dab.p))
+        }
+    }
+
+    /// Noise's feature size (m).
+    pub(crate) fn feature(&self) -> f64 {
+        if self.param > 0.0 {
+            self.param
+        } else {
+            self.radius * 0.25
+        }
+    }
 }
 
 impl Dab {
+    /// Its unit normal, up if it has none.
+    pub(crate) fn normal(&self) -> V3 {
+        if len(self.n) > 0.0 {
+            norm(self.n)
+        } else {
+            [0.0, 1.0, 0.0]
+        }
+    }
+
     pub fn check(&self) -> Result<(), String> {
         if self.p.iter().chain(self.n.iter()).chain(self.d.iter()).any(|x| !x.is_finite()) {
             return Err("dab: not finite".into());
@@ -150,22 +201,36 @@ impl Dab {
     }
 }
 pub const FLATTEN_FILL_ONLY: u32 = 2;
+/// Whole strokes with a `plane`: a step instead of a cut through everything. The ground a radius behind the plane goes on at its height up to the plane, the ground
+/// a radius in front of it at its own, and between the two stands the plane (`expose.rs`).
+pub const FLATTEN_WALL: u32 = 4;
+/// Tunnel with a floor: what lies under the floor between the stroke's dabs becomes rock too, as wide as the floor and a radius deep, its
+/// sides leaning in by `BED_LEAN` m per m (a keel: it meets a slope beside it and does not stick out of the rock it lies on).
+pub const TUNNEL_BED: u32 = 4;
+/// Dig, tunnel, fill, smooth, flatten, inflate, deflate, noise, pinch, crease, grab: the stroke is one shape made from the field before it (`whole.rs`). Without the
+/// flag each dab works on what the last one left, as in every log from before it.
+pub const WHOLE_STROKE: u32 = 8;
+const BED_LEAN: f64 = 0.3;
+/// A bed's fill goes this far (m) past its segment's ends: no wedge stays open on the outside of a bend.
+const BED_OVER: f64 = 0.5;
 
-#[inline]
+/// (no early way out: a row of them runs in the vector unit)
+#[inline(always)]
 pub fn falloff(f: Falloff, hardness: f64, t: f64) -> f64 {
-    if t >= 1.0 {
-        return 0.0;
-    }
     let h = hardness.clamp(0.0, 0.999);
-    if t <= h {
-        return 1.0;
-    }
     let u = (t - h) / (1.0 - h);
-    match f {
+    let w = match f {
         Falloff::Smooth => 1.0 - u * u * (3.0 - 2.0 * u),
         Falloff::Linear => 1.0 - u,
         Falloff::Sharp => (1.0 - u) * (1.0 - u),
         Falloff::Constant => 1.0,
+    };
+    if t >= 1.0 {
+        0.0
+    } else if t <= h {
+        1.0
+    } else {
+        w
     }
 }
 
@@ -186,7 +251,7 @@ pub fn smax(a: f64, b: f64, k: f64) -> f64 {
 
 /// Closest point on segment [a, b] to p, and its parameter.
 #[inline]
-fn closest(p: V3, a: V3, b: V3) -> (V3, f64) {
+pub(crate) fn closest(p: V3, a: V3, b: V3) -> (V3, f64) {
     let ab = sub(b, a);
     let l2 = dot(ab, ab);
     if l2 <= 0.0 {
@@ -225,6 +290,18 @@ pub fn noise3(p: V3, seed: u32) -> f64 {
     b0 * (1.0 - tz) + b1 * tz
 }
 
+/// Where p lies along a→b seen from above (0 = a, 1 = b, past them outside 0..1; a vertical or empty segment: 1).
+#[inline]
+fn along(p: V3, a: V3, b: V3) -> f64 {
+    let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
+    let l2 = dx * dx + dz * dz;
+    if l2 > 1e-12 {
+        ((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / l2
+    } else {
+        1.0
+    }
+}
+
 /// What one dab does: the segment it acts along, the reach, the read margin.
 struct Geo {
     a: V3,
@@ -245,8 +322,10 @@ pub fn apply(vol: &mut Volume, brush: &Brush, dab: &Dab, prev: Option<&Dab>) -> 
         Tool::Optimize => {
             let reg = OptRegion { c: dab.p, r, tol: brush.strength.max(0.0) };
             vol.opt.push(reg);
+            let bm = vol.vs * B as f64;
             if let Some(s) = &mut vol.stroke {
                 s.opt.push(reg);
+                s.touched(dab.p.map(|c| ((c - r) / bm).floor() as i32), dab.p.map(|c| ((c + r) / bm).floor() as i32));
             }
             vol.dirty_box(sub(dab.p, [r, r, r]), add(dab.p, [r, r, r]));
             Ok(())
@@ -278,7 +357,7 @@ pub fn apply(vol: &mut Volume, brush: &Brush, dab: &Dab, prev: Option<&Dab>) -> 
                 (Shape::Capsule, Some(p)) => p.p,
                 _ => dab.p,
             };
-            let n = if len(dab.n) > 0.0 { norm(dab.n) } else { [0.0, 1.0, 0.0] };
+            let n = dab.normal();
             let vs = vol.vs;
             let k = match brush.tool {
                 Tool::Fill | Tool::Carve => r * (1.0 - brush.hardness.clamp(0.0, 1.0)) * 0.5,
@@ -295,7 +374,12 @@ pub fn apply(vol: &mut Volume, brush: &Brush, dab: &Dab, prev: Option<&Dab>) -> 
             if margin > MAX_COORD / vs {
                 return Err(format!("{}: strength {} m moves the surface too far for one dab", brush.tool.name(), brush.strength));
             }
-            run(vol, brush, dab, Geo { a, b: dab.p, n, reach: r + k, k, margin: margin as i32 })
+            let mut reach = r + k;
+            if brush.tool == Tool::Tunnel && brush.flags & TUNNEL_BED != 0 {
+                let f = brush.param.clamp(0.0, 1.0);
+                reach = reach.max(r * ((1.0 - f * f) + (1.0 + f) * (1.0 + f)).sqrt()); // (the keel's corner from the axis)
+            }
+            run(vol, brush, dab, Geo { a, b: dab.p, n, reach, k, margin: margin as i32 })
         }
     }
 }
@@ -348,14 +432,10 @@ fn run(vol: &mut Volume, brush: &Brush, dab: &Dab, g: Geo) -> Result<(), String>
     let r = brush.radius;
     let s = brush.strength;
     let frac = s.clamp(0.0, 1.0);
-    let plane = if len([brush.plane[0], brush.plane[1], brush.plane[2]]) > 0.0 {
-        let pn = norm([brush.plane[0], brush.plane[1], brush.plane[2]]);
-        (pn, brush.plane[3])
-    } else {
-        (g.n, dot(g.n, dab.p))
-    };
+    let plane = brush.plane_at(dab);
     let crease_depth = if brush.param > 0.0 { brush.param } else { 0.1 * r * s };
-    let noise_size = if brush.param > 0.0 { brush.param } else { r * 0.25 };
+    let noise_size = brush.feature();
+    let bed_len = (g.b[0] - g.a[0]).hypot(g.b[2] - g.a[2]);
     let one = |key: &[i32; 3]| -> Option<([i32; 3], Vec<i16>)> {
         let mut out = vec![0i16; B3];
         let mut changed = false;
@@ -445,15 +525,30 @@ fn run(vol: &mut Volume, brush: &Brush, dab: &Dab, g: Geo) -> Result<(), String>
                             d + frac * (smax(d, -sh, g.k) - d)
                         }
                         Tool::Tunnel => {
-                            let mut sh = dist - r;
-                            if brush.param > 0.0 {
-                                let axis_y = g.a[1] + (g.b[1] - g.a[1]) * t_seg;
-                                let floor = axis_y - brush.param.min(1.0) * r;
-                                sh = sh.max(floor - p[1]);
-                            }
-                            d + frac.max(if s == 0.0 { 1.0 } else { 0.0 }) * (smax(d, -sh, g.k) - d)
+                            let round = dist - r;
+                            let f = brush.param.min(1.0);
+                            let slope = g.b[1] - g.a[1];
+                            let cut = if f > 0.0 && brush.flags & TUNNEL_BED != 0 {
+                                // (the bed's floor goes on at its slope past the segment's ends, and is exact: the next dab must not step or
+                                // sink the bed before it; only the walls are soft)
+                                let t = along(p, g.a, g.b);
+                                let up = p[1] - (g.a[1] + slope * t - f * r);
+                                let past = (-t).max(t - 1.0) * bed_len - BED_OVER;
+                                let side = ((p[0] - g.a[0]) * (g.b[2] - g.a[2]) - (p[2] - g.a[2]) * (g.b[0] - g.a[0])).abs() / bed_len.max(1e-9);
+                                let wall = (side - BED_LEAN * up - r * (1.0 - f * f).sqrt()) / (1.0 + BED_LEAN * BED_LEAN).sqrt();
+                                let fill = if bed_len > 0.0 { wall.max(up).max(-up - r).max(past) } else { f64::INFINITY };
+                                smax(d, -round, g.k).min(d.max(up)).min(d.max(-past)).min(fill)
+                            } else {
+                                let mut sh = round;
+                                if f > 0.0 {
+                                    let floor = g.a[1] + slope * t_seg - f * r;
+                                    sh = sh.max(floor - p[1]);
+                                }
+                                smax(d, -sh, g.k)
+                            };
+                            d + frac.max(if s == 0.0 { 1.0 } else { 0.0 }) * (cut - d)
                         }
-                        Tool::Optimize => continue,
+                        Tool::Optimize | Tool::Extrude => continue, // (no field of a dab's own)
                     };
                     let nq = quant(nd, vs);
                     if nq != q_old {

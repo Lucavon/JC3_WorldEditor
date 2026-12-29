@@ -119,6 +119,8 @@ static func settle(reason: String) -> String:
 		return "the road's asphalt follows with the settle"
 	if "2 m grid" in low:
 		return "this layer's ground does not fit the live grid"
+	if "held by the 3d sculpt" in low:
+		return "the sculpted ground gets it with its finished patches"
 	if "junction was added or removed" in low:
 		return "a junction was added or removed"
 	if "[live_veg]" in low:  # R3 (RL-10): the game's own kill switch for live trees

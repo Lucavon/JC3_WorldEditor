@@ -5,8 +5,8 @@ extends Node
 ## the "build" source of the Problems tab). Every external call (python
 ## build.py / game.py / game_link.py / new_project.py) runs through the BuildRunner in the background: the UI never waits for a process.
 ## B2 split this file: the Project menu is `ProjectMenu` (ui/shell/project_menu.gd), the Play / Install / Restart / Stop chains are
-## `PlayController` (ui/play/play_controller.gd), the edits not in the game are `SyncTracker` / `SyncState` (ui/play/; shown by the Play badge and the `GamePill`), the pins are `ErrorLayer`. What stays here is
-## the state they share (`_ctx`, `_stop`, `_last_kind`, the dialogs, the landing), the Build job and its result, and thin delegates for the names
+## `PlayController` (ui/play/play_controller.gd), the edits not in the game are `SyncTracker` / `SyncState` (ui/play/; shown by the Play badge and the `GamePill`), the pins are `ErrorLayer`, a build's result is told by `BuildReport`. What stays here is
+## the state they share (`_ctx`, `_stop`, `_last_kind`, the dialogs, the landing), the Build job, and thin delegates for the names
 ## the editor and the suites call. ui/main.gd creates it and hands it the EditorContext (A2): the runner and the one game link come from there.
 
 const RECENT_FILE := ""  ## "" = this session's list (RecentProjects.file())
@@ -36,11 +36,12 @@ var play_ctl: PlayController
 var settle_ctl: SettleController  ## LT-5 auto-settle
 var sync_tracker: SyncTracker
 var error_layer: ErrorLayer
+var report: BuildReport
 var landing: PlayLanding  ## first-arrival landing over the link (Rico held until the terrain collision exists, then placed on it)
 var prefs_path := PlayFlow.PREFS_FILE  ## the remembered restart choice (tests point this at a temp file)
 var _new_dialog: NewProjectDialog:
 	get: return menu_ctl.new_dialog
-var _last_kind := ""  ## what the running / last chain is: build | install | play | play_only | restart | new | copy | convert | stop | uninstall | package
+var _last_kind := ""  ## what the running / last chain is: build | install | play | play_only | restart | new | copy | convert | stop | uninstall | package | duplicate
 var _ctx: Dictionary = {}  ## the running flow: {target, ground, build_job, plan, mode, new_path}
 var _stop: Dictionary = {}  ## why a chain ended on purpose: {kind: restart|wait_link|fail, msg}
 var _restart_dialog: ConfirmationDialog
@@ -61,6 +62,7 @@ func setup(p_main: Control, p_doc: Document, p_map: MapView, p_ctx: EditorContex
 	if runner.get_parent() == null:
 		add_child(runner)
 	play_ctl = PlayController.new(self)
+	report = BuildReport.new(self)
 	settle_ctl = SettleController.new(self)
 	menu_ctl = ProjectMenu.new()
 	runner.line.connect(func(t: String, e: bool) -> void: log_pane.append_line(t, e))
@@ -143,6 +145,11 @@ static func projects_dir() -> String:
 
 func project_path() -> String:
 	return main.save_path
+
+
+## `path` is the project the editor has open.
+func is_open(path: String) -> bool:
+	return project_path() != "" and ProjectCatalog.same_path(path, project_path())
 
 
 func project_name() -> String:
@@ -257,6 +264,15 @@ func _build_job() -> Dictionary:
 	return j
 
 
+## The build of a project that is not open (exporting it from the project list).
+func _other_build_job(path: String, p_name: String, out: String) -> Dictionary:
+	var j := BuildRunner.py_job("build " + p_name, "tools/editor/build.py", ["build", path, "--out", out, "--progress"])
+	j["other_build_dir"] = out
+	j["after"] = _after_build
+	_issues = []
+	return j
+
+
 func _on_build() -> void:
 	if _busy() or _no_project() or not _save_if_dirty():
 		return
@@ -284,79 +300,17 @@ func _after_build(job: Dictionary) -> Variant:
 	return null
 
 
-## The lint result in words for people without a command line.
-static func lint_note(leaks: int) -> String:
-	return "%d fields use template values (details in the Full log)" % leaks
-
-
-## Summary + checks of a finished build in the log. final = the flow ends here (banner ok / fail), else it goes on.
-## Returns true when the build and its checks passed.
+## (the summary, the checks and the problems of a build: BuildReport)
 func _finish_build(job: Dictionary, final: bool) -> bool:
-	var s := BuildRunner.summarize(job["lines"], job["exit"], job["canceled"], log_pane.open_steps())
-	var checks := BuildRunner.check_results(build_dir()) if s["ok"] else []
-	var extra: Array = []
-	if s["ok"]:
-		var leaks: int = s["leaks"]
-		if leaks > 0:
-			extra.append(lint_note(leaks))
-		elif leaks == 0:
-			extra.append("lint: no leaked fields")
-		for c: Dictionary in checks:
-			if not c["ok"]:
-				s["ok"] = false
-		if not s["ok"]:
-			s["headline"] = "Build finished, but a check FAILED"
-	else:
-		extra = s["details"]
-	extra = extra.map(func(x) -> String: return BuildRunner.strip_advice(str(x))).filter(func(x: String) -> bool: return x.strip_edges() != "")  # no command-line advice
-	error_layer.set_issues(_issues)  # B2: the `@issue` lines become pins; UI-2: and the Problems tab (source "build", same numbers)
-	var warns: Array = s["warnings"] if s["ok"] else []
-	warns = warns.filter(func(w: String) -> bool: return not _issues.any(func(d: Dictionary) -> bool: return w.contains(str(d["msg"]))))  # an issue row says it already
-	log_pane.show_checks(checks, extra, entity_of, warns)
-	ctx.messages.set_problems("build", build_problems(s, checks, extra))
-	map.queue_redraw()
-	if not s["ok"]:
-		var hit := ""
-		for l in extra:
-			hit = entity_of(str(l))
-			if hit != "":
-				break
-		if hit != "":
-			select_and_frame(hit)
-	var n_warn: int = warns.size() + int(error_layer.counts()["warnings"])
-	var n_err: int = int(error_layer.counts()["errors"])
-	if s["ok"] and n_err > 0:  # the banner never disagrees with the problem list: errors are counted too
-		s["headline"] = RegEx.create_from_string(", \\d+ warnings?").sub(str(s["headline"]), "").replace("Build OK", "Build OK, %d error%s%s" % [n_err, "" if n_err == 1 else "s",
-			", %d warning%s" % [n_warn, "" if n_warn == 1 else "s"] if n_warn > 0 else ""])
-	if final or not s["ok"]:
-		log_pane.set_banner(s["headline"], ("fail" if n_err > 0 else "warn" if n_warn > 0 else "ok") if s["ok"] else "fail",
-			BuildRunner.failure_status(s["headline"], extra) if not s["ok"] and not s["crashed"] else "")
-	else:
-		log_pane.banner.text = s["headline"]
-	if s["ok"]:
-		main.reload_detail_map()
-	return s["ok"]
+	return report.finish(job, final)
 
 
-## UI-2: the "build" source of the Problems tab: for a failed build its headline and the failure lines that name an entity, failed checks,
-## and the `@issue` pins (same numbers as on the map).
 func build_problems(s: Dictionary, checks: Array, extra: Array) -> Array:
-	var out: Array = []
-	if not s["ok"]:
-		out.append({"severity": "error", "text": BuildRunner.failure_status(s["headline"], extra) if not s["crashed"] else str(s["headline"]),
-			"action": {"label": "Show Output", "action": "build.show_output"}})
-		for l in extra:
-			var hit := entity_of(str(l))
-			if hit != "":
-				out.append({"severity": "error", "text": str(l).strip_edges(), "entity": hit})
-	for c: Dictionary in checks:
-		if not c["ok"]:
-			out.append({"severity": "error", "text": "Check failed: " + str(c["text"])})
-	for d: Dictionary in error_layer.issues:
-		var st := str(d.get("step", ""))
-		out.append({"severity": d["severity"], "text": (st + ": " if st != "" else "") + str(d["msg"]),  # an @issue names its entity by id or name: the row selects it either way
-			"entity": (func(e: String) -> String: return e if doc.has_entity(e) else entity_of(e)).call(str(d.get("entity", ""))), "pos": d.get("pos"), "n": int(d["n"])})
-	return out
+	return report.problems(s, checks, extra)
+
+
+func entity_of(line: String) -> String:
+	return report.entity_of(line)
 
 
 # ---------------------------------------------------------------- delegates (the flows live in PlayController / ProjectMenu)
@@ -461,38 +415,6 @@ static func new_args(path: String, name: String, cell: Vector2i, cells: Vector2i
 
 static func create_project(path: String, name: String, cell_x: int, cell_z: int, cells: Vector2i = Vector2i(1, 1), veg: String = "") -> String:
 	return ProjectMenu.create_project(path, name, cell_x, cell_z, cells, veg)
-
-
-# ---------------------------------------------------------------- U1: errors point at entities
-
-## The id of the entity a log line is about: its id (ent_...) or its display name as a whole word (longest names first), "" = none.
-func entity_of(line: String) -> String:
-	var best := ""
-	var best_len := 0
-	for id: String in doc.entities:
-		if doc.get_entity(id).kind == "layer":
-			continue
-		var nm := doc.display_name(id)
-		for key: String in [id, nm]:
-			if key.length() >= 4 and key.length() > best_len and line.contains(key) and _whole_word(line, key):
-				best = id
-				best_len = key.length()
-	return best
-
-
-static func _whole_word(line: String, key: String) -> bool:
-	var i := line.find(key)
-	while i >= 0:
-		var before := line[i - 1] if i > 0 else " "
-		var after := line[i + key.length()] if i + key.length() < line.length() else " "
-		if not _is_word(before) and not _is_word(after):
-			return true
-		i = line.find(key, i + 1)
-	return false
-
-
-static func _is_word(c: String) -> bool:
-	return c == "_" or (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9")
 
 
 ## Selects an entity and centres the map on it (a clickable error line, or the first entity a failed build names).

@@ -45,6 +45,7 @@ from . import heightmap
 from . import sculpt3d
 import cachekeys
 import detail
+import veg_preset
 
 NAME = "terrain"
 DEFAULT_PASSES = [{"lods": [9], "grid": 24}, {"lods": [10, 11, 12], "grid": 16}]
@@ -213,6 +214,10 @@ def style(b):
         st["species"] = sp
     if t.get("palette"):
         st["palette"] = t["palette"]
+    bare = [c for c in b.layer.get("_bare", ()) if c in veg_preset.PAINTED_CLASSES]
+    if bare and not t.get("climate"):                                    # nothing grows by itself: what is painted has its own ground
+        import terrain_gen
+        st["paint_ground"] = {c: terrain_gen.standard_ground(c, sp) for c in bare}
     if t.get("lod10_materials"):
         st["lod10_materials"] = True
     st.update(beach(b))
@@ -609,6 +614,10 @@ def plan(b):
         for n in nr[1]:
             print("  terrain: " + n, flush=True)
     ps = paint_spec(b)
+    if ps and not far_forest:                                            # no far forest by the rule; a painted one still shows
+        import terrain_paint
+        if terrain_paint.has_canopy(ps["layers"]):
+            st["canopy"], far_forest = "painted", True
     pf = b.d("terrain", "paint_layers.json")
     wb = waters_spec(b)
     wf = b.d("terrain", "waters.json")

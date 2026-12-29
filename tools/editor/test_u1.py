@@ -36,7 +36,9 @@ class TestVegPreset(unittest.TestCase):
         l = self.layer(preset="none")
         keys = veg_preset.apply(l)
         v = l["vegetation"]
-        self.assertEqual((v["tree_density"], v["far_forest"], v["small_plants"], v["near_density"]), (0.0, False, 0.0, 0.1))
+        self.assertEqual((v["tree_density"], v["far_forest"], v["small_plants"]), (0.0, False, 0.0))
+        self.assertNotIn("near_density", v)                # climate/vegetation.vegetationinfo holds for the whole game and for painted ground
+        self.assertEqual(sorted(l["_bare"]), sorted(veg_preset.BARE_CLASSES))
         pal = l["terrain"]["palette"]
         self.assertEqual(sorted(pal), sorted(veg_preset.BARE_CLASSES))
         for cls in pal.values():
@@ -50,6 +52,7 @@ class TestVegPreset(unittest.TestCase):
         self.assertEqual(l["vegetation"]["tree_density"], 0.5)
         self.assertTrue(l["vegetation"]["far_forest"])
         self.assertEqual(l["terrain"]["palette"]["flat"], 74)              # the layer's own class stays
+        self.assertNotIn("flat", l["_bare"])                               # ... and is the user's choice, also where it is painted
         self.assertEqual(l["terrain"]["palette"]["mid"], [1009, 1011, 158])  # the rest follows the preset
 
     def test_dense_and_sparse(self):
@@ -82,6 +85,10 @@ class TestVegPreset(unittest.TestCase):
             props = json.load(f)["props"]
         self.assertEqual(props[0]["name"], "vegetation.preset")
         self.assertEqual([o["value"] for o in props[0]["options"]], list(veg_preset.NAMES))
+        names = {p["name"] for p in props}
+        for o in props[0]["options"]:                      # `sets`: the one table of what each choice means (builder and editor)
+            self.assertLessEqual(set(o.get("sets", {})), names)
+        self.assertEqual(props[0]["default"], "normal")
 
 
 class TestNewProject(unittest.TestCase):

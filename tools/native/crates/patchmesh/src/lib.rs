@@ -14,21 +14,24 @@
 //! `rank << 8 | local`; buckets and collision boxes in patch-local X / Z and world Y; `BoundingBox` in world coordinates.
 
 pub mod capi;
+mod projections;
+pub use projections::Projections;
 
 use jc3_buffers::collision::build_collision;
 use jc3_buffers::quad_metric;
 use jc3_core::KernelError;
 // One definition of the quantisers and vector forms: the build's (S3D-R D-2).
 pub use jc3_surface::{dequant_xz, dequant_y, quant_xz, quant_y};
+use rayon::prelude::*;
 use jc3_surface::{atlas_uv, base_dirs, fan_base, fan_map, fan_polygon_lists, fan_tri, FanKind, cross, disp_range, dot3 as dot, norm3 as len, pack, slab, sphere_code, sphere_word, sphere_codes, sub, texel_spacing, Tile};
 
 pub type V3 = [f64; 3];
 
 /// What the texel solve returns per texel: d along the direction, unit normal, residual (m) (`jc3_core::solid::solve`).
 pub type SolveOut = (Vec<f64>, Vec<V3>, Vec<f64>);
-/// The bake's texel solve over the sculpt volume: world texel bases + directions -> [`SolveOut`]. The volume lives in the kernel DLL, so the
-/// caller passes the solve in (the C ABI: `PmIn::solve_fn`, the kernel's `s3d_solve_texels`).
-pub type SolveFn<'a> = dyn Fn(&[V3], &[V3]) -> Result<SolveOut, KernelError> + 'a;
+/// The bake's texel solve over the sculpt volume: the quads' offsets into the texels (nquads + 1), world texel bases + directions -> [`SolveOut`].
+/// The volume lives in the kernel DLL, so the caller passes the solve in (the C ABI: `PmIn::solve_fn`, the kernel's `s3d_solve_texels`).
+pub type SolveFn<'a> = dyn Fn(&[u64], &[V3], &[V3]) -> Result<SolveOut, KernelError> + 'a;
 
 /// The bake's height-field texels of the ground quads (`mesh_loop`'s `heightsurface::displace` + `heightsurface::normal`) over the kernel's
 /// ground sampler (the same sampler the solve uses, its solid included). Points and bases are patch-local, `ox` / `oz` make them world (the
@@ -57,6 +60,33 @@ pub const ATLAS_W: usize = 512;
 pub const LEAF_MARGIN: f64 = 1.0;
 /// Normal texture alpha of a new texel (vanilla open sky ~119; T7).
 pub const NORMAL_ALPHA: u8 = 120;
+
+/// `MeshIn::bare`.
+pub const ROOFED: u8 = 1;
+pub const STEEP: u8 = 2;
+
+/// One quad's triangles: their render slabs, their boxes with the collision ids, and its height span.
+struct Faces {
+    prims: Vec<[f32; 4]>,
+    boxes: Vec<(([f64; 3], [f64; 3]), u32)>,
+    y: (f64, f64),
+}
+
+/// An atlas texture that the quads' threads fill at once: each writes the texels of its own tile, and `pack`'s tiles share none.
+struct Texels<'a, T>(*mut T, usize, std::marker::PhantomData<&'a mut [T]>);
+
+unsafe impl<T: Send> Sync for Texels<'_, T> {}
+
+impl<'a, T: Copy> Texels<'a, T> {
+    fn of(v: &'a mut [T]) -> Texels<'a, T> {
+        Texels(v.as_mut_ptr(), v.len(), std::marker::PhantomData)
+    }
+    fn set(&self, at: usize, v: T) {
+        assert!(at < self.1);
+        // in bounds, and no other thread touches this texel (the tiles are apart)
+        unsafe { *self.0.add(at) = v }
+    }
+}
 
 pub struct MeshIn<'a> {
     pub lod: u8,
@@ -98,14 +128,19 @@ pub struct MeshIn<'a> {
     /// writer's height-field displacement and normals (an adaptive control mesh lies up to metres off the ground between its vertices; the
     /// bake's texels bring the surface back onto it). None: displacement 0 there.
     pub ground: Option<&'a dyn GroundTexels>,
-    /// The file's material texels (world x, z per `MaterialDuplex` texel, 2 x n, and its word, n), or empty: each material texel of a quad
-    /// takes the nearest file texel's whole word (A / B and weights, `jc3_core::matwords`, as the bake's vanilla fill), so a re-meshed patch keeps
-    /// the ground's look. Empty: the nearest corner's material (`mat`), one per 2 x 2 block of a tile: squares the size of half a quad.
+    /// The file's material texels (per `MaterialDuplex` texel world x, z and world y, normal y, 2 x n each, and its word, n), or empty: each material
+    /// texel of a quad takes the whole word (A / B and weights) of the file texel most like it (`jc3_core::matwords`: near it, at its height, as steep;
+    /// a cliff only a cliff's), so a re-meshed patch keeps the ground's look. Empty: the nearest corner's material (`mat`), one per 2 x 2 block of a
+    /// tile: squares the size of half a quad.
     pub old_xz: &'a [f64],
+    pub old_yn: &'a [f64],
     pub old_word: &'a [u32],
-    /// Per vertex, or empty: 1 = its material is the caller's on purpose (rock under a ceiling / on a cut wall): texels nearest to it keep
-    /// `mat` even with `old_word` given.
+    /// Per vertex, or empty: its `mat` is the rock the caller wants there, `ROOFED` = under a ceiling (texels mostly under it take `mat`), `STEEP` = on a
+    /// steep face (a steep texel takes `mat` where the file has no steep ground around).
     pub bare: &'a [u8],
+    /// The build's material projections: the texels' words are trimmed to at most 4 materials per texel cell, as the build trims its patches (the engine
+    /// draws no more and shows the rest as hard-edged squares). None: the words stay as they are.
+    pub projections: Option<&'a Projections>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -424,7 +459,7 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
     if !m.mat.is_empty() && m.mat.len() != nv {
         return Err(bad("material length"));
     }
-    if (!m.bare.is_empty() && m.bare.len() != nv) || m.old_xz.len() != 2 * m.old_word.len() {
+    if (!m.bare.is_empty() && m.bare.len() != nv) || m.old_xz.len() != 2 * m.old_word.len() || m.old_yn.len() != m.old_xz.len() {
         return Err(bad("bare / old material texel length"));
     }
     if m.quads.iter().chain(m.tris.iter()).any(|&i| i as usize >= nv) {
@@ -611,17 +646,19 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
         let ks: Vec<usize> = (0..nq_in.min(m.quad_solid.len())).filter(|&k| m.quad_solid[k] != 0 && !single[k]).collect();
         let (mut wb, mut wd, mut bb, mut dd) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let mut parts = Vec::with_capacity(ks.len());
+        let mut off = vec![0u64];
         for &k in &ks {
             let tl = Tile::new(tile[k] as usize);
             let cs = quads[k].map(|i| p[i as usize]);
             let ds = quads[k].map(|i| dq[i as usize]);
             base_dirs(&tl, &cs, &ds, &mut bb, &mut dd);
+            off.push(off[off.len() - 1] + bb.len() as u64);
             wb.extend(bb.iter().map(|b| [b[0] + m.ox, b[1], b[2] + m.oz]));
             wd.extend_from_slice(&dd);
             parts.push((k, tl, bb.clone(), dd.clone()));
         }
         let t = std::time::Instant::now();
-        let (d, nn, rs) = if wb.is_empty() { (Vec::new(), Vec::new(), Vec::new()) } else { solve(&wb, &wd)? };
+        let (d, nn, rs) = if wb.is_empty() { (Vec::new(), Vec::new(), Vec::new()) } else { solve(&off, &wb, &wd)? };
         st.solve_ms = t.elapsed().as_secs_f64() * 1e3;
         if d.len() != wb.len() || nn.len() != wb.len() || rs.len() != wb.len() {
             return Err(bad(format!("solve returned {} / {} / {} values for {} texels", d.len(), nn.len(), rs.len(), wb.len())));
@@ -762,9 +799,11 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
     out.tmap = vec![0u8; aw * ah];
     let blank_normal = u32::from_le_bytes([128, 255, 128, NORMAL_ALPHA]);
     out.normal = vec![blank_normal; aw * ah];
-    let mat_of = |i: u32| if m.mat.is_empty() { m.default_mat } else { m.mat[src[i as usize]] };
-    let bare_of = |i: u32| !m.bare.is_empty() && m.bare[src[i as usize]] != 0;
-    let words = jc3_core::matwords::NearestWords::new(m.old_xz, m.old_word);
+    // (the arrays alone for the threads: the caller's solve and ground calls stay on this one)
+    let (mats_in, bare_in, default_mat, ox, oz) = (m.mat, m.bare, m.default_mat, m.ox, m.oz);
+    let mat_of = |i: u32| if mats_in.is_empty() { default_mat } else { mats_in[src[i as usize]] };
+    let bare_of = |i: u32| if bare_in.is_empty() { 0 } else { bare_in[src[i as usize]] };
+    let words = jc3_core::matwords::NearestWords::new(m.old_xz, m.old_yn, m.old_word);
     let duplex = |mat: u32| 0xdu32 | (mat & 1023) << 4 | 7 << 14 | 1023 << 17;
     out.material = vec![duplex(m.default_mat); mw * mh];
     out.color = vec![u32::from_le_bytes([115, 115, 115, 255]); mw * mh];
@@ -816,9 +855,71 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
             out.group_tri_indices[tri_start[r] as usize + j] = j as u8;
         }
     }
+    // per quad (rank order): its triangles' planes, their boxes (with the collision ids) and its height span; each quad on its own thread
+    let faces_of = |r: usize, k: usize| -> Faces {
+        let mut f = Faces { prims: Vec::with_capacity(ntri_of(k)), boxes: Vec::with_capacity(ntri_of(k)), y: (f64::INFINITY, f64::NEG_INFINITY) };
+        let c = quads[k].map(|i| p[i as usize]);
+        // triangles: (00, 01, 11) local 0, (00, 11, 10) local 1
+        if !polys[k].is_empty() {
+            let fnv = unit(cross(sub(c[2], c[0]), sub(c[3], c[0]))).unwrap_or([0.0, 1.0, 0.0]);
+            let (lo_, hi_, bmin, bmax) = match &solved[k] {
+                Some(s) => slab(s.tile_pts().map(|i| s.pp[i]), fnv),
+                None => slab(c.iter().copied(), fnv),
+            };
+            for jt in 0..ntri_of(k) {
+                f.prims.push([-lo_ as f32, -hi_ as f32, -lo_ as f32, -hi_ as f32]);
+                if !skirt[k] {
+                    f.boxes.push(((bmin, bmax), (r as u32) << 8 | jt as u32));
+                }
+            }
+        }
+        let tri_c: &[[usize; 3]] = if polys[k].is_empty() { &[[0usize, 2, 3], [0usize, 3, 1]] } else { &[] };
+        let mut fns = [None, None];
+        for (j, tc) in tri_c.iter().enumerate() {
+            fns[j] = unit(cross(sub(c[tc[1]], c[tc[0]]), sub(c[tc[2]], c[tc[0]])));
+        }
+        for (j, tc) in tri_c.iter().enumerate() {
+            let pts = [c[tc[0]], c[tc[1]], c[tc[2]]];
+            let degenerate = fns[j].is_none() || (single[k] && j == 1);
+            let fnv = fns[j].or(fns[1 - j]).unwrap_or([0.0, 1.0, 0.0]);
+            // a solved quad: the writer's slab over its triangle's texels (lower: s <= t, the other: s >= t)
+            let (lo_, hi_, bmin, bmax) = match &solved[k] {
+                Some(s) => slab(s.tile_pts().filter(|&i| if j == 0 { s.tile.lower[i] } else { s.tile.s(i) >= s.tile.t(i) }).map(|i| s.pp[i]), fnv),
+                None => slab(pts.iter().copied(), fnv),
+            };
+            f.prims.push([-lo_ as f32, -hi_ as f32, -lo_ as f32, -hi_ as f32]);
+            if !degenerate && !skirt[k] {
+                f.boxes.push(((bmin, bmax), (r as u32) << 8 | j as u32));
+            }
+        }
+        match &solved[k] {
+            Some(s) => {
+                for i in s.tile_pts() {
+                    f.y.0 = f.y.0.min(s.pp[i][1]);
+                    f.y.1 = f.y.1.max(s.pp[i][1]);
+                }
+            }
+            None => {
+                for v in &c {
+                    f.y.0 = f.y.0.min(v[1]);
+                    f.y.1 = f.y.1.max(v[1]);
+                }
+            }
+        }
+        f
+    };
+    let faces: Vec<Faces> = order.par_iter().enumerate().with_min_len(64).map(|(r, &k)| faces_of(r, k as usize)).collect();
     let mut tri_boxes: Vec<([f64; 3], [f64; 3])> = Vec::with_capacity(ntri);
     let mut tri_ids: Vec<u32> = Vec::with_capacity(ntri);
     let (mut ylo, mut yhi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (r, f) in faces.iter().enumerate() {
+        out.prims[tri_start[r] as usize..][..f.prims.len()].copy_from_slice(&f.prims);
+        for &(b, id) in &f.boxes {
+            tri_boxes.push(b);
+            tri_ids.push(id);
+        }
+        (ylo, yhi) = (ylo.min(f.y.0), yhi.max(f.y.1));
+    }
     let mut indices_u32: Vec<u32> = Vec::with_capacity(6 * nq);
     // LOD 10+ colour (the bake's shading data): every colour texel's tile texel point and flags, coloured after the loop in one call
     let want_col = lod >= 10 && m.ground.is_some();
@@ -826,7 +927,6 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
     for (r, &k) in order.iter().enumerate() {
         let k = k as usize;
         let q = quads[k];
-        let c = q.map(|i| p[i as usize]);
         let n = tile[k] as usize;
         let sg = n - 1;
         let (s0, t0) = place[k];
@@ -881,56 +981,35 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
         qi.extend_from_slice(&sphere[k].to_le_bytes());
         qi.extend_from_slice(&(metric[k] as f32).to_le_bytes());
         out.quad_infos.extend_from_slice(&qi);
-        // triangles: (00, 01, 11) local 0, (00, 11, 10) local 1
-        if !polys[k].is_empty() {
-            let fnv = unit(cross(sub(c[2], c[0]), sub(c[3], c[0]))).unwrap_or([0.0, 1.0, 0.0]);
-            let (lo_, hi_, bmin, bmax) = match &solved[k] {
-                Some(s) => slab(s.tile_pts().map(|i| s.pp[i]), fnv),
-                None => slab(c.iter().copied(), fnv),
-            };
-            for jt in 0..ntri_of(k) {
-                out.prims[tri_start[r] as usize + jt] = [-lo_ as f32, -hi_ as f32, -lo_ as f32, -hi_ as f32];
-                if !skirt[k] {
-                    tri_boxes.push((bmin, bmax));
-                    tri_ids.push((r as u32) << 8 | jt as u32);
+        if want_col {
+            if let Some(s) = &solved[k] {
+                let pl = s.tile.pl;
+                let sc = if k < m.quad_solid.len() && m.quad_solid[k] != 0 { 1.0 } else { 0.0 };
+                for mt in t0 / 2..=(t0 + sg) / 2 {
+                    for ms in s0 / 2..=(s0 + sg) / 2 {
+                        let idx = (2 * mt).saturating_sub(t0).min(pl - 1) * pl + (2 * ms).saturating_sub(s0).min(pl - 1);
+                        col_at.push(mt * mw + ms);
+                        col_p.push(s.pp[idx]);
+                        col_f.push([sc, s.n[idx][1], 0.0]);
+                    }
                 }
             }
         }
-        let tri_c: &[[usize; 3]] = if polys[k].is_empty() { &[[0usize, 2, 3], [0usize, 3, 1]] } else { &[] };
-        let mut fns = [None, None];
-        for (j, tc) in tri_c.iter().enumerate() {
-            fns[j] = unit(cross(sub(c[tc[1]], c[tc[0]]), sub(c[tc[2]], c[tc[0]])));
-        }
-        for (j, tc) in tri_c.iter().enumerate() {
-            let pts = [c[tc[0]], c[tc[1]], c[tc[2]]];
-            let degenerate = fns[j].is_none() || (single[k] && j == 1);
-            let fnv = fns[j].or(fns[1 - j]).unwrap_or([0.0, 1.0, 0.0]);
-            // a solved quad: the writer's slab over its triangle's texels (lower: s <= t, the other: s >= t)
-            let (lo_, hi_, bmin, bmax) = match &solved[k] {
-                Some(s) => slab(s.tile_pts().filter(|&i| if j == 0 { s.tile.lower[i] } else { s.tile.s(i) >= s.tile.t(i) }).map(|i| s.pp[i]), fnv),
-                None => slab(pts.iter().copied(), fnv),
-            };
-            let t = tri_start[r] as usize + j;
-            out.prims[t] = [-lo_ as f32, -hi_ as f32, -lo_ as f32, -hi_ as f32];
-            if !degenerate && !skirt[k] {
-                tri_boxes.push((bmin, bmax));
-                tri_ids.push((r as u32) << 8 | j as u32);
-            }
-        }
-        match &solved[k] {
-            Some(s) => {
-                for i in s.tile_pts() {
-                    ylo = ylo.min(s.pp[i][1]);
-                    yhi = yhi.max(s.pp[i][1]);
-                }
-            }
-            None => {
-                for v in &c {
-                    ylo = ylo.min(v[1]);
-                    yhi = yhi.max(v[1]);
-                }
-            }
-        }
+    }
+    // the atlas tiles' texels, each quad on its own thread (`pack` gives every quad its own texels), beside the collision tree
+    let (template, margin) = (m.template, m.margin);
+    let collision = || match template {
+        Some(tpl) if !tri_boxes.is_empty() => build_collision(&tri_boxes, margin, Some(&tri_ids), tpl).map(Some),
+        _ => Ok(None),
+    };
+    let (disp, tmap, normal, material) = (Texels::of(&mut out.disp), Texels::of(&mut out.tmap), Texels::of(&mut out.normal), Texels::of(&mut out.material));
+    let texels_of = |k: usize| {
+        let q = quads[k];
+        let c = q.map(|i| p[i as usize]);
+        let n = tile[k] as usize;
+        let sg = n - 1;
+        let (s0, t0) = place[k];
+        let mut ny = vec![1.0f64; n * n]; // the texels' normal y, for their materials
         // texels of a solved quad: the writer's (displacement, solved normal, triangle map by `lower`), tile + gutter
         if let Some(s) = &solved[k] {
             let pl = s.tile.pl;
@@ -938,11 +1017,14 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
                 for ss in 0..pl {
                     let idx = tt * pl + ss;
                     let at = (t0 + tt) * aw + s0 + ss;
-                    out.disp[at] = s.draw[idx];
-                    out.tmap[at] = if s.tile.lower[idx] { 0 } else { 1 };
+                    disp.set(at, s.draw[idx]);
+                    tmap.set(at, if s.tile.lower[idx] { 0 } else { 1 });
                     let enc = |x: f64| ((x + 1.0) * 127.5).round_ties_even().clamp(0.0, 255.0) as u8;
                     let nv3 = s.n[idx];
-                    out.normal[at] = u32::from_le_bytes([enc(nv3[0]), enc(nv3[1]), enc(nv3[2]), NORMAL_ALPHA]);
+                    if ss < n && tt < n {
+                        ny[tt * n + ss] = nv3[1];
+                    }
+                    normal.set(at, u32::from_le_bytes([enc(nv3[0]), enc(nv3[1]), enc(nv3[2]), NORMAL_ALPHA]));
                 }
             }
         }
@@ -958,14 +1040,15 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
                     }
                 }
                 let nn = unit(nn).unwrap_or([0.0, 1.0, 0.0]);
+                ny[tt * n + ss] = nn[1];
                 let at = (t0 + tt) * aw + s0 + ss;
-                out.tmap[at] = id;
+                tmap.set(at, id);
                 let enc = |x: f64| ((x * 0.5 + 0.5) * 255.0).round().clamp(0.0, 255.0) as u8;
-                out.normal[at] = u32::from_le_bytes([enc(nn[0]), enc(nn[1]), enc(nn[2]), NORMAL_ALPHA]);
+                normal.set(at, u32::from_le_bytes([enc(nn[0]), enc(nn[1]), enc(nn[2]), NORMAL_ALPHA]));
             }
         }
-        // material: per half-resolution texel of the tile, the file's nearest texel word at the texel's X / Z (bilinear over the corners);
-        // the nearest corner's material where the caller set it on purpose (bare) or no file texels are given
+        // material: per half-resolution texel of the tile, the word of the file texel most like it; the caller's rock under a roof, and on a steep face with no
+        // steep ground of the file around; the nearest corner's material where no file texels are given
         let mats = q.map(mat_of);
         let bares = q.map(bare_of);
         for mt in t0 / 2..=(t0 + sg) / 2 {
@@ -977,33 +1060,33 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
                     (false, true) => 2,
                     (true, true) => 3,
                 };
-                let word = if words.is_empty() || bares[cidx] {
+                // the texel's point on the triangle the engine draws it on (a single triangle's quad repeats a corner: bilinear
+                // weights would put its texels off the triangle and draw saw teeth along material borders)
+                let (_, w) = tile_weights(u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
+                let at = |a: usize| (0..4).map(|j| w[j] * c[j][a]).sum::<f64>();
+                let share = |b: u8| (0..4).filter(|&j| bares[j] == b).map(|j| w[j]).sum::<f64>();
+                let rock = || (0..4).filter(|&j| bares[j] != 0).max_by(|&a, &b| w[a].total_cmp(&w[b])).map(|j| duplex(mats[j]));
+                let word = if words.is_empty() {
                     None
+                } else if share(ROOFED) >= 0.5 {
+                    rock()
                 } else {
-                    // the texel's point on the triangle the engine draws it on (a single triangle's quad repeats a corner: bilinear
-                    // weights would put its texels off the triangle and draw saw teeth along material borders)
-                    let (_, w) = tile_weights(u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
-                    let x = (0..4).map(|j| w[j] * c[j][0]).sum::<f64>() + m.ox;
-                    let z = (0..4).map(|j| w[j] * c[j][2]).sum::<f64>() + m.oz;
-                    words.nearest(x, z)
+                    let (x, y, z) = (at(0) + ox, at(1), at(2) + oz);
+                    let up = ny[(2 * mt).saturating_sub(t0).min(sg) * n + (2 * ms).saturating_sub(s0).min(sg)];
+                    let like = |cliff| words.alike(x, y, z, up, cliff);
+                    if jc3_core::matwords::steep(y, up) { like(true).or_else(rock).or_else(|| like(false)) } else { like(false) }
                 };
-                out.material[mt * mw + ms] = word.unwrap_or_else(|| duplex(mats[cidx]));
+                material.set(mt * mw + ms, word.unwrap_or_else(|| duplex(mats[cidx])));
             }
         }
-        if want_col {
-            if let Some(s) = &solved[k] {
-                let pl = s.tile.pl;
-                let sc = if k < m.quad_solid.len() && m.quad_solid[k] != 0 { 1.0 } else { 0.0 };
-                for mt in t0 / 2..=(t0 + sg) / 2 {
-                    for ms in s0 / 2..=(s0 + sg) / 2 {
-                        let idx = (2 * mt).saturating_sub(t0).min(pl - 1) * pl + (2 * ms).saturating_sub(s0).min(pl - 1);
-                        col_at.push(mt * mw + ms);
-                        col_p.push(s.pp[idx]);
-                        col_f.push([sc, s.n[idx][1], 0.0]);
-                    }
-                }
-            }
-        }
+    };
+    let (coll, ()) = rayon::join(collision, || (0..nq).into_par_iter().with_min_len(64).for_each(texels_of));
+    if let Some(c) = coll? {
+        out.collision = c;
+    }
+    if let (true, Some(pr)) = (!words.is_empty(), m.projections) {
+        let at: Vec<u32> = (0..mw * mh).map(|i| out.normal[2 * (i / mw) * aw + 2 * (i % mw)]).collect();
+        pr.trim(&mut out.material, mw, &at);
     }
     if let (true, Some(gt)) = (!col_at.is_empty(), m.ground) {
         if let Some(cv) = gt.colours(m.ox, m.oz, &col_p, &col_f)? {
@@ -1079,11 +1162,6 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
         m.bbox_xz[3] as f32,
     ];
 
-    if let Some(tpl) = m.template {
-        if !tri_boxes.is_empty() {
-            out.collision = build_collision(&tri_boxes, m.margin, Some(&tri_ids), tpl)?;
-        }
-    }
     st.collision_tris = tri_ids.len() as u32;
     out.nquads = nq as u32;
     out.ntris = ntri as u32;
@@ -1119,7 +1197,7 @@ mod tests {
     }
 
     fn mesh<'a>(pos: &'a [f32], quads: &'a [u32], tris: &'a [u32]) -> MeshIn<'a> {
-        MeshIn { lod: 9, px: 0, pz: 0, ox: 0.0, oz: 0.0, bbox_xz: [-64.0, -64.0, 576.0, 576.0], pos, nrm: &[], mat: &[], default_mat: 5, quads, tris, template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &[], quad_solid: &[], solve: None, ground: None, old_xz: &[], old_word: &[], bare: &[] }
+        MeshIn { lod: 9, px: 0, pz: 0, ox: 0.0, oz: 0.0, bbox_xz: [-64.0, -64.0, 576.0, 576.0], pos, nrm: &[], mat: &[], default_mat: 5, quads, tris, template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &[], quad_solid: &[], solve: None, ground: None, old_xz: &[], old_yn: &[], projections: None, old_word: &[], bare: &[] }
     }
 
     #[test]
@@ -1139,7 +1217,9 @@ mod tests {
         let plain = convert(&mi).unwrap();
         let distinct = |m: &[u32]| m.iter().collect::<std::collections::HashSet<_>>().len();
         assert_eq!(distinct(&plain.material), 1); // the default material everywhere: the old behaviour
+        let flat: Vec<f64> = word.iter().flat_map(|_| [100.0, 1.0]).collect();
         mi.old_xz = &xz;
+        mi.old_yn = &flat;
         mi.old_word = &word;
         let o = convert(&mi).unwrap();
         // each tile's material texels alternate with the file's stripes (both words, B and weights kept), not one per corner
@@ -1147,10 +1227,10 @@ mod tests {
         let b = o.material.iter().filter(|&&w| (w >> 4) & 1023 == 1009).count();
         assert!(a > 100 && b > 100, "210: {a}, 1009: {b}");
         assert!(o.material.iter().filter(|&&w| (w >> 4) & 1023 == 210 || (w >> 4) & 1023 == 1009).all(|&w| (w >> 17) & 1023 == 16 && (w >> 27) & 7 == 2));
-        // bare corners keep the caller's material
+        // under a roof the caller's rock
         let nv = pos.len() / 3;
         let mats = vec![77u32; nv];
-        let bare = vec![1u8; nv];
+        let bare = vec![ROOFED; nv];
         mi.mat = &mats;
         mi.bare = &bare;
         let r = convert(&mi).unwrap();
@@ -1159,6 +1239,76 @@ mod tests {
         // lengths are checked
         mi.old_word = &word[..10];
         assert!(convert(&mi).is_err());
+    }
+
+    /// 2026-12-29: a live patch kept cells of up to 8 materials, of which the engine draws 4 (a wedge of grass on the sand): with the build's tables it keeps
+    /// at most 4 in every cell, as `terrain_gen_check.py` wants it of a patch file, and only second materials go.
+    #[test]
+    fn at_most_four_materials_per_texel_cell() {
+        let (pos, quads) = grid(8, 64.0, |_, _| 100.0);
+        let (mut xz, mut word) = (Vec::new(), Vec::new());
+        for j in 0..256u32 {
+            for i in 0..256u32 {
+                xz.extend_from_slice(&[i as f64 * 2.0 + 1.0, j as f64 * 2.0 + 1.0]);
+                word.push(0xd | (i * 7 + j * 3) % 11 + 100 << 4 | 4 << 14 | ((i * 5 + j) % 13 + 200) << 17 | (i % 3 + 1) << 27);
+            }
+        }
+        let flat: Vec<f64> = word.iter().flat_map(|_| [100.0, 1.0]).collect();
+        let (types, up) = (vec![0i64; 1024], || jc3_patch::textures::ProjLists::new(&[0.0, 1.0, 0.0], &[1]).unwrap());
+        let over = |o: &PatchArrays| {
+            let (l, tex) = (up(), o.normal.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<u8>>());
+            let c = jc3_patch::textures::Consts { ptype: &types, lists: &l, weight_max: 0.0, grade_k: 0.0 };
+            jc3_patch::textures::count_cell_keys(&o.material, o.mh as usize, o.mw as usize, &tex, o.aw as usize, &c).iter().filter(|&&n| n > 4).count()
+        };
+        let mut mi = mesh(&pos, &quads, &[]);
+        (mi.old_xz, mi.old_yn, mi.old_word) = (&xz, &flat, &word);
+        let raw = convert(&mi).unwrap();
+        assert!(over(&raw) > 100, "the test's ground needs the limit: {}", over(&raw));
+        let p = Projections { types: types.clone(), lists: up() };
+        mi.projections = Some(&p);
+        let o = convert(&mi).unwrap();
+        assert_eq!(over(&o), 0);
+        assert!(o.material.iter().zip(&raw.material).all(|(a, b)| a & 0x1ffff == b & 0x1ffff), "the first materials stay");
+    }
+
+    /// 2026-12-29: the ground beside a rock took the grass of the rock's top (the nearest file texel by X / Z alone), and a cliff was rock by whole quarters
+    /// of a quad. The file: sand at 1100 m up to x = 200, grass at 1160 m from there, with or without a rock cliff between them (x 200 .. 220).
+    #[test]
+    fn a_cliff_takes_the_cliffs_material_and_each_level_its_own() {
+        let (sand, grass, rock, wanted) = (210u32, 948u32, 1009u32, 77u32);
+        let file = |cliff: bool| {
+            let (mut xz, mut yn, mut word) = (Vec::new(), Vec::new(), Vec::new());
+            for i in 0..65536 {
+                let (x, z) = ((i % 256) as f64 * 2.0 + 1.0, (i / 256) as f64 * 2.0 + 1.0);
+                let (y, ny, m) = match x {
+                    x if x < 200.0 => (1100.0, 1.0, sand),
+                    x if x > 220.0 || !cliff => (1160.0, 1.0, grass),
+                    x => (1100.0 + (x - 200.0) * 3.0, 0.32, rock),
+                };
+                xz.extend_from_slice(&[x, z]);
+                yn.extend_from_slice(&[y, ny]);
+                word.push(0xd | m << 4 | 7 << 14 | 1023 << 17);
+            }
+            (xz, yn, word)
+        };
+        // the edited patch: the low ground reaches 24 m in under the old top, and a cliff 16 m wide goes up from there
+        let (pos, quads) = grid(32, 16.0, |x, _| if x <= 224.0 { 1100.0 } else { 1160.0 });
+        let mats = vec![wanted; pos.len() / 3];
+        let bare: Vec<u8> = pos.chunks(3).map(|p| if p[0] == 224.0 || p[0] == 240.0 { STEEP } else { 0 }).collect();
+        let shares = |f: &(Vec<f64>, Vec<f64>, Vec<u32>)| {
+            let mut mi = mesh(&pos, &quads, &[]);
+            (mi.mat, mi.bare, mi.old_xz, mi.old_yn, mi.old_word) = (&mats, &bare, &f.0, &f.1, &f.2);
+            let o = convert(&mi).unwrap();
+            let n = |m: u32| o.material.iter().filter(|&&w| (w >> 4) & 1023 == m).count() as f64;
+            let all = n(sand) + n(grass) + n(rock) + n(wanted);
+            [sand, grass, rock, wanted].map(|m| n(m) / all)
+        };
+        // (14 of the 32 columns lie low, 1 is the cliff, 17 are the top; normals are smoothed over the corners, so the borders shift by part of a column)
+        for (cliff, [s, g, r, w]) in [(false, shares(&file(false))), (true, shares(&file(true)))] {
+            assert!((0.40..0.46).contains(&s) && (0.46..0.55).contains(&g), "cliff {cliff}: sand {s} grass {g} rock {r} wanted {w}");
+            let (own, other) = if cliff { (r, w) } else { (w, r) }; // the file's rock where it has a cliff near, else the caller's
+            assert!((0.03..0.08).contains(&own) && other == 0.0, "cliff {cliff}: sand {s} grass {g} rock {r} wanted {w}");
+        }
     }
 
     #[test]

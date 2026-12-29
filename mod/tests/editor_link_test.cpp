@@ -64,6 +64,11 @@ std::string Stub(const std::string& line, bool) {
     const std::string d1 = d1_stub::Reply(line);
     if (!d1.empty()) return d1;
     if (line == "ping") return "{\"ok\":true,\"pid\":1}";
+    if (line.rfind("s3d ", 0) == 0) {  // a kernel command: `s3d ground_region MS ...` answers after MS, as the sculpt worker does
+        const int ms = atoi(line.c_str() + line.rfind(' ') + 1);
+        if (ms > 0) Sleep(ms);
+        return "{\"ok\":true,\"echo\":\"" + line + "\",\"caller\":\"" + link::CurrentCaller() + "\"}";
+    }
     if (line == "status") return "{\"ok\":true,\"frames\":42,\"pos\":[1.00,2.00,3.00]}";
     if (line.rfind("cam target", 0) == 0 || line.rfind("cam lookat", 0) == 0 || line.rfind("cam goto", 0) == 0) return "{\"ok\":true,\"echo\":\"" + line + "\"}";
     if (line.rfind("cam ", 0) == 0) return "{\"ok\":true}";
@@ -308,6 +313,57 @@ int SelfTest() {
         Check(d.Line() == "{\"ev\":\"key\",\"action\":\"undo\"}", "key event");
         Check(d.Line() == "{\"ev\":\"input\",\"mode\":\"mouse\"}", "input event");
         Check(d.Line().find("\"items\":[]") != std::string::npos, "terrain click = sel_click with no items");
+    }
+    Sleep(300);
+    {
+        // A kernel command (`s3d ground_region`: 5.8 s in the user's log of 2026-12-29) must not hold back what the user does meanwhile:
+        // the events of a road point's drag, the pose, roads and the camera. Whatever could depend on the ground keeps its place behind it.
+        Check(link::GroundLaneTakes("#1 s3d ground_region a.bin 768 768 0 0 1 k", false) && !link::GroundLaneTakes("s3d ground_region a.bin", false) &&
+                  !link::GroundLaneTakes("#1 s3d state", false) && !link::GroundLaneTakes("#1 lt apply x", false),
+              "only a kernel command with an id starts the ground lane");
+        Check(link::GroundLaneTakes("#1 lt apply x", true) && link::GroundLaneTakes("#1 s3d state", true) && link::GroundLaneTakes("status", true) &&
+                  !link::GroundLaneTakes("#1 rl handles clear", true) && !link::GroundLaneTakes("#1 status", true),
+              "behind it: what could depend on the ground, and what has no id");
+        Client c(port);
+        c.Send("hello t0k lane\nwatch pose 20\n");
+        c.Line(), c.Line();
+        const ULONGLONG t0 = GetTickCount64();
+        c.Send("#1 s3d ground_region 700\n#2 lt apply x\n#3 rl handles set a\n#4 s3d ground_region 1\n#5 rl set y\n");
+        link::PushEvent("{\"ev\":\"rl_edit\",\"kind\":\"move\",\"phase\":\"end\"}");
+        std::string order, first;
+        int poses = 0;
+        ULONGLONG t_ev = 0, t_rl = 0, t_s3d = 0;
+        while (order.size() < 6 && GetTickCount64() - t0 < 4000) {
+            const std::string e = c.Line(300);
+            const ULONGLONG t = 1 + GetTickCount64() - t0;
+            if (Starts(e, "{\"ev\":\"pose\"")) poses += t < 650;
+            else if (Starts(e, "{\"ev\":\"rl_edit\"")) order += 'e', t_ev = t;
+            else if (Starts(e, "{\"id\":")) {
+                order += e[6];
+                if (e[6] == '3') t_rl = t;
+                if (e[6] == '1') t_s3d = t, first = e;
+            }
+        }
+        Check(t_ev && t_ev < 300, ("an event leaves while the kernel works: after " + std::to_string(t_ev) + " ms").c_str());
+        Check(t_rl && t_rl < 300, ("a road command is answered meanwhile: after " + std::to_string(t_rl) + " ms").c_str());
+        Check(t_s3d >= 650 && poses >= 5, ("the pose goes on: " + std::to_string(poses) + " in " + std::to_string(t_s3d) + " ms").c_str());
+        Check(order.find('1') < order.find('2') && order.find('2') < order.find('4') && order.find('5') < order.find('1') && order.size() == 6,
+              ("the ground's commands keep their order, the roads' theirs: " + order).c_str());
+        Check(first.find("'lane'") != std::string::npos, "the lane knows its session too");
+        c.Send("watch off\n");
+        std::string r;
+        do r = c.Line(); while (Starts(r, "{\"ev\""));
+        c.Send("#6 s3d ground_region 200\nbye\n");
+        Check(Starts(c.Line(), "{\"id\":6,") && c.Line() == "{\"ok\":true}" && c.Line() == "<closed>", "bye waits for the kernel's reply");
+        const int cam = g_camLost;
+        {
+            Client d(port);
+            d.Send("hello t0k gone\n#1 cam fixed 1 2 3 0 0\n#2 s3d ground_region 900\n");
+            d.Line(), d.Line();
+        }
+        Sleep(300);
+        Check(g_camLost == cam + 1, "a client that goes away meanwhile: the camera goes back at once");
+        Sleep(800);
     }
     Sleep(300);
     {

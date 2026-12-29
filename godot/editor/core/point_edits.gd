@@ -6,6 +6,7 @@ extends RefCounted
 ## Pure static helpers over a Document, no state.
 
 const MIN_LOOP_POINTS := 4  ## a region / province keeps at least this many border points (the build wants a real polygon)
+const PIN_NEAR_M := 0.6  ## a road's pin belongs to the point this close to it seen from above (tools/re/sculpt3d_surface.py PIN_NEAR)
 
 
 ## Local point value for a world X/Z in the entity's frame, in the same representation as the entity's current points (y kept).
@@ -82,7 +83,45 @@ static func move(doc: Document, id: String, i: int, w: Vector2, world_y: float =
 			if k >= 0:
 				other[k] = local_point(doc, r[0], w, other[k]) if is_nan(world_y) else local_point_y(doc, r[0], w, world_y, other[k])
 				doc.set_property(r[0], "points", other)
+	pin(doc, id, i)
 	return true
+
+
+## Does a stroke of the layer's 3D sculpt reach world X/Z `w`?
+static func sculpted(doc: Document, layer: String, w: Vector2) -> bool:
+	var st = doc.sculpt3d.get(layer)
+	return st != null and not (st as Sculpt3dStore).touching(Rect2(w - Vector2.ONE, Vector2.ONE * 2.0)).is_empty()
+
+
+## Point i of a terrain-following road (and the ends joined onto it) keeps the level `world_y` it was put on in the game: its `pins`. Only where the
+## 3D sculpt can have several floors over each other; elsewhere the ground has one. NAN (an edit on the map, which shows no levels) sets none.
+## Pins that no point lies at any more go.
+static func pin(doc: Document, id: String, i: int, world_y: float = NAN) -> void:
+	_pin_one(doc, id, i, world_y)
+	for r: Array in Junctions.rows_onto(doc, id):
+		if int(r[2]) == i:
+			_pin_one(doc, r[0], Junctions.index_of((r[1] as Dictionary).get("at"), (doc.get_entity(r[0]).props["points"] as Array).size()), world_y)
+
+
+static func _pin_one(doc: Document, id: String, i: int, world_y: float) -> void:
+	var e := doc.get_entity(id)
+	if e.kind != "road" or not e.props.get("points") is Array:
+		return
+	var old: Array = e.props["pins"] if e.props.get("pins") is Array else []
+	var pts: Array = e.props["points"]
+	var sets := not is_nan(world_y) and i >= 0 and i < pts.size() and str(e.props.get("terrain", "")) == "follow"
+	var w := Vector2.ZERO
+	if sets:
+		w = Curves.world_points(doc, id)[i]
+		sets = sculpted(doc, doc.layer_of(id), w)
+	if old.is_empty() and not sets:
+		return
+	var near := func(a, b) -> bool: return Document.xz(a).distance_to(Document.xz(b)) <= PIN_NEAR_M
+	var out := old.filter(func(p) -> bool: return not (sets and near.call(p, pts[i])) and pts.any(func(q) -> bool: return near.call(p, q)))
+	if sets:
+		out.append(local_point_y(doc, id, w, world_y, pts[i]))
+	if not Schemas.same(out, old):
+		doc.set_property(id, "pins", out if not out.is_empty() else Absent.instance)
 
 
 ## The joins at point k of line `id` go: its own rows and the other lines' onto that point (the points stay where they are). False = none there.
@@ -141,5 +180,6 @@ static func remove(doc: Document, id: String, i: int) -> bool:
 		return false
 	pts.remove_at(i)
 	doc.set_property(id, "points", pts, false)
+	pin(doc, id, -1)
 	reindex(doc, id, i, -1)
 	return true

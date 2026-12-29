@@ -29,6 +29,7 @@ import hashlib
 import json
 import os
 import sys
+import weakref
 
 import numpy as np
 
@@ -114,7 +115,7 @@ def _declare(d):
     i64, f64, f32, vp = ctypes.c_int64, ctypes.c_double, ctypes.c_float, ctypes.c_void_p
     i32 = ctypes.c_int32
     for name, args in (("jc3_lower_envelope", (vp, i64, i64, f32, f32, f32, i32, f64)),
-                       ("jc3_h_open", (vp, vp)),
+                       ("jc3_h_open", (vp, vp)), ("jc3_h_relog", (vp, vp, i64, vp)),
                        ("jc3_h_sample", (vp, vp, vp, i64, vp)),
                        ("jc3_h_seabed", (vp, vp, vp, i64, vp)),
                        ("jc3_h_solid", (vp, vp, vp, vp, i64, vp, vp)), ("jc3_h_solid_resid", (vp, vp, vp, vp, i64, vp)), ("jc3_h_solid_info", (vp, vp, vp)),
@@ -327,6 +328,58 @@ def supports_h(H):
     return type(H).__name__ in ("HeightmapIsland", "Island")
 
 
+class _Open:
+    """An open kernel handle and what it reads (`keep`, the caller's arrays), for `users` HSamplers; closed with the last one. Opening a sculpted ground replays its
+    log, which takes seconds: every HSampler over the same log and heights shares one handle (the field and its patch worker, the near and the far pass), and the
+    last one stays open for the next log over those heights (`jc3_h_relog`: an edit adds a stroke or takes one off) until `forget`."""
+    sculpted = weakref.WeakSet()
+    last = None
+
+    def __init__(self, d, p, plain, log, arrays, keep):
+        self.h, self.plain, self.log, self.arrays, self.keep, self.users = ctypes.c_void_p(), plain, log, arrays, keep, 0
+        call("jc3_h_open", d.jc3_h_open, ctypes.byref(p), ctypes.byref(self.h))
+
+    @classmethod
+    def of(cls, d, p, plain, log, arrays, keep):
+        if not log:
+            return cls(d, p, plain, log, arrays, keep)
+        same = lambda a, b: a is b or (a.shape == b.shape and a.dtype == b.dtype and (a.ctypes.data == b.ctypes.data or np.array_equal(a, b)))      # noqa: E731
+        near = [o for o in list(cls.sculpted) if o.h and o.plain == plain and len(o.arrays) == len(arrays) and all(map(same, o.arrays, arrays))]
+        got = next((o for o in near if o.log == log), None)
+        if got is None and cls.last in near and not cls.last.users and cls.last.relog(d, log):
+            got = cls.last
+        if got is None:
+            cls.last = None                                    # (closed before the next one grows)
+            got = cls(d, p, plain, log, arrays, keep)
+            cls.sculpted.add(got)
+        cls.last = got
+        return got
+
+    def relog(self, d, log):
+        """Give the handle this log; False = it cannot take it (then it is closed when an error left it halfway)."""
+        done = ctypes.c_int32()
+        try:
+            call("jc3_h_relog", d.jc3_h_relog, self.h, ctypes.c_char_p(log), ctypes.c_int64(len(log)), ctypes.byref(done))
+        except NativeError:                                    # (the log's own error: a fresh replay says it)
+            self.close()
+            return False
+        if done.value:
+            self.log = log
+        return bool(done.value)
+
+    def close(self):
+        if self.h:
+            _lib.jc3_h_close(self.h)
+            self.h = ctypes.c_void_p()
+
+    __del__ = close
+
+
+def forget():
+    """Close the sculpted ground kept for the next log when nobody uses it (it may map a heightmap the build wants to replace)."""
+    _Open.last = None
+
+
 class HSampler:
     """Rust's H(x, z) over a terrain_gen.HeightmapIsland or Island (`supports_h`). It reads the island's own arrays, which it keeps alive. `use_path`: map the `.npy` itself instead of
     reading Python's map (only for an island with a mapped file)."""
@@ -334,8 +387,9 @@ class HSampler:
     def __init__(self, H, use_path=False):
         import hm_window
         import worldlayout
-        self._h = ctypes.c_void_p()                            # (first: __del__ also runs when this constructor raises)
+        self._h, self._k = ctypes.c_void_p(), None
         d = lib()
+        self._file = None                                      # a mapped heightmap: its file and the live nodes laid over it (compared in place of its heights)
         self._folds = None
         fold = None
         s3 = None
@@ -362,6 +416,8 @@ class HSampler:
             if use_path:
                 p.grid_kind, p.path = 2, os.path.abspath(hm.path).encode("utf-8")
             else:
+                st = os.stat(hm.path)
+                self._file = os.path.abspath(hm.path), st.st_mtime_ns, st.st_size, getattr(hm, "live", None)
                 self._grid = np.asarray(hm._view[::-1])          # file order: the map itself, no copy
                 if self._grid.dtype != _F4 or not self._grid.flags.c_contiguous:       # the kernel reads rows * cols float32 from the pointer; Python's map takes any order and dtype
                     raise NativeError(f"mapped heightmap of dtype {self._grid.dtype}, C order {bool(self._grid.flags.c_contiguous)}: the sampler takes C-order float32")
@@ -395,9 +451,17 @@ class HSampler:
             p.n_rasters, p.rasters, p.n_lines, p.lines = len(ds), ctypes.addressof(rs), len(cs), ctypes.addressof(ls)
         if self._s3d:                                                  # S3D: the kernel replays the log once per sampler
             p.s3d_log, p.s3d_log_len, p.s3d_vs = ctypes.cast(ctypes.c_char_p(self._s3d), ctypes.c_void_p), len(self._s3d), self._s3d_vs
-        h = ctypes.c_void_p()
-        call("jc3_h_open", d.jc3_h_open, ctypes.byref(p), ctypes.byref(h))
-        self._h = h
+        f = self._folds
+        plain = [getattr(p, n) for n, t in p._fields_ if t is not ctypes.c_void_p and n != "s3d_log_len"], self._file
+        arrays = [self._hf] + [getattr(self, n) for n in ("_noise", "_base") if hasattr(self, n)] + list(getattr(self, "_sculpt", ()))
+        if self._file is None and hasattr(self, "_grid"):
+            arrays.append(self._grid)
+        if f is not None:
+            plain += ([(r.x0, r.z0, r.nx, r.nz) for r in f[3]], [(tuple(r.bbox), r.w, r.n) for r in f[4]])
+            arrays += f[0] + f[1] + f[2]
+        self._k = _Open.of(d, p, plain, self._s3d, arrays, (arrays, f, getattr(self, "_grid", None)))
+        self._k.users += 1
+        self._h = self._k.h
 
     def _run(self, what, fn, x, z):
         x, z = np.broadcast_arrays(_contiguous(x, _F8), _contiguous(z, _F8))
@@ -436,9 +500,9 @@ class HSampler:
         return n.value, b
 
     def close(self):
-        if self._h:
-            _lib.jc3_h_close(self._h)
-            self._h = ctypes.c_void_p()
+        if self._k is not None:
+            self._k.users -= 1
+        self._h, self._k = ctypes.c_void_p(), None
 
     __del__ = close
 

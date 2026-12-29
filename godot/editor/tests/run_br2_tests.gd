@@ -289,6 +289,10 @@ func test_dialog() -> void:
 	print("New project dialog on a small screen")
 	check(NewProjectDialog.fit_size(Vector2i(1280, 720)) == Vector2i(1200, 680), "UI-12: 1280 x 720 window: a 1200 x 680 dialog (%s)" % NewProjectDialog.fit_size(Vector2i(1280, 720)))
 	check(NewProjectDialog.fit_size(Vector2i(2560, 1440)) == Vector2i(1200, 760), "a big window: the full size")
+	var was := EditorIcons.scale
+	EditorIcons.scale = 1.5
+	check(EditorTheme.dialog_px(Vector2i(1200, 760), null) == Vector2i(1800, 1140), "Interface scale 150 %: the window grows with its content")
+	EditorIcons.scale = was
 	var d := NewProjectDialog.new()
 	root.add_child(d)
 	check(d.get_node_or_null("Columns") is HBoxContainer and d.get_node_or_null("Scroll") == null, "UI-12: two columns, nothing scrolls")

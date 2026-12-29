@@ -22,6 +22,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "code_patch.h"
@@ -29,6 +30,7 @@
 #include "features/editor_ops.h"
 #include "features/game_jobs.h"
 #include "features/live_junctions_math.h"
+#include "features/live_locations.h"
 #include "features/live_objects.h"
 #include "features/live_roads_cache_math.h"
 #include "features/live_roads_handles.h"
@@ -61,6 +63,7 @@ constexpr uintptr_t kSplineFromFloats = 0x14004ce10;   // CCardinalSpline::CCard
 constexpr uintptr_t kSplineDtor = 0x14004c5e0;         // CCardinalSpline::~CCardinalSpline: last = first, operator delete(first)
 constexpr uintptr_t kVecFloatAssign = 0x1400111f0;     // std::vector<float>::operator=
 constexpr uintptr_t kVecU8Assign = 0x140011330;        // std::vector<unsigned char>::operator=
+constexpr uintptr_t kSRoadsReserve = 0x140554c90;      // std::vector<CRoadMeshManager::SRoad>::reserve(size_t)
 constexpr uintptr_t kWaitSignal = 0x141dfa730;         // CpuFragmentWaitUntilSignalIsNonZero(const volatile uint*)
 constexpr uintptr_t kRoadManager = 0x142f17248;        // CRoadManager*
 constexpr uintptr_t kDecorationManager = 0x142f342a0;  // CRoadDecorationManager* (CGameStateRun::Update calls its Update)
@@ -82,6 +85,9 @@ constexpr int kPickTypes[] = {0, 10, 6, 9};
 // points into its buffer) and keeps the buffer when one does.
 constexpr uintptr_t kRoadGraphManager = 0x142f186c8;    // CRoadGraphManager*
 constexpr uintptr_t kGraphCreateResource = 0x14065a220; // int (CRoadGraphManager*, const uchar*, uint size, uint unused)
+// A road's edge in the loaded graph: ushort GetRoadGraphEdgeIDForRoad(ERoadType, const CRoad&): its id's place in the graph's EdgeMap, 0xffff =
+// none. SetPropertiesDeferred asks it once per road load and keeps the answer in CRoad +0x4c (kRdEdge), and nothing asks again (its only caller).
+constexpr uintptr_t kEdgeOfRoad = 0x14065a540;
 constexpr uintptr_t kAdfInstanceCount = 0x141dfbb10;    // void AdfContextGetInstanceCount(SAdfContext*, const uchar*, uint64 size, uint32*)
 constexpr uintptr_t kAdfInstanceInfo = 0x141dfe230;     // EAdfError AdfContextGetInstanceInfo(SAdfContext*, const uchar*, uint64, uint32, info*)
 // CRoadGraphManager (final PDB, 0x98): m_Graphs TArray<SRoadGraph*> (first, last, end) +0, m_RoadGraphExtraInfo +0x28,
@@ -115,11 +121,11 @@ constexpr size_t kRmLists = 0x38, kRmMesh = 0x1b8, kRmIdMap = 0x1c8;
 constexpr int kRoadTypes = 12;
 // CRoadMeshManager (final PDB, 0x1b0): m_RoadsToGenerate vector<SVisibleRoadInfo 0x18> +0x48, m_Roads vector<SRoad 0x20> +0x88
 // (SRoad: render block +0, shared_ptr<CRoad> +8, m_SortWeight +0x18, m_SqDistanceToClosestJunctionWhenGenerated +0x1c),
-// m_RoadsToDelete[2] +0xa8, start / end terrain ray-cast caches (boost::unordered_map<SObjectID, SRayCastCacheNode>) +0xf0 / +0x120,
+// m_RoadsToSort vector<SRoadSortInfo 0x28> +0x68 (shared_ptr<CRoad> +8), m_RoadsToDelete[2] +0xa8 with m_DeleteVectorSwitch +0xe8, start / end terrain ray-cast caches (boost::unordered_map<SObjectID, SRayCastCacheNode>) +0xf0 / +0x120,
 // m_LastUpdatePos +0x184, m_HasHandledNewRoadGeneration +0x190, m_RoadRegenerationRequested +0x191, m_RoadMaxDistance +0x19c.
-constexpr size_t kMmToGenerate = 0x48, kMmRoads = 0x88, kMmToDelete = 0xa8, kMmStartCache = 0xf0, kMmEndCache = 0x120,
+constexpr size_t kMmToGenerate = 0x48, kMmToSort = 0x68, kMmRoads = 0x88, kMmToDelete = 0xa8, kMmSwitch = 0xe8, kMmStartCache = 0xf0, kMmEndCache = 0x120,
                  kMmLastPos = 0x184, kMmHandled = 0x190, kMmRequested = 0x191, kMmMaxDistance = 0x19c;
-constexpr size_t kSRoad = 0x20, kSRoadRoad = 0x8, kSRoadWeight = 0x18, kSRoadSq = 0x1c, kVisibleInfo = 0x18;
+constexpr size_t kSRoad = 0x20, kSRoadRoad = 0x8, kSRoadWeight = 0x18, kSRoadSq = 0x1c, kVisibleInfo = 0x18, kSortInfo = 0x28, kSortInfoRoad = 0x8;
 // boost::unordered table (final PDB): bucket_count_ +8, size_ +0x10, buckets_ +0x28; ptr_node: next +0, hash_ +8, value +0x10
 // (SObjectID key, then SRayCastCacheNode = 6 x CDynamicSampleInterpolator 0x28: m_Samples vector +0, m_CurrentResolution +0x20,
 // m_NextInsertIndex +0x24).
@@ -321,6 +327,15 @@ bool CallCreateResource(uintptr_t mgr, const uint8_t* data, uint32_t size, int* 
     }
 }
 
+bool CallReserveSRoads(uintptr_t vec, size_t n) {
+    __try {
+        reinterpret_cast<void (*)(uintptr_t, size_t)>(ExeAddress(kSRoadsReserve))(vec, n);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 bool CallWait(uintptr_t signal) {
     __try {
         reinterpret_cast<void (*)(const volatile uint32_t*)>(ExeAddress(kWaitSignal))(reinterpret_cast<const volatile uint32_t*>(signal));
@@ -451,11 +466,12 @@ bool ResetCacheNode(uintptr_t node) {
 // What each end of `road` was last seen with, per road id (game thread only: SetPropertiesDeferred and the `rl` jobs).
 std::unordered_map<uint64_t, rc::Prints> g_end_prints;
 struct CacheTotals {
-    unsigned long long seen = 0, changed = 0, reset = 0, no_node = 0, failed = 0;
+    unsigned long long seen = 0, changed = 0, ground = 0, reset = 0, no_node = 0, failed = 0;
 } g_cache;
 
-rc::Prints PrintsOfRoad(uintptr_t road) {
-    static std::vector<float> curve, banking, width;  // game thread only
+// The CRoad as the cache math reads it (n = 0: no segments); valid until the next call. Game thread only.
+rc::RoadView ViewOfRoad(uintptr_t road) {
+    static std::vector<float> curve, banking, width;
     rc::RoadView v;
     const long long n = VecCount(road + kRdCurve, rm::kPointBytes);
     if (n < static_cast<long long>(rc::kEndPoints) || n > static_cast<long long>(rm::kMaxPoints)) return {};
@@ -474,14 +490,44 @@ rc::Prints PrintsOfRoad(uintptr_t road) {
     };
     arr(kRdBanking, banking, &v.banking, &v.banking_n);
     arr(kRdWidth, width, &v.width, &v.width_n);
-    return rc::PrintsOf(v);
+    return v;
+}
+
+// One end's node back to the ctor's state (`why`: for the log). True = the engine will sample it again.
+bool ResetEnd(uint64_t id, int e, const char* why) {
+    const uintptr_t mm = MeshManager();
+    const uintptr_t node = mm ? FindCacheNode(mm + (e == rc::kStart ? kMmStartCache : kMmEndCache), id) : 0;
+    if (!node) {
+        ++g_cache.no_node;  // never sampled (not near the camera since it loaded): the engine samples the end when it meets it
+        return false;
+    }
+    const bool ok = ResetCacheNode(node);
+    ++(ok ? g_cache.reset : g_cache.failed);
+    LOG("live_roads: end cache: the %s of road %s %s: %s", e == rc::kStart ? "start" : "end", OidText(id).c_str(), why,
+        ok ? "its terrain samples are reset, the engine takes them again" : "NOT reset (the node does not look like one)");
+    return ok;
+}
+
+// The mesh manager looks at both ends of `road` again and makes its mesh anew, also far away ("forced": from more than 300 m it would keep the old one).
+bool WantMesh(uintptr_t road, std::string* how) {
+    const uint8_t bits = static_cast<uint8_t>(R<uint8_t>(road + kRdBits) & ~kRdEndCachedBits);
+    if (!Wr(road + kRdBits, &bits, 1)) return *how = "caches", false;
+    *how = "near";
+    if (const uintptr_t s = MeshEntry(road)) {
+        if (rm::NeedsForcedRegen(true, R<float>(s + kSRoadSq))) {
+            const float zero = 0.0f;
+            if (!Wr(s + kSRoadSq, &zero, sizeof zero)) return *how = "regen", false;
+            *how = "forced";
+        }
+    }
+    return true;
 }
 
 // After every re-curve of `road` (SetRoadPtr: the load path's hook, and ApplyPiece): when an end moved since the road was last seen under
 // its id, that end's node goes back to the ctor's state, so the engine samples it again along the new end (Z1). `why` names the path.
 void SyncEndCaches(uintptr_t road, const char* why) {
     if (!Plausible(road)) return;
-    const rc::Prints now = PrintsOfRoad(road);
+    const rc::Prints now = rc::PrintsOf(ViewOfRoad(road));
     if (!now.valid) return;
     ++g_cache.seen;
     const uint64_t id = R<uint64_t>(road + kRdId);
@@ -490,19 +536,8 @@ void SyncEndCaches(uintptr_t road, const char* why) {
     g_end_prints[id] = now;
     if (!ends) return;
     ++g_cache.changed;
-    const uintptr_t mm = MeshManager();
-    for (const int e : {rc::kStart, rc::kEnd}) {
-        if (!(ends & e)) continue;
-        const uintptr_t node = mm ? FindCacheNode(mm + (e == rc::kStart ? kMmStartCache : kMmEndCache), id) : 0;
-        if (!node) {
-            ++g_cache.no_node;  // never sampled (not near the camera since it loaded): the engine samples the new end when it meets it
-            continue;
-        }
-        const bool ok = ResetCacheNode(node);
-        ++(ok ? g_cache.reset : g_cache.failed);
-        LOG("live_roads: end cache: the %s of road %s moved (%s): %s", e == rc::kStart ? "start" : "end", OidText(id).c_str(), why,
-            ok ? "its terrain samples are reset, the engine takes them again along the new end" : "NOT reset (the node does not look like one)");
-    }
+    for (const int e : {rc::kStart, rc::kEnd})
+        if (ends & e) ResetEnd(id, e, why);
 }
 
 // SetPropertiesDeferred's `call SetRoadPtr` once the road has its spline (kCallSetRoadPtrLoaded), redirected: the engine's re-curve, then
@@ -522,13 +557,13 @@ void SetRoadPtrLoadedHook(uintptr_t go) {
         ++g_other_thread;  // not seen so far: the registry is the game thread's; leave it alone
         return;
     }
-    SyncEndCaches(R<uintptr_t>(go + kRoRoad), "load");
+    SyncEndCaches(R<uintptr_t>(go + kRoRoad), "moved (load)");
 }
 
 std::string EndCachesJson() {
     const CacheTotals& c = g_cache;
     return "\"end_caches\":{\"load_hook\":" + B(g_orig_set_road_ptr != nullptr) + ",\"roads\":" + I(static_cast<long long>(g_end_prints.size())) +
-           ",\"seen\":" + I(c.seen) + ",\"ends_moved\":" + I(c.changed) + ",\"reset\":" + I(c.reset) + ",\"not_sampled_yet\":" + I(c.no_node) +
+           ",\"seen\":" + I(c.seen) + ",\"ends_moved\":" + I(c.changed) + ",\"ground_moved\":" + I(c.ground) + ",\"reset\":" + I(c.reset) + ",\"not_sampled_yet\":" + I(c.no_node) +
            ",\"failed\":" + I(c.failed) + ",\"other_thread\":" + I(g_other_thread) + "}";
 }
 
@@ -577,17 +612,9 @@ bool ApplyPiece(uintptr_t go, const rm::Piece& p, ApplyOut* o) {
     const bool freed = CallSplineDtor(spline);
     if (!set) return o->fault = "spline", false;
     if (!freed) return o->fault = "spline.free", false;
-    const uint8_t bits = static_cast<uint8_t>(R<uint8_t>(road + kRdBits) & ~kRdEndCachedBits);
-    if (!Wr(road + kRdLength, &kRdLengthUnknown, sizeof kRdLengthUnknown) || !Wr(road + kRdBits, &bits, 1)) return o->fault = "caches", false;
-    SyncEndCaches(road, "live edit");  // Z1: an end that moved is sampled again along its new place
-    o->regen = "near";
-    if (const uintptr_t s = MeshEntry(road)) {
-        if (rm::NeedsForcedRegen(true, R<float>(s + kSRoadSq))) {
-            const float zero = 0.0f;
-            if (!Wr(s + kSRoadSq, &zero, sizeof zero)) return o->fault = "regen", false;
-            o->regen = "forced";
-        }
-    }
+    if (!Wr(road + kRdLength, &kRdLengthUnknown, sizeof kRdLengthUnknown)) return o->fault = "caches", false;
+    SyncEndCaches(road, "moved (live edit)");  // Z1: an end that moved is sampled again along its new place
+    if (!WantMesh(road, &o->regen)) return o->fault = o->regen, false;
     uint32_t crc = 0, n = 0;
     if (!LiveCrc(go, &crc, &n) || n != p.Points() || crc != rm::PieceCrc(p)) return o->fault = "verify", false;
     return true;
@@ -807,6 +834,8 @@ struct Kept {
     std::string last_event;
     unsigned applies = 0, reapplies = 0, fails = 0, waits = 0;
     unsigned long long last_use = 0;
+    rc::EndGround ground[2];  // under its start and its end, for the curve `ground_crc` (WatchEnds)
+    uint32_t ground_crc = 0;
 
     size_t Bytes() const {
         size_t n = sizeof(Kept) + piece.spline.size() * sizeof(float) + piece.oid_text.size() + piece.name.size() + piece.loc.size();
@@ -1062,8 +1091,158 @@ bool WatchOne(Kept& k) {
     return true;
 }
 
-// kLocationUnload tick (game_jobs::AddTick): the junctions' due second buffers, then up to 64 kept entries per frame, round robin.
+// f(type, CRoad) for every road the road manager holds (the roads of the loaded locations).
+template <class F>
+void ForEachRoad(uintptr_t rmgr, F f) {
+    for (int t = 0; t < kRoadTypes; ++t) {
+        const uintptr_t v = rmgr + kRmLists + static_cast<uintptr_t>(t) * 0x20;
+        if (VecCount(v, 16) <= 0) continue;
+        for (uintptr_t e = R<uintptr_t>(v), end = R<uintptr_t>(v + 8); e < end; e += 16) {
+            const uintptr_t road = R<uintptr_t>(e);
+            if (Plausible(road)) f(t, road);
+        }
+    }
+}
+
+// --- the asphalt of roads that are gone (live_roads_math.h) -----------------------------------------------------------------------
+// Game thread, the location update: CGameStateRun::UpdateRender runs CRoadMeshManager::Update (which generates and sorts the meshes) and
+// RenderUpdate later in the same frame on the same thread, so the lists are at rest here, and a mesh put into m_RoadsToDelete lives as long as
+// one that SortRoads puts there: until the frames that may still draw it are done.
+std::unordered_map<uint64_t, rm::GoneRoad> g_gone;  // by road id (= object map key)
+unsigned long long g_meshesTaken = 0;
+
+// Is a road of `ids` in the vector at `v` (elements of `elem` bytes, their CRoad* at `at`)?
+template <class Set>
+bool AnyRoadOf(uintptr_t v, size_t elem, size_t at, const Set& ids) {
+    const long long n = VecCount(v, elem);
+    const uintptr_t b = R<uintptr_t>(v);
+    for (long long i = 0; i < n; ++i)
+        if (ids.count(R<uint64_t>(R<uintptr_t>(b + static_cast<uintptr_t>(i) * elem + at) + kRdId))) return true;
+    return false;
+}
+
+bool TakeSRoads(uintptr_t mm, uintptr_t to, size_t n, const char* take, size_t* gone) {
+    __try {
+        uint8_t* const first = *reinterpret_cast<uint8_t**>(mm + kMmRoads);
+        uint8_t* const out = *reinterpret_cast<uint8_t**>(to + 8);
+        *gone = rm::TakeElements(first, n, kSRoad, take, out);
+        *reinterpret_cast<uint8_t**>(to + 8) = out + *gone * kSRoad;
+        *reinterpret_cast<uint8_t**>(mm + kMmRoads + 8) = first + (n - *gone) * kSRoad;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// Takes the meshes of the roads `ids` out of the drawn ones. False = a list is not as expected, or a call faulted (`gone` then says how far it came).
+bool TakeMeshes(uintptr_t mm, const std::unordered_set<uint64_t>& ids, size_t* gone) {
+    *gone = 0;
+    const long long n = VecCount(mm + kMmRoads, kSRoad);
+    const uint32_t sw = R<uint32_t>(mm + kMmSwitch, 2);
+    if (n < 0 || sw > 1) return false;
+    const uintptr_t b = R<uintptr_t>(mm + kMmRoads), to = mm + kMmToDelete + sw * 0x20u;
+    std::vector<char> take(static_cast<size_t>(n));
+    size_t want = 0;
+    for (size_t i = 0; i < take.size(); ++i) want += take[i] = ids.count(R<uint64_t>(R<uintptr_t>(b + i * kSRoad + kSRoadRoad) + kRdId)) != 0;
+    if (!want) return true;
+    long long cap = 0;
+    const long long have = VecCount(to, kSRoad);
+    if (have < 0 || !CallReserveSRoads(to, static_cast<size_t>(have) + want)) return false;
+    if (VecCount(to, kSRoad, &cap) != have || cap < have + static_cast<long long>(want)) return false;
+    return TakeSRoads(mm, to, take.size(), take.data(), gone);
+}
+
+void TakeGoneRoads() {
+    if (g_gone.empty()) return;
+    const uintptr_t rmgr = R<uintptr_t>(ExeAddress(kRoadManager)), mm = MeshManager();
+    if (!rmgr || !mm) return g_gone.clear();  // (no world: its meshes went with it)
+    std::unordered_map<uint64_t, std::pair<bool, bool>> held;  // id -> the CRoad that was to go is registered, another one is
+    ForEachRoad(rmgr, [&held](int, uintptr_t road) {
+        const auto g = g_gone.find(R<uint64_t>(road + kRdId));
+        if (g != g_gone.end()) (road == g->second.road ? held[g->first].first : held[g->first].second) = true;
+    });
+    const bool quiet = VecCount(mm + kMmToGenerate, kVisibleInfo) == 0 && VecCount(mm + kMmToSort, kSortInfo) == 0 && !R<uint8_t>(mm + kMmRequested, 1) &&
+                       R<uint8_t>(mm + kMmHandled) && !live_locations::Streaming();
+    std::unordered_set<uint64_t> take;
+    for (auto it = g_gone.begin(); it != g_gone.end();) {
+        const auto h = held.find(it->first);
+        const rm::GoneStep s = rm::StepGone(it->second, h != held.end() && h->second.first, h != held.end() && h->second.second, quiet);
+        if (s == rm::GoneStep::kTake) take.insert(it->first);
+        it = s == rm::GoneStep::kBack ? g_gone.erase(it) : std::next(it);
+    }
+    if (take.empty()) return;
+    size_t gone = 0;
+    const bool ok = TakeMeshes(mm, take, &gone);
+    g_meshesTaken += gone;
+    if (!ok) {
+        LOG("live_roads: the meshes of %zu road(s) that are gone stay drawn: the mesh manager's lists are not as expected", take.size());
+        return g_gone.clear();  // (not tried every frame)
+    }
+    if (gone) LOG("live_roads: %zu road mesh(es) of roads that are gone taken out", gone);
+    // a mesh on its way (queued before the road went) comes into the list in a later frame: such a road is looked at again
+    if (!AnyRoadOf(mm + kMmToGenerate, kVisibleInfo, 0, take) && !AnyRoadOf(mm + kMmToSort, kSortInfo, kSortInfoRoad, take))
+        for (const uint64_t id : take) g_gone.erase(id);
+}
+
+// The m_Graphs entry of road type `hash` (0 = none).
+uintptr_t GraphOf(uintptr_t mgr, uint32_t hash) {
+    const long long n = VecCount(mgr, 8);
+    if (n <= 0 || n > 64) return 0;
+    const uintptr_t b = R<uintptr_t>(mgr);
+    for (long long i = 0; i < n; ++i) {
+        const uintptr_t g = R<uintptr_t>(b + static_cast<uintptr_t>(i) * 8);
+        if (Plausible(g) && R<uint32_t>(g + rm::kGraphTypeHash) == hash) return g;
+    }
+    return 0;
+}
+
+// The loaded roads' edge ids follow the road graph: the engine looks a road's edge up when the road loads, so a graph loaded after it (`rl graph`,
+// `world roads`, a settle's) leaves the old index in every loaded road: none (0xffff) in a road drawn live, another road's when edges moved. Done
+// once per change of a graph instance (the manager keeps a new instance per load), at the point where the engine itself loads roads.
+uintptr_t g_edgeGraphs[3] = {1, 1, 1};  // the graphs the edge ids were taken from (road, water, rail; 1 = not looked at yet)
+unsigned long long g_edgesMoved = 0;
+
+bool CallEdgeOfRoad(int type, uintptr_t road, uint16_t* out) {
+    __try {
+        *out = reinterpret_cast<uint16_t (*)(int, uintptr_t)>(ExeAddress(kEdgeOfRoad))(type, road);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool WriteEdge(uintptr_t road, uint16_t edge) {
+    __try {
+        *reinterpret_cast<volatile uint16_t*>(road + kRdEdge) = edge;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+void FollowGraph() {
+    const uintptr_t gm = R<uintptr_t>(ExeAddress(kRoadGraphManager)), rmgr = R<uintptr_t>(ExeAddress(kRoadManager));
+    if (!gm || !rmgr) return;
+    const uintptr_t now[3] = {GraphOf(gm, rm::kRoadTypeRoad), GraphOf(gm, rm::kRoadTypeWater), GraphOf(gm, rm::kRoadTypeRail)};
+    if (!memcmp(now, g_edgeGraphs, sizeof now)) return;
+    memcpy(g_edgeGraphs, now, sizeof now);
+    const double t0 = NowMs();
+    long long roads = 0, moved = 0;
+    ForEachRoad(rmgr, [&roads, &moved](int t, uintptr_t road) {
+        uint16_t edge = 0;
+        if (!CallEdgeOfRoad(t, road, &edge)) return;
+        ++roads;
+        if (edge != R<uint16_t>(road + kRdEdge) && WriteEdge(road, edge)) ++moved;
+    });
+    g_edgesMoved += static_cast<unsigned long long>(moved);
+    LOG("live_roads: a road graph was loaded: %lld of %lld loaded road(s) got another edge of it, %.2f ms", moved, roads, NowMs() - t0);
+}
+
+// kLocationUnload tick (game_jobs::AddTick): the edge ids after a graph load, the meshes of roads that are gone, the junctions' due second buffers, then up to 64 kept entries per
+// frame, round robin.
 void Tick() {
+    FollowGraph();
+    TakeGoneRoads();
     SecondWrites();
     const size_t n = std::min(g_kept.size(), rm::kChecksPerFrame);
     for (size_t i = 0; i < n && !g_kept.empty(); ++i) {
@@ -1074,6 +1253,53 @@ void Tick() {
             if (g_cursor > at) --g_cursor;
         }
     }
+}
+
+// kPostSim tick: the ground under the ends of the roads edited live. Where it is another one than the end's samples were taken on, the engine takes them
+// again (live_roads_cache_math.h EndGround). Two reads per road and frame; rays only after the collision there changed.
+void WatchEnds() {
+    for (Kept& k : g_kept) {
+        if (k.is_junction || !k.obj) continue;
+        const uintptr_t go = reinterpret_cast<uintptr_t>(live_objects::FindByKey(k.key));
+        const uintptr_t road = go && go == k.obj ? R<uintptr_t>(go + kRoRoad) : 0;
+        if (!road || road != k.road) continue;  // (streamed out, or a new load WatchOne has not looked at yet)
+        if (k.ground_crc != k.crc) k.ground[0] = k.ground[1] = {}, k.ground_crc = k.crc;
+        rc::RoadView v;
+        int moved = 0;
+        for (const int e : {rc::kStart, rc::kEnd}) {
+            const uint32_t n = k.piece.Points();
+            if (n < rc::kEndPoints) break;
+            float at[3] = {};  // the end segment's outer point: control point 1 / n - 2 of the world curve
+            if (!Rd(R<uintptr_t>(road + kRdCurve) + static_cast<uintptr_t>(e == rc::kStart ? 1 : n - 2) * rm::kPointBytes, at, sizeof at)) break;
+            rc::EndGround& g = k.ground[e == rc::kStart ? 0 : 1];
+            if (!g.Look(live_terrain::CollisionPrint(at[0], at[2]))) continue;
+            if (!v.n) v = ViewOfRoad(road);
+            if (v.n < rc::kEndPoints) break;
+            float from[rc::kGroundRays][3], y[rc::kGroundRays];
+            rc::GroundPoints(v, e == rc::kEnd, from);
+            for (int i = 0; i < rc::kGroundRays; ++i) {
+                const float down[3] = {0.0f, -1.0f, 0.0f};
+                float dist = 0;
+                y[i] = editor_ops::TerrainRayNow(from[i], down, rc::kRayLength, &dist) ? from[i][1] - dist : NAN;
+            }
+            if (!g.Take(y)) continue;
+            ++g_cache.ground;
+            if (ResetEnd(R<uint64_t>(road + kRdId), e, "lies on other ground now")) moved |= e;
+        }
+        std::string how;
+        const uintptr_t mm = moved ? MeshManager() : 0;
+        const uint8_t yes = 1;
+        if (mm && WantMesh(road, &how)) Wr(mm + kMmRequested, &yes, 1);  // (RequestRoadRegeneration 0x140511560)
+    }
+}
+
+void EnsureTick() {
+    static std::once_flag once;  // the watcher (persistence, the edge ids after a graph load, the meshes of roads that are gone), from the first use on
+    std::call_once(once, [] {
+        g_tick_ok = game_jobs::AddTick(game_jobs::kLocationUnload, &Tick);
+        if (!g_tick_ok) LOG("live_roads: no free tick slot at the location-update point: edits are not re-applied on stream-in");
+        if (!game_jobs::AddTick(game_jobs::kPostSim, &WatchEnds)) LOG("live_roads: no free tick slot after the physics step: road ends keep the ground they first lay on");
+    });
 }
 
 std::string KeptJson(const Kept& k) {
@@ -1103,6 +1329,7 @@ std::string TotalsJson() {
            I(g_jt.moved) + ",\"junction_hidden\":" + I(g_jt.hidden) + ",\"junction_shown\":" + I(g_jt.shown) + ",\"junction_reapplies\":" +
            I(g_jt.reapplies) + ",\"junction_second_writes\":" + I(g_jt.second_writes) + ",\"junction_second_superseded\":" +
            I(g_jt.second_superseded) + ",\"junction_second_lost\":" + I(g_jt.second_lost) + "},\"watcher\":" + B(g_tick_ok) +
+           ",\"edges_followed\":" + I(static_cast<long long>(g_edgesMoved)) + ",\"meshes_taken\":" + I(static_cast<long long>(g_meshesTaken)) +
            ",\"junction_frame_tick\":" + B(g_jframe_tick) + ",\"junction_pending\":" + I(static_cast<long long>(g_jpending.size())) +
            ",\"bytes\":" + I(static_cast<long long>(KeptBytes())) + "," + EndCachesJson();
 }
@@ -1415,19 +1642,13 @@ std::string ListJob(double radius) {
     };
     std::vector<Row> rows;
     long long total = 0;
-    for (int t = 0; t < kRoadTypes; ++t) {
-        const uintptr_t v = mgr + kRmLists + static_cast<uintptr_t>(t) * 0x20;
-        if (VecCount(v, 16) <= 0) continue;
-        for (uintptr_t e = R<uintptr_t>(v), end = R<uintptr_t>(v + 8); e < end; e += 16) {
-            const uintptr_t road = R<uintptr_t>(e);
-            if (!Plausible(road)) continue;
-            ++total;
-            float box[6];
-            if (!Rd(road + kRdBox, box, sizeof box)) continue;
-            const double d = BoxDistance(box, cam);
-            if (d <= radius) rows.push_back({d, road});
-        }
-    }
+    ForEachRoad(mgr, [&](int, uintptr_t road) {
+        ++total;
+        float box[6];
+        if (!Rd(road + kRdBox, box, sizeof box)) return;
+        const double d = BoxDistance(box, cam);
+        if (d <= radius) rows.push_back({d, road});
+    });
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.dist < b.dist; });
     std::string o = "{\"ok\":true,\"cam\":" + Fs(cam, 3, "%.1f") + ",\"radius\":" + F(radius, "%.0f") + ",\"total\":" + I(total) + ",\"n\":" +
                     I(static_cast<long long>(rows.size())) + ",\"roads\":[";
@@ -1542,18 +1763,6 @@ unsigned g_graphLoads = 0;
 const char* const kGraphPending = "{\"ok\":false,\"pending\":true,\"error\":\"a road graph load of the streamer is pending\"}";
 
 bool GraphOn() { return config::GateOn(config::Gate::kLiveRoadsGraph); }
-
-// The m_Graphs entry of road type `hash` (0 = none).
-uintptr_t GraphOf(uintptr_t mgr, uint32_t hash) {
-    const long long n = VecCount(mgr, 8);
-    if (n <= 0 || n > 64) return 0;
-    const uintptr_t b = R<uintptr_t>(mgr);
-    for (long long i = 0; i < n; ++i) {
-        const uintptr_t g = R<uintptr_t>(b + static_cast<uintptr_t>(i) * 8);
-        if (Plausible(g) && R<uint32_t>(g + rm::kGraphTypeHash) == hash) return g;
-    }
-    return 0;
-}
 
 std::string GraphJob(const GraphLoad& L, int waited) {
     const double t0 = NowMs();
@@ -1691,6 +1900,7 @@ std::string Handle(const std::vector<std::string>& args) {
     std::string err;
     if (!rm::ParseCommand(args, &r, &err)) return Error(err);
     if (!Enabled()) return Error("live roads are off: " + config::GateOff(config::Gate::kLiveRoads));
+    EnsureTick();
     switch (r.cmd) {
         case rm::Cmd::kProbe: {
             const auto w = r.oids[0];
@@ -1699,6 +1909,13 @@ std::string Handle(const std::vector<std::string>& args) {
         case rm::Cmd::kList: return RunJob("rl list", [r] { return ListJob(r.radius); });
         case rm::Cmd::kStatus: return RunJob("rl status", [r] { return StatusJob(r.oids); });
         case rm::Cmd::kForget: return RunJob("rl forget", [r] { return ForgetJob(r.all ? 0 : r.oids[0].second, r.all); });
+        case rm::Cmd::kGone:
+            return RunJob("rl gone", [r] {
+                std::vector<uint64_t> keys;
+                for (const auto& o : r.oids) keys.push_back(KeyOf(o.second));
+                RoadsGone(keys, true);
+                return "{\"ok\":true,\"roads\":" + I(static_cast<long long>(keys.size())) + "}";
+            });
         case rm::Cmd::kPersistList: return RunJob("rl persist list", [] { return PersistListJob(); });
         case rm::Cmd::kGraph: return GraphCommand(r.path);  // RL-7b
         case rm::Cmd::kSet: break;
@@ -1711,11 +1928,6 @@ std::string Handle(const std::vector<std::string>& args) {
     if (!rm::ParsePieces(file, ps.get(), &err)) return refused(err);
     auto js = std::make_shared<jm::Junctions>();  // RL-9: the same file's junction entries (none without the key)
     if (!jm::ParseJunctions(file, js.get(), &err)) return refused(err);
-    static std::once_flag once;  // the persistence watcher, from the first write on
-    std::call_once(once, [] {
-        g_tick_ok = game_jobs::AddTick(game_jobs::kLocationUnload, &Tick);
-        if (!g_tick_ok) LOG("live_roads: no free tick slot at the location-update point: edits are not re-applied on stream-in");
-    });
     if (!js->items.empty()) {
         static std::once_flag frame_once;  // the junctions' second palette buffer, once per drawn frame
         std::call_once(frame_once, [] {
@@ -1725,6 +1937,29 @@ std::string Handle(const std::vector<std::string>& args) {
     }
     const bool junctions_on = JunctionsOn();
     return RunJob("rl set", [ps, js, junctions_on] { return SetJob(*ps, *js, junctions_on); });
+}
+
+void ForgetKept(uint64_t key) {
+    for (size_t i = g_kept.size(); i-- > 0;) {
+        if (g_kept[i].key == key || KeyOf(g_kept[i].oid) == key) g_kept.erase(g_kept.begin() + static_cast<long long>(i));
+    }
+}
+
+void RoadsGone(const std::vector<uint64_t>& keys, bool later) {
+    const uintptr_t rmgr = R<uintptr_t>(ExeAddress(kRoadManager));
+    if (keys.empty() || !rmgr || !Enabled()) return;
+    std::unordered_map<uint64_t, uintptr_t> now;  // the CRoads still registered under these ids
+    for (const uint64_t k : keys) now[k] = 0;
+    ForEachRoad(rmgr, [&now](int, uintptr_t road) {
+        const auto at = now.find(R<uint64_t>(road + kRdId));
+        if (at != now.end()) at->second = road;
+    });
+    for (const auto& kv : now) {
+        rm::GoneRoad g;
+        g.road = kv.second, g.later = later;
+        g_gone[kv.first] = g;
+    }
+    EnsureTick();
 }
 
 bool IsJunction(const uint8_t* go) { return IsJunctionObject(reinterpret_cast<uintptr_t>(go)); }

@@ -161,6 +161,8 @@ def plan(b):
     def do_maps():
         if ar:
             wj(b.d("maps", "areas.json"), ar)
+        elif os.path.exists(b.d("maps", "areas.json")):
+            os.remove(b.d("maps", "areas.json"))                 # (the live wave maps read it: lt_maps.py)
         wm = os.path.join(b.d("maps", "state"), "world_maps.json")
         if os.path.exists(wm):
             os.remove(wm)                                          # (only what this run writes is reported)

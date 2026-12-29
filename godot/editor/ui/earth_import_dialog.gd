@@ -41,7 +41,7 @@ func setup(p_ctx: EditorContext, p_project_path: Callable) -> void:
 	name = "earth_import"
 	title = "Import Earth data"
 	ok_button_text = "Import"
-	min_size = Vector2i(860, 480)
+	min_size = EditorTheme.dialog_px(Vector2i(860, 480), get_tree().root if is_inside_tree() else null)  # (in the tree already: screen pixels)
 	wrap_controls = true  # the window grows to its content when the interface scale makes the content larger than the planned size
 	var cols := HBoxContainer.new()
 	cols.name = "Columns"
@@ -140,7 +140,7 @@ func open() -> bool:
 	info = EarthImport.info(path) if path != "" else {"error": "Save the project first."}
 	_fill()
 	if is_inside_tree():
-		popup_centered(fit_size(get_tree().root.size))
+		popup_centered(EditorTheme.dialog_px(fit_size(get_tree().root.size), get_tree().root))
 	request_plan()
 	return true
 
@@ -528,7 +528,7 @@ func _pick_roads() -> void:
 		_roads_dialog.filters = PackedStringArray(["*.json ; Road network"])
 		_roads_dialog.file_selected.connect(use_roads_file)
 		add_child(_roads_dialog)
-	_roads_dialog.popup_centered(Vector2i(760, 480))
+	_roads_dialog.popup_centered(EditorTheme.dialog_px(Vector2i(760, 480), get_tree().root))
 
 
 ## Takes the roads of a file the user picked: it must be roads made for this project's world. True when the Roads box now exists.

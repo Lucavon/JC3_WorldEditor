@@ -171,8 +171,30 @@ class VegTests(unittest.TestCase):
         finally:
             tg.SMALL_PLANTS = old
 
+    def test_an_edit_changes_the_plants_it_reaches(self):
+        """A plant's object and turn are drawn for its place, not in the order of what grows: a new hill or a cleared spot leaves the rest of the tile
+        as it is (before, one tree less re-rolled every tree behind it), also where the tile's cap thins the list."""
+        class Bumped(FlatH):
+            def __call__(self, x, z):
+                return super().__call__(x, z) + 60.0 * np.exp(-((np.asarray(x) - ox - 200) ** 2 + (np.asarray(z) - oz - 300) ** 2) / (2 * 15.0 ** 2))
+        ox, oz = T22
+        a, b = Bumped(100.0), flat()
+        old, tg.TREE_MAX_PER_TILE = tg.TREE_MAX_PER_TILE, 700
+        old_p, tg.SMALL_PLANTS = tg.SMALL_PLANTS, 1.0
+        try:
+            for name, one, two in (("trees", *(tg._instances(H, ox, oz, 512, 1, False)[0] for H in (a, b))),
+                                   ("plants", *(tg._plants(H, ox + 128, oz + 256, 128, 1, 9) for H in (a, b)))):
+                far = lambda p: np.hypot(p[0] - ox - 200, p[2] - oz - 300) > 75                      # noqa: E731
+                A, B = ({(p[0], p[2], *p[3:]) for p in q if far(p)} for q in (one, two))     # (all but the height)
+                self.assertNotEqual(one, two, name)
+                self.assertGreater(len(A), 100, name)
+                self.assertLess(len(A ^ B), 0.06 * len(A), "%s: only the cap's edge moves (%d of %d)" % (name, len(A ^ B), len(A)))
+        finally:
+            tg.TREE_MAX_PER_TILE, tg.SMALL_PLANTS = old, old_p
+
     def test_file_cap(self):
-        lists = [("idp%d" % i, [("L6", list(range(900))), ("L9", list(range(500)))]) for i in range(16)]
+        lists = [("idp%d" % i, [("L%d" % c, [(i * 128 + k * 0.1, 1100.0, k * 0.13 + c, 5, 0) for k in range(n)]) for c, n in ((6, 900), (9, 500))])
+                 for i in range(16)]
         out = tg.cap_plants(lists, 11550, 1, 3, 4)
         total = sum(len(p) for _, ls in out for _, p in ls)
         self.assertLessEqual(total, 11550)

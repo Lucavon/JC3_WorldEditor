@@ -27,7 +27,9 @@ Base: the set the game streams (dlc_win64/mech_land_assault game3, extracted/hor
 
 Water maps: vanilla R and G are a tight function of water depth (medians per depth band over the whole map, fitted here at
 start-up from the vanilla texture + global_heightfield.rawc). Inside the cell each pixel blends from vanilla to that function
-by how far the island rises above the old seabed, so the cell edges stay vanilla. Bases: live copies (patch_win64/game6 for
+by how far the island rises above the old seabed, so the cell edges stay vanilla. Vanilla's shores are flat, so there the depth
+alone gives a coast its calm water; round new land with a steep shore (a sandbar drawn in 50 m of water) it does not, so near new
+land the water is no rougher than vanilla's is at that distance from a shore (shelter). Bases: live copies (patch_win64/game6 for
 water_mod.ddsc, the DLC/patch6 .rawc maps, which differ from game0/game1's).
 """
 import json
@@ -39,6 +41,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import earth_vec  # noqa: E402  (distance_to)
 import horizon_fit  # noqa: E402
 import native_raster  # noqa: E402  (the island horizon's rectangles, the BC4 block)
 import sun_path  # noqa: E402
@@ -75,9 +78,9 @@ class IslandGrid:
     further into the layer on every side where it continues beyond the maps square, so the ground outside still shades the horizon
     maps. A layer inside the maps square (every vanilla-layout layer): the grid is the extent, as it always was."""
 
-    def __init__(self, cell_x, cell_z, seed, spike=0.0, heightmap="", hm_range="-200,800", bias=BIAS):
+    def __init__(self, cell_x, cell_z, seed, spike=0.0, heightmap="", hm_range="-200,800", bias=BIAS, H=None):
         self.bias = float(bias)
-        self.H = terrain_gen.heightfield(cell_x, cell_z, seed, spike, heightmap, hm_range)
+        self.H = H if H is not None else terrain_gen.heightfield(cell_x, cell_z, seed, spike, heightmap, hm_range)    # (H: a field made already, lt_maps.py)
         ex0, ez0, ew, ed = self.H.x0, self.H.z0, self.H.w, self.H.d      # the extent: one cell, or all cells of the layer (baked together, T2)
         self.x0, self.z0, self.w, self.d = worldlayout.clip_to_maps(ex0, ez0, ew, ed)
         if self.w <= 0 or self.d <= 0:
@@ -112,6 +115,11 @@ class IslandGrid:
         if self.vanilla:      # unchanged vanilla ground is already in vanilla's maps: only the edited ground casts (new) shadows
             self.h = np.where(self.changed, self.h, -1e4).astype(np.float32)
 
+    def nodes(self, i0, j0, nx, nz):
+        """The ground (true heights) of nx x nz grid nodes from node (i0, j0), counted from the south-west corner of the part inside the maps square."""
+        i0, j0 = i0 + int(round((self.x0 - self.gx0) / GRID)), j0 + int(round((self.z0 - self.gz0) / GRID))
+        return self.h_true[j0:j0 + nz, i0:i0 + nx]
+
     def sample(self, x, z):
         """Bilinear island height at world x, z (inside the grid; callers mask the rest)."""
         fx = np.clip((x - self.gx0) / GRID, 0, self.n - 1.001)
@@ -129,34 +137,13 @@ def bc4_encode_block(v):
     return native_raster.island_bc4(v)
 
 
-def to565(c):
-    r, g, b = (int(round(min(255, max(0, x)))) for x in c)
-    return (r * 31 + 127) // 255 << 11 | (g * 63 + 127) // 255 << 5 | (b * 31 + 127) // 255
-
-
 def from565(c):
     return np.array([((c >> 11) & 31) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31], np.float32)
 
 
 def bc1_encode_block(px):
-    """4x4x3 float RGB -> 8 bytes (4-colour mode). Endpoints = extremes along the block's dominant axis."""
-    p = px.reshape(16, 3)
-    mean = p.mean(0)
-    cov = (p - mean).T @ (p - mean)
-    axis = np.linalg.eigh(cov)[1][:, -1] if cov.any() else np.array([1.0, 0, 0])
-    t = (p - mean) @ axis
-    a, b = to565(mean + axis * t.max()), to565(mean + axis * t.min())
-    if a < b:
-        a, b = b, a
-    if a == b:
-        return struct.pack("<HHI", a, b, 0)
-    c0, c1 = from565(a), from565(b)
-    pal = np.stack([c0, c1, (2 * c0 + c1) / 3, (c0 + 2 * c1) / 3])
-    idx = np.argmin(((p[:, None, :] - pal[None]) ** 2).sum(-1), 1)
-    bits = 0
-    for k, ix in enumerate(idx):
-        bits |= int(ix) << (2 * k)
-    return struct.pack("<HHI", a, b, bits)
+    """4x4x3 float RGB -> 8 bytes, BC1 in the 4-colour mode (terrain_gen_maps_world.bc1_encode_blocks for one block)."""
+    return native_raster.bc1_encode_blocks(np.asarray(px, np.float32).reshape(1, 16, 3)).tobytes()
 
 
 # ---------------------------------------------------------------- horizon maps
@@ -240,7 +227,15 @@ def bake_horizon(isl, out_root, slices=range(32), step=GRID, state=""):
 
 
 def horizon_slice(isl, out_root, k, step=GRID, dirty=None):
-    """Bake slice k of the horizon maps; returns its log line. dirty = (world box of changed island samples, directory of the
+    """Bake slice k of the horizon maps into its file; returns its log line. dirty: see horizon_bytes."""
+    raw, line = horizon_bytes(isl, k, step, dirty)
+    os.makedirs(os.path.join(out_root, "textures", "landscape"), exist_ok=True)
+    open(os.path.join(out_root, "textures", "landscape", f"horizon_{k}.ddsc"), "wb").write(raw)
+    return line
+
+
+def horizon_bytes(isl, k, step=GRID, dirty=None):
+    """(the file of slice k of the horizon maps, its log line). dirty = (world box of changed island samples, directory of the
     previous bake's maps): only the blocks of the box's shadow band are recomputed (in tiles that touch the band), the rest
     is copied from there."""
     W, px_m = 2048, worldlayout.MAPS_SIZE / 2048
@@ -278,10 +273,8 @@ def horizon_slice(isl, out_root, k, step=GRID, dirty=None):
                     continue
                 p_, m_, n_ = _horizon_rect(ctx, raw, j0, j0 + T, i0, i0 + T, band)
                 px, mx, nb, tiles = px + p_, max(mx, m_), nb + n_, tiles + 1
-    os.makedirs(os.path.join(out_root, "textures", "landscape"), exist_ok=True)
-    open(os.path.join(out_root, "textures", "landscape", name), "wb").write(raw)
     e = math.degrees(math.atan(tan_e))
-    return f"horizon_{k}: sun {e:5.1f} deg, {px} px raised (max +{mx:.0f} m), {nb} blocks" + (
+    return raw, f"horizon_{k}: sun {e:5.1f} deg, {px} px raised (max +{mx:.0f} m), {nb} blocks" + (
         "" if dirty is None else f" ({tiles} tiles of 128 px near the changed samples)")
 
 
@@ -333,6 +326,55 @@ def depth_table(img):
     return np.array(mids), np.array(R), np.array(G)
 
 
+# Vanilla's median water depth (m) by the distance (m) from the next shore: what makes a coast calm there (32 m texels, the vanilla heightfield).
+SHORE_DEPTH = ((0, 0), (24, 11), (64, 14), (96, 20), (136, 24), (192, 39), (272, 64), (385, 93), (450, 110))
+SHELTER_FULL, SHELTER_END = 200.0, 450.0   # m from the shore: up to here the shelter holds whole, from there none
+
+
+def shelter(look, land, res, table, weight=1.0, col0=0):
+    """Coastal water round `land` (bool texels of `res` metres): look[..., 0 / 1] (R / G by the depth, changed in place) is held down to what vanilla
+    has at that distance from a shore, whatever the depth. weight: [rows, cols] 0..1 of the rule; col0: the block's first column in the map (earth_vec.
+    distance_to). Returns the texels it changed."""
+    if not land.any():
+        return np.zeros(land.shape, bool)
+    d = earth_vec.distance_to(land, res, limit=SHELTER_END, col0=col0)
+    wt = (1 - terrain_gen.smoothstep(SHELTER_FULL, SHELTER_END, d)) * weight
+    depth = np.interp(d, *zip(*SHORE_DEPTH))
+    hit = np.zeros(land.shape, bool)
+    for ch, tab in ((0, table[1]), (1, table[2])):
+        low = np.minimum(look[..., ch], np.interp(depth, table[0], tab))
+        hit |= (look[..., ch] - low) * wt > 0.5
+        look[..., ch] = look[..., ch] * (1 - wt) + low * wt
+    return hit
+
+
+def water_cell(isl, img, rect):
+    """The layer's ground in the texel rect (i0, j0, nx, nz) of the decoded vanilla map `img`, all of it inside the layer's extent: (cell [nz, nx, 3],
+    ground [nz, nx] m, changed, calm). cell = vanilla's texels blended to the depth function by how far the layer changed the ground, with the shelter
+    of its new land. isl: x0, z0, w, d, H and nodes() (IslandGrid, or lt_maps's live ground). A texel depends on the ground within SHELTER_END only."""
+    table = depth_table(img)
+    res = worldlayout.MAPS_SIZE / img.shape[1]
+    e = water_extent(isl, img.shape[1])
+    pad = int(SHELTER_END // res) + 2                                     # texels round the rect whose land shelters it
+    a0, b0 = max(e[0], rect[0] - pad), max(e[1], rect[1] - pad)
+    nx, nz = min(e[0] + e[2], rect[0] + rect[2] + pad) - a0, min(e[1] + e[3], rect[1] + rect[3] + pad) - b0
+    cx, cz = (a0 - e[0] + np.arange(nx) + 0.5) * res, (b0 - e[1] + np.arange(nz) + 0.5) * res
+    XX, ZZ = np.meshgrid(isl.x0 + cx, isl.z0 + cz)
+    hi = isl.H(XX, ZZ)
+    bed = isl.H.seabed(XX, ZZ)
+    rise = hi - bed
+    alpha = terrain_gen.smoothstep(0, 30, np.abs(rise) if isl.H.lowers else rise)    # 0 where the island didn't change the seabed
+    cell = img[b0:b0 + nz, a0:a0 + nx].copy()
+    for ch in (0, 1):
+        cell[..., ch] = cell[..., ch] * (1 - alpha) + np.interp(SEA - hi, table[0], table[1 + ch]) * alpha
+    k = int(res // GRID)                                                  # land = any grid node of the texel above the sea: a narrow bar counts
+    top = isl.nodes((a0 - e[0]) * k, (b0 - e[1]) * k, nx * k, nz * k).reshape(nz, k, nx, k).max((1, 3))
+    edge = np.minimum.outer(np.minimum(cz, isl.d - cz), np.minimum(cx, isl.w - cx))
+    calm = shelter(cell, (top > SEA) & (bed <= SEA), res, table, np.clip(edge / 256.0, 0, 1), a0)     # (0 at the extent's border: vanilla goes on there)
+    in_ = np.s_[rect[1] - b0:rect[1] - b0 + rect[3], rect[0] - a0:rect[0] - a0 + rect[2]]
+    return cell[in_], hi[in_], alpha[in_] > 0, calm[in_]
+
+
 def area_weights(areas, w, h):
     """Per water_mod pixel (row 0 = south, 32 m): [(weight 0..1, waves or None, swell or None)] of each wave area, in list order
     (a later area wins where they overlap). An area = {"name", "poly": [[x, z], ...] world, "waves", "swell" (0..1 of the map's
@@ -366,147 +408,120 @@ def area_weights(areas, w, h):
     return out
 
 
-def bake_water(isl, out_root, areas=()):
-    """Water look + CPU maps over the extent. A vanilla-land edit (isl.vanilla) re-encodes only the blocks / pixels / cull cells
-    its changed ground reaches and writes nothing when the change does not reach the water at all. areas (T3 wave areas,
-    area_weights): R (WaveWorks scale) / G (shore swell) set to the area's waves / swell * 255 inside, blended over its border;
-    they may lie anywhere on the map, and only the blocks they touch are re-encoded besides the extent's."""
-    if areas:
-        return bake_water_areas(isl, out_root, areas)
-    d = bytearray(open(WATER_TEX_BASE, "rb").read())
-    w, h = struct.unpack_from("<HH", d, 0xC)
-    img = bc1_decode(bytes(d))                                           # mip 0, row 0 = Z -16384 (south-up)
-    mids, R, G = depth_table(img)
-    # Extent pixels at 32 m (mip 0): island vs old seabed
-    res = worldlayout.MAPS_SIZE / w
-    i0, j0 = int((isl.x0 - worldlayout.MAPS_OX) / res), int((isl.z0 - worldlayout.MAPS_OZ) / res)
-    nx, nz = int(isl.w / res), int(isl.d / res)
-    cx = isl.x0 + (np.arange(nx) + 0.5) * res
-    cz = isl.z0 + (np.arange(nz) + 0.5) * res
-    XX, ZZ = np.meshgrid(cx, cz)
-    hi = isl.H(XX, ZZ)
-    bed = isl.H.seabed(XX, ZZ)
-    depth = SEA - hi
-    tabR, tabG = np.interp(depth, mids, R), np.interp(depth, mids, G)
-    rise = hi - bed
-    alpha = terrain_gen.smoothstep(0, 30, np.abs(rise) if isl.H.lowers else rise)    # 0 where the island didn't change the seabed
-    cell = img[j0:j0 + nz, i0:i0 + nx].copy()
-    cell[..., 0] = cell[..., 0] * (1 - alpha) + tabR * alpha
-    cell[..., 1] = cell[..., 1] * (1 - alpha) + tabG * alpha
-    only = alpha > 0 if isl.vanilla else None                           # pixels a vanilla-land edit may rewrite
-    print(f"water: depth table {len(mids)} bands (land R {R[0]:.0f} G {G[0]:.0f}); " +
-          (f"cell {nx}x{nz} px" if (nx, nz) == (128, 128) else f"extent {nx}x{nz} px") +
-          f", {int((alpha > 0.01).sum())} px changed, land {int((hi > SEA).sum())} px")
-    if only is not None and not only.any():
-        print("water: the edit does not change any water pixel, maps not written")
-        return
+WATER_ALIGN = 128          # texels: one block of mip 5 (a LOD 12 cell at 32 m); every rect of the water maps lies on this lattice
+WATER_FILES = ("textures/water/water_mod.ddsc", "terrain/water_nvwaveworks_mod.rawc", "terrain/water_gerstner_mod.rawc", "terrain/nv_water_cull_mask.rawc")
 
-    # water_mod.ddsc: all mips in one stream after 0x80; re-encode the extent's blocks at mips 0..5 (cell >= 1 block)
-    off, mw, level, cur = 0x80, w, 0, cell
-    while mw >= 4:
-        size = mw * mw // 2
-        if level <= 5:
-            bi0, bj0, nbx, nbz = (i0 >> level) // 4, (j0 >> level) // 4, (nx >> level) // 4, (nz >> level) // 4
-            row = mw // 4 * 8
-            if only is not None:                                         # blocks whose mip-0 footprint holds a changed pixel
-                f = 4 << level
-                ob = only.reshape(nz // f, f, nx // f, f).any((1, 3))
-            for bj in range(nbz):
-                for bi in range(nbx):
-                    if only is not None and not ob[bj, bi]:
-                        continue
-                    o = off + (bj0 + bj) * row + (bi0 + bi) * 8
-                    d[o:o + 8] = bc1_encode_block(cur[bj * 4:bj * 4 + 4, bi * 4:bi * 4 + 4])
-            cur = cur.reshape(cur.shape[0] // 2, 2, cur.shape[1] // 2, 2, 3).mean((1, 3)) if min(cur.shape[:2]) >= 8 else cur
-        off += size
+
+def read_water(path_of):
+    """The four water maps, writable: [the texture file (bytearray), the two CPU maps (uint8, north-up), the cull mask (512 x 512 bits, north-up)].
+    path_of(rel) -> the file to read."""
+    raw = [open(path_of(rel), "rb").read() for rel in WATER_FILES]
+    return [bytearray(raw[0])] + [np.frombuffer(r, np.uint8).reshape(1024, 1024).copy() for r in raw[1:3]] + [
+        np.unpackbits(np.frombuffer(raw[3], np.uint8)).reshape(512, 512)]
+
+
+def write_water(files, out_root):
+    for rel, v in zip(WATER_FILES, files):
+        p = os.path.join(out_root, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(np.packbits(v.reshape(-1)).tobytes() if v is files[3] else bytes(v) if v is files[0] else v.tobytes())
+
+
+def vanilla_water(rel):
+    """The live vanilla copy of a water map."""
+    return WATER_TEX_BASE if rel == WATER_FILES[0] else os.path.join(RAWC_BASE, os.path.basename(rel))
+
+
+def mip_blocks(w, rect):
+    """Per mip 0..5 of a BC1 file w texels wide: the offsets [rows, cols] of the 8 byte blocks of a WATER_ALIGN rect (all mips in one stream after 0x80)."""
+    off, mw = 0x80, w
+    for level in range(6):
+        i, j, nx, nz = (v >> level + 2 for v in rect)
+        yield off + (j + np.arange(nz))[:, None] * (mw // 4 * 8) + (i + np.arange(nx)) * 8
+        off += mw * mw // 2
         mw //= 2
-        level += 1
-    assert off <= len(d)
-    os.makedirs(os.path.join(out_root, "textures", "water"), exist_ok=True)
-    open(os.path.join(out_root, "textures", "water", "water_mod.ddsc"), "wb").write(d)
-
-    # .rawc copies: 1024^2 u8, north-up (row 0 = Z +16384) = the texture's R / G flipped
-    os.makedirs(os.path.join(out_root, "terrain"), exist_ok=True)
-    for name, ch in (("water_nvwaveworks_mod.rawc", 0), ("water_gerstner_mod.rawc", 1)):
-        m = np.frombuffer(open(os.path.join(RAWC_BASE, name), "rb").read(), np.uint8).reshape(1024, 1024).copy()
-        rows = 1023 - (j0 + np.arange(nz))
-        val = np.clip(np.round(cell[..., ch]), 0, 255).astype(np.uint8)
-        if only is not None:
-            val = np.where(only, val, m[rows[:, None], i0 + np.arange(nx)[None, :]])
-        m[rows[:, None], i0 + np.arange(nx)[None, :]] = val
-        open(os.path.join(out_root, "terrain", name), "wb").write(m.tobytes())
-    # cull mask: 512^2 bits (64 m), north-up, MSB first, 1 = water; 0 where the whole 64 m cell is above sea
-    cm = np.unpackbits(np.frombuffer(open(os.path.join(RAWC_BASE, "nv_water_cull_mask.rawc"), "rb").read(), np.uint8)).reshape(512, 512)
-    nx64, nz64 = nx // 2, nz // 2
-    lo = hi.reshape(nz64, 2, nx64, 2).min((1, 3))
-    o64 = only.reshape(nz64, 2, nx64, 2).any((1, 3)) if only is not None else None
-    c64i, c64j = i0 // 2, j0 // 2
-    for jj in range(nz64):
-        for ii in range(nx64):
-            if o64 is not None and not o64[jj, ii]:
-                continue
-            cm[511 - (c64j + jj), c64i + ii] = 0 if lo[jj, ii] > SEA + 2 else 1
-    open(os.path.join(out_root, "terrain", "nv_water_cull_mask.rawc"), "wb").write(np.packbits(cm.reshape(-1)).tobytes())
-    print(f"water: cull mask {int((lo > SEA + 2).sum())} land cells of 64 m")
 
 
-def bake_water_areas(isl, out_root, areas):
-    """bake_water with wave areas: the same extent blend, then the areas on the whole map, one block mask for every mip."""
-    d = bytearray(open(WATER_TEX_BASE, "rb").read())
-    w, h = struct.unpack_from("<HH", d, 0xC)
-    img = bc1_decode(bytes(d))
-    mids, R, G = depth_table(img)
+def put_texels(d, w, rect, px, mask=None):
+    """Encode the texels px [nz, nx, 3] of a WATER_ALIGN rect (i0, j0, nx, nz) into the BC1 file `d` (bytearray, w texels wide), mips 0..5: every block,
+    or those that hold a True of `mask`."""
+    buf, cur, m = np.frombuffer(d, np.uint8), px, mask
+    for at in mip_blocks(w, rect):
+        nz, nx = at.shape
+        use = np.ones(at.shape, bool) if m is None else m.reshape(nz, 4, nx, 4).any((1, 3))
+        if use.any():
+            blocks = cur.reshape(nz, 4, nx, 4, 3).swapaxes(1, 2)[use].reshape(-1, 16, 3)
+            buf[at[use][:, None] + np.arange(8)] = native_raster.bc1_encode_blocks(np.ascontiguousarray(blocks, np.float32))
+        if nz > 1 and nx > 1:
+            cur = cur.reshape(nz * 2, 2, nx * 2, 2, 3).mean((1, 3))
+            m = m if m is None else m.reshape(nz * 2, 2, nx * 2, 2).any((1, 3))
+
+
+def water_extent(isl, w):
+    """The texel rect of the layer's part of the maps square."""
     res = worldlayout.MAPS_SIZE / w
-    i0, j0 = int((isl.x0 - worldlayout.MAPS_OX) / res), int((isl.z0 - worldlayout.MAPS_OZ) / res)
-    nx, nz = int(isl.w / res), int(isl.d / res)
-    XX, ZZ = np.meshgrid(isl.x0 + (np.arange(nx) + 0.5) * res, isl.z0 + (np.arange(nz) + 0.5) * res)
-    hi = isl.H(XX, ZZ)
-    rise = hi - isl.H.seabed(XX, ZZ)
-    alpha = terrain_gen.smoothstep(0, 30, np.abs(rise) if isl.H.lowers else rise)
-    new = img.copy()
-    cell = new[j0:j0 + nz, i0:i0 + nx]
-    cell[..., 0] = cell[..., 0] * (1 - alpha) + np.interp(SEA - hi, mids, R) * alpha
-    cell[..., 1] = cell[..., 1] * (1 - alpha) + np.interp(SEA - hi, mids, G) * alpha
-    mask = np.zeros((h, w), bool)
-    mask[j0:j0 + nz, i0:i0 + nx] = (alpha > 0) if isl.vanilla else True
-    for wt, waves, swell in area_weights(areas, w, h):
+    return int((isl.x0 - worldlayout.MAPS_OX) / res), int((isl.z0 - worldlayout.MAPS_OZ) / res), int(isl.w / res), int(isl.d / res)
+
+
+def water_rect(isl, img, base, files, rect, areas=()):
+    """Make the WATER_ALIGN rect (i0, j0, nx, nz) of the water maps `files` (read_water) what the build writes there: the vanilla maps `base` (img = its
+    texture decoded), the layer's ground and the wave areas over them. A vanilla-land edit (isl.vanilla) re-encodes only the blocks / pixels / cull
+    cells its changed ground reaches. Returns (texels rewritten, changed by the ground, land, calmed by a near shore)."""
+    w = img.shape[1]
+    i0, j0, nx, nz = rect
+    buf, was = np.frombuffer(files[0], np.uint8), np.frombuffer(base[0], np.uint8)
+    for at in mip_blocks(w, rect):
+        at = at[..., None] + np.arange(8)
+        buf[at] = was[at]
+    new, mask = img[j0:j0 + nz, i0:i0 + nx].copy(), np.zeros((nz, nx), bool)
+    e = water_extent(isl, w)
+    a0, b0 = max(i0, e[0]), max(j0, e[1])                                   # the layer's part of the rect (extents and rects lie on whole cells)
+    ex, ez = min(i0 + nx, e[0] + e[2]) - a0, min(j0 + nz, e[1] + e[3]) - b0
+    stats, inner = [0, 0, 0], None
+    if ex > 0 and ez > 0:
+        inner = np.s_[b0 - j0:b0 - j0 + ez, a0 - i0:a0 - i0 + ex]
+        cell, hi, changed, calm = water_cell(isl, img, (a0, b0, ex, ez))
+        new[inner], mask[inner] = cell, (changed | calm) if isl.vanilla else True
+        stats = [int(changed.sum()), int((hi > SEA).sum()), int(calm.sum())]
+    for wt, waves, swell in area_weights(areas, w, w):
+        wt = wt[j0:j0 + nz, i0:i0 + nx]
         for ch, v in ((0, waves), (1, swell)):
             if v is not None:
                 new[..., ch] = new[..., ch] * (1 - wt) + 255.0 * float(v) * wt
         mask |= wt > 0
-    print(f"water: {len(areas)} wave areas, {int(mask.sum())} px rewritten (extent {nx}x{nz} px, {int((alpha > 0.01).sum())} px "
-          f"changed by the ground)")
-    off, mw, level, cur, m = 0x80, w, 0, new, mask
-    while mw >= 4:
-        size = mw * mw // 2
-        if level <= 5:
-            row = mw // 4 * 8
-            mb = m.reshape(mw // 4, 4, mw // 4, 4).any((1, 3))
-            for bj, bi in zip(*np.nonzero(mb)):
-                o = off + bj * row + bi * 8
-                d[o:o + 8] = bc1_encode_block(cur[bj * 4:bj * 4 + 4, bi * 4:bi * 4 + 4])
-            cur = cur.reshape(mw // 2, 2, mw // 2, 2, 3).mean((1, 3))
-            m = m.reshape(mw // 2, 2, mw // 2, 2).any((1, 3))
-        off += size
-        mw //= 2
-        level += 1
-    os.makedirs(os.path.join(out_root, "textures", "water"), exist_ok=True)
-    open(os.path.join(out_root, "textures", "water", "water_mod.ddsc"), "wb").write(d)
-    os.makedirs(os.path.join(out_root, "terrain"), exist_ok=True)
-    for name, ch in (("water_nvwaveworks_mod.rawc", 0), ("water_gerstner_mod.rawc", 1)):
-        r = np.frombuffer(open(os.path.join(RAWC_BASE, name), "rb").read(), np.uint8).reshape(1024, 1024).copy()
-        val = np.clip(np.round(new[..., ch]), 0, 255).astype(np.uint8)[::-1]                 # north-up
-        r = np.where(mask[::-1], val, r)
-        open(os.path.join(out_root, "terrain", name), "wb").write(r.tobytes())
-    cm = np.unpackbits(np.frombuffer(open(os.path.join(RAWC_BASE, "nv_water_cull_mask.rawc"), "rb").read(), np.uint8)).reshape(512, 512)
-    nx64, nz64 = nx // 2, nz // 2
-    lo = hi.reshape(nz64, 2, nx64, 2).min((1, 3))
-    m64 = mask[j0:j0 + nz, i0:i0 + nx].reshape(nz64, 2, nx64, 2).any((1, 3))
-    ground = (alpha > 0).reshape(nz64, 2, nx64, 2).any((1, 3)) if isl.vanilla else np.ones_like(m64)
-    for jj, ii in zip(*np.nonzero(m64 & ground)):
-        cm[511 - (j0 // 2 + jj), i0 // 2 + ii] = 0 if lo[jj, ii] > SEA + 2 else 1
-    open(os.path.join(out_root, "terrain", "nv_water_cull_mask.rawc"), "wb").write(np.packbits(cm.reshape(-1)).tobytes())
-    print(f"water: cull mask {int((lo > SEA + 2).sum())} land cells of 64 m")
+    put_texels(files[0], w, rect, new, mask)
+    cpu = np.s_[1024 - j0 - nz:1024 - j0, i0:i0 + nx]                       # north-up: row 0 = Z +16384 = the texture's R / G flipped
+    for m, old, ch in ((files[1], base[1], 0), (files[2], base[2], 1)):
+        m[cpu] = np.where(mask[::-1], np.clip(np.round(new[..., ch]), 0, 255).astype(np.uint8)[::-1], old[cpu])
+    # cull mask: 512^2 bits (64 m), north-up, MSB first, 1 = water; 0 where the whole 64 m cell is above sea
+    half = np.s_[512 - (j0 + nz) // 2:512 - j0 // 2, i0 // 2:(i0 + nx) // 2]
+    bits = base[3][half][::-1].copy()
+    if inner is not None:
+        by64 = lambda a: a.reshape(ez // 2, 2, ex // 2, 2)                  # noqa: E731
+        s64 = np.s_[(b0 - j0) // 2:(b0 - j0 + ez) // 2, (a0 - i0) // 2:(a0 - i0 + ex) // 2]
+        ground = by64(changed).any((1, 3)) if isl.vanilla else True
+        bits[s64] = np.where(ground, by64(hi).min((1, 3)) <= SEA + 2, bits[s64])
+    files[3][half] = bits[::-1]
+    return [int(mask.sum())] + stats
+
+
+def bake_water(isl, out_root, areas=()):
+    """Water look + CPU maps over the extent. A vanilla-land edit (isl.vanilla) writes nothing when the change does not reach the water at all.
+    areas (T3 wave areas, area_weights): R (WaveWorks scale) / G (shore swell) set to the area's waves / swell * 255 inside, blended over its border;
+    they may lie anywhere on the map, and only the blocks they touch are re-encoded besides the extent's."""
+    base, files = read_water(vanilla_water), read_water(vanilla_water)
+    img = bc1_decode(bytes(base[0]))                                     # mip 0, row 0 = Z -16384 (south-up)
+    e = water_extent(isl, img.shape[1])
+    n, changed, land, calm = water_rect(isl, img, base, files, (0, 0, img.shape[1], img.shape[0]) if areas else e, areas)
+    table = depth_table(img)
+    print(f"water: depth table {len(table[0])} bands (land R {table[1][0]:.0f} G {table[2][0]:.0f}); extent {e[2]}x{e[3]} px, {changed} px changed by "
+          f"the ground, land {land} px, {calm} px calmed by a near shore" + (f"; {len(areas)} wave areas, {n} px rewritten" if areas else ""))
+    if not n:
+        print("water: the edit does not change any water pixel, maps not written")
+        return
+    write_water(files, out_root)
+    print(f"water: cull mask {int((files[3] < base[3]).sum())} cells of 64 m became land")
 
 
 def bake_heightfield(isl, out_root):

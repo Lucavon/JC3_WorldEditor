@@ -1,6 +1,6 @@
 {
  "label": "Ground paint layer",
- "tooltip": "A painted ground of the island (Brush > Ground): what you paint with this layer gets its look. Biome looks (forest, meadow, scrub, rock, beach, gravel) follow the island's own palette for that surface; fixed looks are vanilla material mixes. The ground decides what grows up close (grass, bushes, trees), the footsteps and, with terrain.audio auto, the ambient sound. Its Vegetation settings (Brush > Vegetation) set the baked trees, far canopy and small plants where it is painted. Buildings' pads and roads stay as they are. Painting lives in layers/<island>/paint/<this id>/ (one small image per 512 m square).",
+ "tooltip": "A painted ground of the island (Brush > Ground): what you paint with this layer gets its look. Biome looks (forest, meadow, scrub, rock, beach, gravel) follow the island's own palette for that surface, and the normal one where the island is bare, so what you paint always grows; fixed looks are vanilla material mixes. The ground decides what grows up close (grass, bushes, trees), the footsteps and, with terrain.audio auto, the ambient sound. Its Vegetation settings (Brush > Vegetation) set the baked trees, far canopy and small plants where it is painted. Buildings' pads and roads stay as they are. Painting lives in layers/<island>/paint/<this id>/ (one small image per 512 m square).",
  "transform": [], "stored_yaw": "ignored",
  "props": [
   {
@@ -8,6 +8,7 @@
    "label": "Look",
    "type": "enum",
    "default": "forest",
+   "sets_from": "ground_looks.looks",
    "options": [
     {
      "value": "forest",
@@ -87,6 +88,7 @@
    "name": "slope",
    "label": "Slopes",
    "type": "vec2",
+   "parts": ["from", "to"],
    "unit": "deg",
    "optional": true,
    "min": 0,
@@ -97,6 +99,7 @@
    "name": "height",
    "label": "Heights",
    "type": "vec2",
+   "parts": ["from", "to"],
    "unit": "m",
    "optional": true,
    "min": -1152,
@@ -107,6 +110,7 @@
    "name": "trees",
    "label": "Trees",
    "type": "float",
+   "default": 1.0,
    "optional": true,
    "min": 0,
    "max": 3,
@@ -116,7 +120,23 @@
    ],
    "step": 0.05,
    "group": "Vegetation",
-   "tooltip": "Baked trees seen from 160 m to 15 km, as a factor of a vanilla forest's density (1 = forest, 0 = none, 3 = as dense as the game allows). Empty = auto: the look's own (a forest 1, grassland 0.1, rock 0). Up close the trees are the ground's own (its look), so trees over a ground that grows none vanish within about 200 m."
+   "tooltip": "Baked trees seen from 160 m to 15 km, as a factor of a vanilla forest's density (1 = forest, 0 = none, 3 = as dense as the game allows). Empty = auto: the look's own (a forest 1, grassland 0.1, rock 0). Up close the trees are the ground's own (its look), so trees over a ground that grows none vanish within about 200 m.",
+   "show_if": {
+    "look": [
+     "forest",
+     "meadow",
+     "scrub",
+     "rock",
+     "gravel",
+     "oak_forest",
+     "evergreen_forest",
+     "snow_pines",
+     "dead_forest",
+     "grassland",
+     "bushland",
+     "custom"
+    ]
+   }
   },
   {
    "name": "canopy",
@@ -145,6 +165,7 @@
    "name": "plants",
    "label": "Small plants",
    "type": "float",
+   "default": 1.0,
    "optional": true,
    "min": 0,
    "max": 3,
@@ -154,7 +175,23 @@
    ],
    "step": 0.05,
    "group": "Vegetation",
-   "tooltip": "Baked bushes and grass seen from 40 to 450 m, as a factor of vanilla density (default 1). The objects are the ground's own: rock and sand grow none. Up close (under 40 m) the game grows the ground's set at its own density."
+   "tooltip": "Baked bushes and grass seen from 40 to 450 m, as a factor of vanilla density (default 1). The objects are the ground's own: rock and sand grow none. Up close (under 40 m) the game grows the ground's set at its own density.",
+   "show_if": {
+    "look": [
+     "forest",
+     "meadow",
+     "scrub",
+     "rock",
+     "gravel",
+     "oak_forest",
+     "evergreen_forest",
+     "snow_pines",
+     "dead_forest",
+     "grassland",
+     "bushland",
+     "custom"
+    ]
+   }
   },
   {
    "name": "color",

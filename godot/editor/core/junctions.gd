@@ -114,7 +114,7 @@ static func describe(doc: Document, id: String, j: Dictionary) -> String:
 
 
 ## The nearest control point of ANOTHER line of the same kind and layer within `snap_px` screen pixels of world position `w`:
-## {name, point (index), w (world X/Z)}, or {}. `to_screen(world) -> screen` is the view's projection.
+## {id, name, point (index), w (world X/Z)}, or {}. `to_screen(world) -> screen` is the view's projection.
 static func candidate(doc: Document, id: String, w: Vector2, to_screen: Callable, snap_px: float = SNAP_PX) -> Dictionary:
 	var e: Entity = doc.entities.get(id)
 	if e == null or not KEYS.has(e.kind):
@@ -137,7 +137,7 @@ static func candidate_in(doc: Document, kind: String, layer: String, exclude: St
 			var d := (to_screen.call(pts[k]) as Vector2).distance_to(here)
 			if d <= best:
 				best = d
-				hit = {"name": str(doc.get_entity(oid).props.get("name", "")), "point": k, "w": pts[k]}
+				hit = {"id": oid, "name": str(doc.get_entity(oid).props.get("name", "")), "point": k, "w": pts[k]}
 	return hit
 
 

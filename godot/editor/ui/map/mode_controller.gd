@@ -57,7 +57,7 @@ func show_tool_popup() -> void:
 		shell.add_action_item(PATH, ctx.actions.label(act), act)
 	var pop := shell.menus.popup(PATH)
 	shell.menus.refresh(pop)
-	pop.position = Vector2i(shell.get_viewport().get_mouse_position()) + (shell.get_window().position if not shell.get_window().gui_embed_subwindows else Vector2i.ZERO)
+	pop.position = Vector2i(shell.get_screen_transform() * shell.get_local_mouse_position())
 	pop.reset_size()
 	pop.popup()
 

@@ -533,7 +533,7 @@ def run_plan(link, plan, phase="reload", wait=30.0, log=print):
     """L1c: send the commands of one phase of a sync plan (tools/editor/sync_plan.py). Returns [(command, reply, status)]
     (status = the last `reload status` for waited reloads); stops at the first failed command. A command with "unless" (RL-7: the
     running game holds that file live) is not sent when every file it names has its sha1 now, after the install: its reply is
-    {"ok": true, "skipped": ...}."""
+    {"ok": true, "skipped": ...}. One with "optional" (it takes away what may be gone already) may be refused: the plan goes on."""
     done = []
     for c in plan.get("commands", []):
         if c.get("phase", "reload") != phase:
@@ -550,6 +550,8 @@ def run_plan(link, plan, phase="reload", wait=30.0, log=print):
             r, st = link.world(line[len("world "):]), None
         else:
             r, st = link.cmd(line, timeout=20.0), None
+        if c.get("optional") and not r.get("ok"):
+            r = {"ok": True, "skipped": str(r.get("error", "refused"))}
         done.append((line, r, st))
         log(json.dumps({"cmd": line, "ok": r.get("ok"), "reply": r, **({"status": st} if st else {})}))
         if not r.get("ok") or (st is not None and st.get("pending", 0) != 0):

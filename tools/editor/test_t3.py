@@ -96,7 +96,7 @@ class AreaTests(unittest.TestCase):
         self.assertTrue(0 < wt[px(200 + 280, 400)] < 1)                       # inside the 64 m blend
         self.assertEqual((wv, sw), (0.1, None))
 
-    def test_no_areas_is_the_default_path(self):
+    def test_areas_that_reach_nothing_change_nothing(self):
         d = tempfile.mkdtemp(prefix="t3m_")
         try:
             hm = os.path.join(d, "h.npy")
@@ -105,7 +105,7 @@ class AreaTests(unittest.TestCase):
             np.save(hm, (60 - 0.02 * ((xx - 64) ** 2 + (yy - 64) ** 2)).astype(np.float32))
             isl = M.IslandGrid(1, 5, 1, 0.0, hm)
             M.bake_water(isl, os.path.join(d, "a"))
-            M.bake_water_areas(isl, os.path.join(d, "b"), [])
+            M.bake_water(isl, os.path.join(d, "b"), [{"name": "far", "poly": [[40000, 40000], [41000, 40000], [41000, 41000]], "waves": 0.1}])   # (off the map)
             for f in ("textures/water/water_mod.ddsc", "terrain/water_nvwaveworks_mod.rawc", "terrain/water_gerstner_mod.rawc",
                       "terrain/nv_water_cull_mask.rawc"):
                 self.assertEqual(open(os.path.join(d, "a", f), "rb").read(), open(os.path.join(d, "b", f), "rb").read(), f)
@@ -114,6 +114,27 @@ class AreaTests(unittest.TestCase):
 
 
 class StepTests(unittest.TestCase):
+    def test_a_steep_shore_has_a_coasts_water(self):
+        """A narrow bar in 50 m of water (user report 2026-12-28: high sea waves round sandbars): near it R and G are a shore's, 500 m away the depth's."""
+        table = M.depth_table(M.bc1_decode(open(M.WATER_TEX_BASE, "rb").read()))
+        deep = [float(np.interp(50, table[0], t)) for t in table[1:]]
+        look = np.zeros((40, 40, 3), np.float32)
+        look[..., 0], look[..., 1] = deep
+        land = np.zeros((40, 40), bool)
+        land[20, 5:30] = True
+        hit = M.shelter(look, land, 32.0, table)
+        shore = [float(np.interp(14, table[0], t)) for t in table[1:]]         # (vanilla 64 m from a shore: 14 m of water)
+        self.assertLess(look[22, 15, 0], 0.7 * deep[0])
+        self.assertAlmostEqual(float(look[22, 15, 0]), shore[0], delta=1.0)
+        self.assertLessEqual(float(look[22, 15, 1]), max(shore[1], 0.0) + 1.0)
+        self.assertTrue(hit[21, 15] and not hit[0, 0])
+        self.assertEqual([float(look[0, 0, 0]), float(look[0, 0, 1])], [np.float32(v) for v in deep])
+        flat = look[..., :].copy()                                             # water that is calm already (a flat shore) stays as it is
+        flat[..., 0], flat[..., 1] = float(np.interp(1, table[0], table[1])), 0.0
+        want = flat.copy()
+        M.shelter(flat, land, 32.0, table)
+        self.assertTrue((flat <= want + 1e-3).all() and np.abs(flat - want).max() < 6)
+
     def flat(self, kind, props, yaw=0.0):
         import jc3proj as jp
         return {"kind": kind, "name": "w", "props": props, "world": jp.Frame((100.0, 1100.0, 200.0), yaw), "entity": {"id": "ent_x"}}

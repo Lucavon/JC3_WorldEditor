@@ -6,7 +6,8 @@ editor's / game's cache and is never read by the build (the log is the source). 
 
 RD-11 road tunnels: the heightmap step derives a tunnel stroke per bore of the layer's roads (`work/heightmap/tunnels.jsonl`, r6_track.py bores, docs/roads.md
 §6g). The build bakes them through the same log, first, then the layer's own strokes (a sculpt can reshape a portal). They are the build's, not the editor's:
-`terrain.sculpt3d.enabled` false turns off the layer's own strokes only.
+`terrain.sculpt3d.enabled` false turns off the layer's own strokes only. After them come the beds of the roads that lie on sculpted ground
+(`work/heightmap/beds.jsonl`, docs/roads.md §6h): they plane the road's strip into what the layer's strokes made.
 """
 import hashlib
 import json
@@ -30,22 +31,17 @@ def log_path(b):
     return out
 
 
-def roads_log(b):
-    """RD-11: the road tunnels' strokes of this build (steps/heightmap.tunnels), or None (no roads, no bores, the step not run yet)."""
+def logs(b):
+    """The logs the build bakes, in order: the road tunnels' strokes (RD-11, steps/heightmap.tunnels), the layer's own, the beds of the roads on
+    sculpted ground (steps/heightmap.beds). One without a stroke (no roads, no bores, the step not run yet) is left out."""
     from . import heightmap
-    p = heightmap.tunnels(b)
-    return p if os.path.isfile(p) and os.path.getsize(p) > 0 else None
+    return [p for p in (heightmap.tunnels(b), log_path(b), heightmap.beds(b)) if p and os.path.isfile(p) and os.path.getsize(p) > 0]
 
 
 def log_bytes(b):
-    """The log the build bakes: the road tunnels, then the layer's own strokes (b"" when neither has a stroke)."""
-    out = b""
-    for p in (roads_log(b), log_path(b)):
-        if p:
-            with open(p, "rb") as f:
-                data = f.read()
-            out += data if not out or out.endswith(b"\n") else b"\n" + data
-    return out
+    """The log the build bakes: `logs` as one (b"" when none has a stroke)."""
+    import sculpt_log
+    return sculpt_log.joined(logs(b))
 
 
 def records(path):
@@ -64,14 +60,13 @@ def records(path):
 
 def inspect(b):
     """(records, spec) of the layer's log, or (None, None). spec = what goes into the terrain step's stamp: strokes and the log's hash. Runs the rules."""
-    rp = roads_log(b)
-    key = os.stat(rp)[8:] if rp else None                    # (the heightmap step may write the road tunnels after an early call)
+    ps = logs(b)
+    key = [(p, os.stat(p)[8:]) for p in ps]                  # (the heightmap step may write the roads' strokes after an early call)
     if b.shared.get("sculpt3d_spec_key", key) == key and "sculpt3d_spec" in b.shared:
         return b.shared["sculpt3d_spec"]
-    src = log_path(b)
     out = (None, None)
-    if src or rp:
-        recs = (records(rp) if rp else []) + (records(src) if src else [])
+    if ps:
+        recs = [r for p in ps for r in records(p)]
         if recs and rules(b, recs):
             out = (recs, {"strokes": len(recs), "sha1": hashlib.sha1(log_bytes(b)).hexdigest()})
     b.shared["sculpt3d_spec"] = out
@@ -212,7 +207,7 @@ def refusal_errors(text, recs):
     """The terrain step's answer to a terrain_gen run whose sculpt the writer refused (quad budget, surface guards): an @issue ERROR per refused patch at its
     newest stroke (the writer names no place; the newest stroke on the patch made it most likely), and the step fails. Nothing is kept or dropped: a build
     never ships a patch other than the one the project asks for (2026-11-22, the user: the tools must not make illegal patches, nor quietly keep old
-    ones). The editor refuses such a stroke right after it is made (LiveSculpt3d checks the touched patches with this writer), so this is the last line.
+    ones). The editor takes such a stroke back as soon as this writer refuses its patches (LiveBake), so this is the last line.
     A patch a road tunnel runs through is left to tunnel_issues (the error at the road), a surface guard on a patch without strokes to the plain failure.
     Returns the failure text (None = nothing of the sculpt's to say)."""
     import worldlayout

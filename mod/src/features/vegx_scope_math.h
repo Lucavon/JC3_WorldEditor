@@ -6,7 +6,9 @@
 // entries it just appended whose patch meets a rect. So one walk (the engine's) and one overlap rule (live_veg_math::PatchMeetsBox, the
 // rule live_veg's FlagReaders uses). No rect = the whole landscape, as before. Pure: no game, no Windows; tested by mod/tests/rl_test.cpp.
 
+#include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -24,7 +26,20 @@ struct Args {
     std::vector<Rect> rects;  // empty = every loaded vegetation patch
 };
 
-constexpr size_t kMaxRects = 256;
+constexpr size_t kMaxRects = 256;     // of one command
+constexpr int kNotSampled = -1000;    // lod_of's answer for a patch map whose plants do not come from the ground: left alone
+
+// The `vegx 4` commands that cover `boxes` {x0, z0, x1, z1}, at most kMaxRects each (none for none: a vegx without a rect is the whole landscape).
+inline std::vector<std::string> Commands(const std::vector<std::array<double, 4>>& boxes) {
+    std::vector<std::string> out;
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        if (i % kMaxRects == 0) out.push_back("vegx 4");
+        char b[96];
+        snprintf(b, sizeof b, " %.1f %.1f %.1f %.1f", boxes[i][0], boxes[i][1], boxes[i][2], boxes[i][3]);
+        out.back() += b;
+    }
+    return out;
+}
 
 inline const char* Usage() { return "usage: vegx MODE (1-5) | vegx 4 X0 Z0 X1 Z1 [X0 Z0 X1 Z1 ...] (world metres: only the patches meeting them)"; }
 
@@ -63,12 +78,14 @@ inline bool Meets(const std::vector<Rect>& rs, int x, int z, int lod, double ox,
 }
 
 // E = the engine's SPatchPosition {const SPatchMap* map; int x; int z;}. Keeps, in order, the entries of [first, last) whose patch meets
-// a rect and returns the new end. lod_of(map) gives the map's LOD; an entry whose LOD is unknown (< 0) is kept (the engine meant it).
+// a rect and returns the new end. lod_of(map) gives the map's LOD; an entry whose LOD is unknown (< 0) is kept (the engine meant it), one of a
+// kNotSampled map never.
 template <class E, class LodOf>
 E* KeepMeeting(E* first, E* last, const std::vector<Rect>& rs, double ox, double oz, LodOf lod_of) {
     E* out = first;
     for (E* e = first; e != last; ++e) {
         const int lod = lod_of(e->map);
+        if (lod == kNotSampled) continue;
         if (lod < 0 || Meets(rs, e->x, e->z, lod, ox, oz)) *out++ = *e;
     }
     return out;

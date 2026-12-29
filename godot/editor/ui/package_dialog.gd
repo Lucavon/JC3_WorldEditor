@@ -15,6 +15,7 @@ const NAME_RX := "^[A-Za-z0-9][A-Za-z0-9_.\\- ]{0,63}$"  ## the mod merger's mod
 var cfg_path := CFG
 var profiles_dir := ""  ## special-mods/profiles (tests point it elsewhere); "" = the game's
 var project := ""
+var project_path := ""  ## its folder (it need not be the project that is open)
 var name_edit: LineEdit
 var author_edit: LineEdit
 var desc_edit: LineEdit
@@ -79,9 +80,10 @@ func _row(g: GridContainer, label: String, tip: String) -> LineEdit:
 	return e
 
 
-## Opens the dialog for `p_project` (its name: the default package name and file name).
-func open(p_project: String) -> void:
+## Opens the dialog for `p_project` (its name: the default package name and file name) in the folder `path`.
+func open(p_project: String, path: String = "") -> void:
 	project = p_project
+	project_path = path
 	var cf := ConfigFile.new()
 	cf.load(cfg_path)
 	name_edit.text = project
@@ -196,12 +198,7 @@ static func path_error(p: String) -> String:
 
 ## The other mods of a profile file (special-mods/profiles/<name>.json) that a map could need: not the project itself, not the live files.
 static func other_mods(profile_json: String, p_project: String) -> Array:
-	if not FileAccess.file_exists(profile_json):
-		return []
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(profile_json))
-	if not d is Dictionary or not (d as Dictionary).get("mods") is Array:
-		return []
-	return (d["mods"] as Array).filter(func(m: Variant) -> bool: return m is String and m != p_project and m != LIVE_MOD)
+	return PlayFlow.mods_of(profile_json).filter(func(m: String) -> bool: return m != p_project and m != LIVE_MOD)
 
 
 ## package.py's arguments for a build folder and the dialog's options; the result goes to json_path.

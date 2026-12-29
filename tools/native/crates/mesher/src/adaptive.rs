@@ -12,13 +12,14 @@ use crate::consts::*;
 use crate::error::{Guard, MesherError};
 use crate::lattice::{code_of, corners, dequant, deviation, max_dev, yraw, Lat};
 use crate::rim::{rim_cuts, Rims};
+use jc3_core::hash::{FxMap as HashMap, FxSet as HashSet};
 use jc3_core::fold::FoldLayer;
 use jc3_core::{ControlMesh, ControlQuad, ControlVertex, HeightSampler, PatchId};
 use jc3_surface::{base_dirs, displace, slope_dirs, sphere_code, xz_pack, Tile, MAX_QUADS, V3};
 use rayon::prelude::*;
 use std::cell::Cell;
 use std::cmp::Ordering;
-use std::collections::{BTreeSet, BinaryHeap, HashMap};
+use std::collections::{BTreeSet, BinaryHeap};
 
 /// A leaf of the quadtree: lattice column `i`, row `j`, size `n` in lattice steps (2 m each).
 pub type Q = (usize, usize, usize);
@@ -90,11 +91,13 @@ pub struct MeshParams {
     /// S3D: the texel step a sculpt quad's longest edge aims at (m; `sculpt::STEP_AIM_DEFAULT`, off for now): a tall quad on a steep face takes a larger
     /// tile. None: the tile by sphere code only (also an atlas-full vanilla patch's last resort, `kern/src/vanilla.rs`).
     pub step_aim: Option<f64>,
+    /// Over this many quads the patch's sculpt coarsens (`sculpt::SCULPT_BUDGET`; a quarter of a far patch gets its share, `far`).
+    pub sculpt_budget: usize,
 }
 
 impl MeshParams {
     pub fn new(budget: i64, tol: f64, diagonal: Diagonal, directions: Directions, tan_from: f64, tan_to: f64) -> MeshParams {
-        MeshParams { budget, tol, diagonal, directions, tan_from, tan_to, leaf_shuffle: None, step_aim: crate::sculpt::STEP_AIM_DEFAULT }
+        MeshParams { budget, tol, diagonal, directions, tan_from, tan_to, leaf_shuffle: None, step_aim: crate::sculpt::STEP_AIM_DEFAULT, sculpt_budget: crate::sculpt::SCULPT_BUDGET }
     }
 }
 
@@ -324,7 +327,7 @@ impl Work<'_> {
     fn constrain(&self) -> Constrained {
         let mut yr = self.yr0.clone();
         let mut isv = vec![false; W * W];
-        let mut edges: HashMap<(usize, usize, usize, u8), Option<Q>> = HashMap::new();
+        let mut edges: HashMap<(usize, usize, usize, u8), Option<Q>> = HashMap::default();
         for (i, j, n) in self.leaves.members() {
             for (jj, ii) in [(j, i), (j, i + n), (j + n, i), (j + n, i + n)] {
                 isv[jj * W + ii] = true;
@@ -348,7 +351,7 @@ impl Work<'_> {
         let mut ordered: Vec<_> = edges.into_iter().collect();
         // sorted(edges.items(), key=lambda e: (-e[0][2], e[0])): longest first, then the key itself
         ordered.sort_by(|a, b| b.0 .2.cmp(&a.0 .2).then(a.0.cmp(&b.0)));
-        let mut moved: HashMap<(usize, usize), Option<Q>> = HashMap::new();
+        let mut moved: HashMap<(usize, usize), Option<Q>> = HashMap::default();
         let mut chain = Vec::new();
         let mut conflicts = 0;
         for ((i, j, n, ax), owner) in ordered {
@@ -461,7 +464,7 @@ pub fn heightfield_mesh(h: &HeightSampler<'_>, patch: &Patch, p: &MeshParams) ->
         tol: p.tol,
         cap: p.budget.min(MAX_QUADS as i64),
         leaves: Leaves::new(p.leaf_shuffle),
-        cache: HashMap::new(),
+        cache: HashMap::default(),
         stats: MeshStats::default(),
         folds: h.folds,
         solid: h.solid,
@@ -548,7 +551,7 @@ pub fn heightfield_mesh(h: &HeightSampler<'_>, patch: &Patch, p: &MeshParams) ->
     };
     let mut dirs: Option<Vec<[i32; 3]>> = None;
     let mut fin: Option<Constrained> = None;
-    let mut tile_cache: HashMap<usize, Tile> = HashMap::new();
+    let mut tile_cache: HashMap<usize, Tile> = HashMap::default();
     let (mut tb, mut td, mut dd): (Vec<V3>, Vec<V3>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new());
     for rnd in 0..DIRECTION_ROUNDS {
         let c = w.settle();
@@ -627,7 +630,7 @@ pub fn heightfield_mesh(h: &HeightSampler<'_>, patch: &Patch, p: &MeshParams) ->
     let (off, rng, div) = xz_pack(9);
     let xr: Vec<i64> = g.iter().map(|&v| ((v - off) * div / rng).round_ties_even() as i64).collect();
     let mut mesh = ControlMesh { lod: 9, px: patch.id.px, pz: patch.id.pz, size: patch.id.size(), ox, oz, ..Default::default() };
-    let mut vid: HashMap<(i32, i32, i32, [i8; 3]), u32> = HashMap::new();
+    let mut vid: HashMap<(i32, i32, i32, [i8; 3]), u32> = HashMap::default();
     let mut vertex = |mesh: &mut ControlMesh, xr: i64, yr: i64, zr: i64, d: [i8; 3]| -> u32 {
         let key = (xr as i32, yr as i32, zr as i32, d);
         *vid.entry(key).or_insert_with(|| {
@@ -646,8 +649,8 @@ pub fn heightfield_mesh(h: &HeightSampler<'_>, patch: &Patch, p: &MeshParams) ->
     };
     let mut leaves: Vec<Q> = w.leaves.sorted();
     leaves.sort_by_key(|q| (q.1, q.0));
-    let mut index: HashMap<Q, u32> = HashMap::new();
-    let mut flipped: std::collections::HashSet<Q> = std::collections::HashSet::new();
+    let mut index: HashMap<Q, u32> = HashMap::default();
+    let mut flipped: HashSet<Q> = HashSet::default();
     for &(i, j, n) in &leaves {
         let corner = [(0, 0), (n, 0), (0, n), (n, n)];
         let mut v: [u32; 4] = std::array::from_fn(|k| {

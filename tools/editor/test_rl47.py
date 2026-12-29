@@ -286,8 +286,9 @@ class IslandUndo(MaterialCase, unittest.TestCase):
         self.assertEqual([k for k, st in w.states.items() if st.installed != st.base], [], "patches whose ground is not the file's")
 
 
-def fake_sync(doc):
-    """The lines game_link.run_plan sends of the reload phase (a fake link answering ok), and the skipped ones."""
+def fake_sync(doc, refuse=None):
+    """The lines game_link.run_plan sends of the reload phase (a fake link answering ok, but for lines that begin with `refuse`), and the
+    skipped ones."""
     sys.path.insert(0, os.path.join(WS, "tools"))
     import game_link
 
@@ -301,7 +302,7 @@ def fake_sync(doc):
 
         def cmd(self, line, **kw):
             self.sent.append(line)
-            return {"ok": True}
+            return {"ok": True} if refuse is None or not line.startswith(refuse) else {"ok": False, "error": "refused"}
 
         def reload_locations(self, arg, wait):
             self.sent.append("reload locations " + arg)
@@ -1073,9 +1074,10 @@ class PiecesAck(IslandScratch, unittest.TestCase):
         self.assertEqual((last.get("sent", []), last["pieces"]), ([], None), "held again: nothing to send")
 
 
-def rebuilt_roads(r, dst):
+def rebuilt_roads(r, dst, drawn=()):
     """The settle's roads location files of the binding's live curves, made by the build's own writer: r6_build.build_roads on the build's
-    spec (as `r6_build.build`, the tracks step, calls it) with each road's curve file replaced by its live curve. {game path: bytes}."""
+    spec (as `r6_build.build`, the tracks step, calls it) with each road's curve file replaced by its live curve, and the specs `drawn` of the
+    roads the build does not have. {game path: bytes}."""
     import contextlib
     import io
     import r6_build
@@ -1084,7 +1086,7 @@ def rebuilt_roads(r, dst):
     spec = read_json(os.path.join(r.build, "work", "tracks", "spec.json"))
     live = {cv["name"]: cv for cv in r.cvs}
     cfgs = []
-    for cfg in spec["roads"]:
+    for cfg in spec["roads"] + list(drawn):
         cv = live[cfg.get("entity", cfg.get("name"))]
         p = os.path.join(dst, "%s.curve.json" % cv["name"])
         with open(p, "w", encoding="utf-8") as fh:
@@ -1227,6 +1229,242 @@ class Held(HeldCase, IslandScratch, unittest.TestCase):
         w.roads_release()                                     # (the settle's order: released while it builds; the op still answers)
         place(self.build, {rel: data})
         self.assertEqual(self.held(w, registry(r))["live"], {rel: hashlib.sha1(data).hexdigest()})
+
+
+@unittest.skipUnless(os.path.exists(os.path.join(TWO_ROADS, "manifest.json")), "no build with two open roads (build/rl_inc/rp/build)")
+class Drawn(unittest.TestCase):
+    """A road drawn since the install: its pieces go to the game as objects (bundles for `lo add`), later edits as `rl set`, and the settle's
+    file, which holds them too, is the one the game shows (no reload)."""
+
+    def setUp(self):
+        self.build = scratch_build(TWO_ROADS, os.path.join(SCRATCH, "test_drawn_build"))
+        self.out = os.path.join(SCRATCH, "test_drawn")
+        shutil.rmtree(self.out, ignore_errors=True)
+        self.layer, self.ents = T.lines_of(self.build)
+        self.w = lt_live.Worker([os.path.join(self.build, "out")], True, 64)
+        self.bundles = {"dir": os.path.join(self.out, "dz"), "path": "editor/live/ptest"}
+        self.stroke = 0
+        self.assertIsNone(self.op(self.ents, [])["settle"])
+        a = next(e for e in self.ents if e["name"] == "road")
+        self.new = copy.deepcopy(a)
+        self.new.update(id="ent_drawn", name="drawn")
+        self.new["props"].pop("junctions", None)
+        for p in self.new["props"]["points"]:
+            p[2] += 40.0
+
+    def op(self, ents, changed, **kw):
+        self.stroke += 1
+        kw.setdefault("bundles", self.bundles)
+        return self.w.roads_op(dict({"op": "roads", "build": self.build, "layer": self.layer, "entities": copy.deepcopy(ents), "changed": changed,
+                                     "stroke": self.stroke, "out": self.out}, **kw))
+
+    def objects(self, rep):
+        """{oid: node} of the objects the reply's bundles make, read as the game reads them (one .epe entry named like its .ee)."""
+        import objects_map
+        import rtpc
+        got = {}
+        for b in rep["objects"]["add"]:
+            with open(os.path.join(self.bundles["dir"], *b["bundle"].split("/")), "rb") as fh:
+                parts = lt_live.bundle_parts(fh.read())
+            self.assertEqual([p[0] for p in parts], [b["bundle"][:-3] + ".epe"])
+            nodes = rtpc.parse(parts[0][1]).children
+            self.assertEqual(sorted(b["oids"]), sorted(objects_map.oid_hex(n) for n in nodes))
+            self.assertEqual({b["loc"]}, {self.w.roads.loc_cfg["location"]})
+            got.update({objects_map.oid_hex(n): n for n in nodes})
+        return got
+
+    def cfg(self, e):
+        from steps import tracks
+        b, cs, _ = self.w.roads.specs(lt_live.saved_types([e]))
+        return [tracks.road_cfg(b, f, cv, cp) for f, cv, cp in cs]
+
+    def settled(self, e):
+        """The settle's roads file with the drawn road `e`, in the build folder; `roads_held`'s answer to a game that did what it was sent."""
+        files = rebuilt_roads(self.w.roads, os.path.join(SCRATCH, "test_drawn_new"), self.cfg(e))
+        self.old = {rel: self.w.roads.raw[rel[:-3]] for rel in files}
+        place(self.build, files)
+        r = self.w.roads
+        st = {o: {"live": r.held[o]["crc"], "kept": r.held[o]["crc"] if o not in r.added or r.held[o]["crc"] != r.added[o]["crc"] else None}
+              for o in r.road_of}
+        return files, lambda **more: self.w.roads_held({"build": self.build, "status": dict({"ok": True}, **dict(st, **more))}), st
+
+    def test_drawn_edited_settled(self):
+        import rtpc
+        r = self.w.roads
+        rep = self.op(self.ents + [self.new], ["ent_drawn"], preview=True)
+        self.assertEqual((rep["settle"], rep["objects"] if "objects" in rep else None, r.added), (None, None, {}), "a preview makes no object")
+        rep = self.op(self.ents + [self.new], ["ent_drawn"])
+        self.assertIsNone(rep["settle"], rep)
+        self.assertTrue(rep["payloads"] and rep["material_pending"] and rep["pieces"] is None, "its bed and its material as any edit's")
+        self.assertIsNone(rep["graph"], "traffic comes with the settle's graph")
+        self.assertEqual(rep["objects"]["rm"], [])
+        got = self.objects(rep)
+        files, held, _ = self.settled(self.new)
+        rel, data = next(iter(files.items()))
+        blo = next(d for n, d, _ in lt_live.bundle_parts(data) if n.endswith(".blo"))
+        import objects_map
+        built = {objects_map.oid_hex(n): n for n in rtpc.parse(blo).children}
+        for oid, n in got.items():
+            self.assertEqual((n.name, n.props), (built[oid].name, built[oid].props), "the object the build writes")
+        h = held()
+        self.assertEqual((list(h["live"]), h["reload"]), ([rel], {}), "the settle's file is what the game shows")
+        oid = next(iter(got))
+        for label, more, why in (("not in the game", {oid: {"live": None, "kept": None}}, "does not confirm"),
+                                 ("another curve", {oid: {"live": "00000000", "kept": None}}, "does not confirm")):
+            self.assertIn(why, held(**more)["reload"][rel], label)
+        place(self.build, self.old)                           # (the settle did not go through: the installed build again)
+        # a point moved: `rl set` on the live objects, against the bundle's values (what a stream-in brings back)
+        ed = copy.deepcopy(self.new)
+        ed["props"]["points"][0][0] += 6.0
+        rep = self.op(self.ents + [ed], ["ent_drawn"])
+        self.assertTrue(rep["pieces"] and rep["objects"] is None, rep)
+        with open(rep["pieces"], "rb") as fh:
+            _, ps = lt_live.read_pieces(fh.read())
+        self.assertEqual({p["oid"]: p["file_crc"] for p in ps}, {p["oid"]: r.added[p["oid"]]["crc"] for p in ps})
+        place(self.build, files)
+        self.assertIn("other values", held()["reload"][rel], "the file holds the road as it was")
+        _, held, _ = self.settled(ed)
+        self.assertEqual(held()["reload"], {})
+        # the settle's file without it (drawn while it built)
+        bump_array(next(o for o in built if o not in got))(root := rtpc.parse(blo))
+        root.children = [c for c in root.children if objects_map.oid_hex(c) not in got]
+        place(self.build, {rel: with_blo(data, rel[:-3], lambda r_: setattr(r_, "children", root.children))})
+        self.assertIn("drawn since", held()["reload"][rel])
+
+    def test_shape_flags_and_undo(self):
+        r = self.w.roads
+        n0 = len(self.op(self.ents + [self.new], ["ent_drawn"])["objects"]["add"][0]["oids"])
+        same = self.op(self.ents + [self.new], ["ent_drawn"])
+        self.assertEqual((same["pieces"], same["objects"], same["payloads"]), (None, None, []), "sent again: nothing to do")
+        more = copy.deepcopy(self.new)
+        more["props"]["segments"] = n0 + 1
+        rep = self.op(self.ents + [more], ["ent_drawn"])
+        self.assertIsNone(rep["settle"], rep)
+        self.assertEqual((len(rep["objects"]["add"][0]["oids"]), rep["objects"]["rm"]), (1, []), "one more piece: one more object")
+        rep = self.op(self.ents + [self.new], ["ent_drawn"])
+        self.assertEqual((rep["objects"]["add"], len(rep["objects"]["rm"])), ([], 1))
+        for k, v in (("preset", next(p for p in ("Asphalt 1 Lane: Randomized", "Asphalt 2 Lanes") if p != self.new["props"].get("preset"))), ("no_traffic", True)):
+            more = copy.deepcopy(self.new)
+            more["props"][k] = v
+            rep = self.op(self.ents + [more], ["ent_drawn"])
+            self.assertEqual((rep["settle"], len(rep["objects"]["add"][0]["oids"])), (None, n0), "%s: every piece is made again" % k)
+        named = dict(copy.deepcopy(more), name="other_name")
+        rep = self.op(self.ents + [named], ["ent_drawn"])
+        self.assertEqual((len(rep["objects"]["add"][0]["oids"]), rep["objects"]["rm"], {a["road"] for a in r.added.values()}), (n0, [], {"other_name"}),
+                         "renamed: the same ids, other names")
+        gone = sorted(r.added)
+        rep = self.op(self.ents, ["ent_drawn"], preview=True)
+        self.assertEqual((rep["settle"], sorted(r.added)), (None, gone))
+        rep = self.op(self.ents, ["ent_drawn"])
+        self.assertEqual((rep["objects"], r.added, r.live_corridors), ({"rm": gone, "rows": [], "new": [], "add": []}, {}, {}), "taken back: the build's state again")
+        self.assertTrue(rep["payloads"], "its bed goes")
+        self.assertFalse(any(np.any(t) for t in self.w.tiles.values()), "the ground is the installed one")
+
+    def test_join_ack_and_refusals(self):
+        r = self.w.roads
+        a = next(e for e in self.ents if e["name"] == "road")
+        j = copy.deepcopy(self.new)
+        j["props"]["points"][0] = list(a["props"]["points"][-1])
+        j["props"]["junctions"] = [{"at": "start", "to": {"road": "road", "point": len(a["props"]["points"]) - 1}}]
+        rep = self.op(self.ents + [j], ["ent_drawn"])
+        self.assertEqual((rep["settle"], rep["later"]), (None, "a junction was added"), "joined to a road of the build: the surface now, the junction later")
+        self.assertTrue(rep["objects"]["add"])
+        oids = rep["objects"]["add"][0]["oids"]
+        self.assertEqual(self.w.roads_ack(oids), {"ok": True, "unsure": len(oids)})
+        rep = self.op(self.ents + [j], [])
+        self.assertEqual(sorted(rep["objects"]["add"][0]["oids"]), sorted(oids), "not in the game: made again")
+        self.assertFalse(r.unsure or r.resend)
+        # another road moves: the drawn one stays, and the graph of the built ones can be written
+        ed = copy.deepcopy(self.ents)
+        b = next(e for e in ed if e["name"] == "road_2")
+        b["props"]["points"][0][0] += 4.0
+        rep = self.op(ed + [j], [b["id"]])
+        self.assertTrue(rep["settle"] is None and rep["pieces"] and rep["objects"] is None, rep)
+        self.assertEqual(rep["graph"], "reload")
+        self.assertIsNone(self.w.roads_graph({"op": "roads_graph", "out": self.out, "stroke": 9})["settle"])
+        # what does not follow live
+        rep = self.op(ed + [j], [], bundles=None)
+        self.assertNotIn("added, removed", rep["settle"] or "", "nothing new to make")
+        self.assertIn("added, removed", self.op(ed + [j, dict(self.new, id="ent_3", name="third")], ["ent_3"], bundles=None)["settle"])
+        self.assertIn("added, removed", self.op([e for e in ed if e["name"] != "road_2"] + [j], [b["id"]])["settle"], "a road of the build is gone")
+        self.assertEqual({x["road"] for x in r.added.values()}, {"drawn"}, "refused: nothing changed")
+
+    def test_first_road(self):
+        """A layer without a road in the installed build: the game has no roads location, the pieces stand in a live one until the settle."""
+        import glob
+        import propfile
+        import r6_build
+        import rtpc
+        hdir = os.path.join(self.build, "work", "heightmap")
+        for f in glob.glob(os.path.join(hdir, "*.curve.json")) + [os.path.join(hdir, "curves.txt"), os.path.join(self.build, "work", "tracks", "spec.json")]:
+            if os.path.exists(f):
+                os.remove(f)
+        loc_cfg = self.w.roads.loc_cfg
+        loc, idx = loc_cfg["location"], os.path.join(self.build, "out", *loc_cfg["index"].split("/"))
+        with open(idx, "rb") as fh:
+            node = propfile.Reader(fh.read()).node()
+        del node["children"][r6_build.HX(loc)]
+        with open(idx + ".new", "wb") as fh:
+            fh.write(propfile.write_node(node))
+        os.replace(idx + ".new", idx)
+        self.w = lt_live.Worker([os.path.join(self.build, "out")], True, 64)
+        rep = self.op([self.new], ["ent_drawn"], bundles=None)
+        self.assertIn("added, removed", rep["settle"])
+        rep = self.op([self.new], ["ent_drawn"])
+        r = self.w.roads
+        self.assertIsNone(rep["settle"], rep)
+        self.assertEqual(r.built, set())
+        self.assertEqual((r.loc_cfg["location"], r.loc_cfg["index"]), (loc, loc_cfg["index"]), "where the settle puts it")
+        new, = rep["objects"]["new"]
+        self.assertIn("/jc3mod_live/", new["title"])
+        self.assertEqual([(b["loc"], b["stand_in"]) for b in rep["objects"]["add"]], [(new["title"], True)])
+        with open(new["file"], "rb") as fh:
+            (name, blo, _), = lt_live.bundle_parts(fh.read())
+        self.assertEqual((name, rtpc.parse(blo).children), (new["title"] + ".blo", []), "an empty location")
+        with open(new["locadd"], "rb") as fh:
+            row, = propfile.Reader(fh.read()).node()["children"].values()
+        import objects_place
+        lo, hi = objects_place.row_values(row)[:2]
+        P = np.array([p for p in next(cv for cv in r.cvs if cv["name"] == "drawn")["points"]], float)
+        self.assertTrue((lo[[0, 2]] <= P[:, [0, 2]].min(0)).all() and (hi[[0, 2]] >= P[:, [0, 2]].max(0)).all(), "its row holds the road")
+        second = copy.deepcopy(self.new)
+        second.update(id="ent_2", name="second")
+        for p in second["props"]["points"]:
+            p[2] += 400.0
+        rep = self.op([self.new, second], ["ent_2"])
+        self.assertEqual((rep["objects"]["new"], {b["loc"] for b in rep["objects"]["add"]}), ([], {new["title"]}), "the same live location again")
+        self.assertEqual([x["title"] for x in rep["objects"]["rows"]], [new["title"]], "and its row grows")
+        rep = self.op([], ["ent_drawn", "ent_2"])
+        self.assertEqual((rep["settle"], r.added), (None, {}))
+        import sync_plan
+        saved = sync_plan.DLL_PROBE, sync_plan.RESTREAM_PROBE
+        sync_plan.DLL_PROBE, sync_plan.RESTREAM_PROBE = (lambda cmd: True), (lambda: False)
+        try:
+            doc = sync_plan.plan(self.build, self.build, out_dir=os.path.join(self.out, "plan"), stand_ins=[new["title"]])
+        finally:
+            sync_plan.DLL_PROBE, sync_plan.RESTREAM_PROBE = saved
+        self.assertEqual([c["cmd"] for c in doc["commands"]], ["lo rm tag=%s handover" % new["title"], "world locenable %s 0" % new["title"]])
+        self.assertEqual(fake_sync(doc, refuse="lo rm")[0], [c["cmd"] for c in doc["commands"]], "nothing there any more: the plan goes on")
+        self.assertLessEqual(len("tag=" + new["title"]), 64, "a tag the mod takes (live_locations_math.h)")
+
+    def test_rows_grow_with_the_road(self):
+        r = self.w.roads
+        far = copy.deepcopy(self.new)
+        rep = self.op(self.ents + [far], ["ent_drawn"])
+        import objects_place
+        lo, hi = objects_place.row_values(r.row(r.loc_cfg["location"]))[:2]
+        for row in rep["objects"]["rows"]:
+            self.assertTrue((np.array(row["lo"]) <= lo + 0.01).all() and (np.array(row["hi"]) >= hi - 0.01).all(), "never smaller than the built row")
+        for p in far["props"]["points"]:
+            p[2] += 900.0
+        rep = self.op(self.ents + [far], ["ent_drawn"])
+        self.assertIsNone(rep["settle"], rep)
+        z = [q[2] for q in next(cv for cv in r.cvs if cv["name"] == "drawn")["points"]]
+        row, = rep["objects"]["rows"]
+        self.assertTrue(rep["pieces"] and not rep["objects"]["add"], "the same objects, moved")
+        self.assertTrue(row["lo"][2] <= min(lo[2], *z) and row["hi"][2] >= max(z), "the location streams where the road is")
+        self.assertGreater(row["near"], (row["hi"][2] - row["lo"][2]) / 2)
+        self.assertIsNone(self.op(self.ents + [far], ["ent_drawn"])["objects"], "told once")
 
 
 @unittest.skipUnless(ISLAND is not None, "no island build with its LOD 9 pass (build/hm_island or build/rl47/island)")

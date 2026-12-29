@@ -40,6 +40,8 @@ func _run() -> void:
 	test_catalogue()
 	test_prefabs()
 	test_add()
+	test_roads()
+	test_road_on_rock()
 	EditorTeardown.run()
 	print("%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)
@@ -70,6 +72,8 @@ func test_catalogue() -> void:
 	var p := make()
 	var cats := p.matches("", "", false, "")
 	check(cats.size() > 50 and cats.all(func(e: Dictionary) -> bool: return e.get("kind") == "cat"), "the default view is categories first (%d rows)" % cats.size())
+	check(cats[0]["v"] == "cat:roads", "roads before the model categories")
+	cats = cats.slice(1)
 	check(int(cats[0]["uses"]) >= int(cats[1]["uses"]) and str(cats[0]["v"]).begins_with("cat:"), "most used category first: %s" % str(cats[0]["label"]))
 	var first_cat := str(cats[0]["v"]).trim_prefix("cat:")
 	var in_cat := p.matches("", first_cat, false, "")
@@ -129,6 +133,143 @@ func test_catalogue() -> void:
 	else:
 		check(GamePlace.mosaic("models/none.lod") == "-", "no thumbnail: '-'")
 	check(GamePlace.enc("a b|c%") == "a%20b%7Cc%25", "text is percent-encoded: %s" % GamePlace.enc("a b|c%"))
+	p.release()
+
+
+## A click of the game's placer while a road is drawn, as its `place` event brings it.
+func click(p: TestPlace, x: float, y: float, z: float, preset := "Asphalt 2 Lanes") -> void:
+	p._on_event({"ev": "place", "act": "add", "kind": "road", "key": "road:" + preset, "items": [{"pos": [x, y, z], "yaw": 0.0, "hit": [x, y, z], "kind": "terrain"}]})
+
+
+func make_roads() -> TestPlace:
+	var p := make()
+	p.setup(p.ctx, null)
+	p._on_event({"ev": "place", "act": "pick", "key": "road:Asphalt 2 Lanes"})
+	p._on_event({"ev": "place", "act": "state", "on": 1})
+	return p
+
+
+func last_line(p: TestPlace) -> String:
+	var l: Array = p.sent.filter(func(s: String) -> bool: return s.begins_with("place line"))
+	return l[l.size() - 1] if not l.is_empty() else ""
+
+
+func test_roads() -> void:
+	print("drawing a road in the game: every click a point, every point an undo step")
+	var p := make_roads()
+	var d := p.ctx.doc
+	if ModelCatalog.available():
+		check(p.matches("", "", false, "").any(func(e: Dictionary) -> bool: return e["label"] == "Roads"), "Roads is a category of the selector")
+		check(p.matches("", "roads", false, "").size() == GamePlace.road_entries().size(), "its page lists every road type")
+		check(p.matches("highway", "", false, "").any(func(e: Dictionary) -> bool: return e.get("kind") == "road"), "a search finds a road type too")
+	check(GamePlace.road_entries().size() >= 10 and p.token(GamePlace.road_entries()[0]).split("|")[7] == "road", "a token of kind road")
+	check(not p.entry_of("road:Asphalt 2 Lanes").is_empty(), "a road type is an entry of its own (recent picks)")
+	click(p, 1100, 1060, 2100)
+	check(d.ids_of_kind("road").is_empty() and last_line(p) == "place line 1100.00 1060.00 2100.00", "the first click is no road yet, the game shows the point")
+	click(p, 1200, 1061, 2100)
+	var id: String = d.ids_of_kind("road")[0] if d.ids_of_kind("road").size() == 1 else ""
+	check(id != "", "the second click makes the road")
+	if id == "":
+		return
+	var pr: Dictionary = d.get_entity(id).props
+	check(pr["preset"] == "Asphalt 2 Lanes" and pr["terrain"] == "follow" and pr["closed"] == false, "the picked type, following the ground, open")
+	check(p.ctx.selection.primary == id, "the new road is selected (its handles show in the game)")
+	check(last_line(p) == "place line 1100.00 1060.00 2100.00 1200.00 1061.00 2100.00", "the line has both points: %s" % last_line(p))
+	check(not pr.has("pins"), "no 3D sculpt: no pins")
+	for x in [1500, 1800, 2100]:
+		click(p, x, 1062, 2100)
+	check((d.get_entity(id).props["points"] as Array).size() == 5 and int(d.get_entity(id).props["segments"]) == 4, "three more points, the segments grow with the length (%s)" % str(d.get_entity(id).props["segments"]))
+	var sc := d.scope_of(id)
+	d.undo(sc)
+	check((d.get_entity(id).props["points"] as Array).size() == 4 and int(d.get_entity(id).props["segments"]) == 3, "one undo = one click")
+	check(last_line(p).split(" ").size() == 2 + 3 * 4, "the game's line follows the undo")
+	d.redo(sc)
+	p._on_event({"ev": "place", "act": "back"})
+	check((d.get_entity(id).props["points"] as Array).size() == 4, "Backspace takes the last point away")
+	for i in 3:
+		d.undo(sc)
+	d.undo(sc)
+	d.undo(sc)
+	check(not d.has_entity(id) and last_line(p) == "place line 1100.00 1060.00 2100.00", "undone to before the second click: the first point is still there (%s)" % last_line(p))
+	click(p, 1150, 1060, 2200)
+	check(d.ids_of_kind("road").size() == 1, "and the next click makes a road again")
+	id = d.ids_of_kind("road")[0]
+	p.sent.clear()
+	click(p, 1150.3, 1060, 2200)
+	check(p.sent == ["place end"], "a double click ends the line: %s" % str(p.sent))
+	p._on_event({"ev": "place", "act": "state", "on": 0})
+	check(not p.draw.active() and "place line" in p.sent and p.sent.any(func(s: String) -> bool: return s.begins_with("place notice Road drawn")), "the line goes, the game says when the surface comes")
+	check((d.get_entity(id).props["points"] as Array).size() == 2, "no point from the double click")
+	# joins and a loop
+	p._on_event({"ev": "place", "act": "pick", "key": "road:Highway 4 Lanes"})
+	click(p, 1152, 1060, 2202, "Highway 4 Lanes")
+	click(p, 1300, 1060, 2300, "Highway 4 Lanes")
+	var two: String = d.ids_of_kind("road").filter(func(i: String) -> bool: return i != id)[0]
+	var js := Junctions.entries(d, two)
+	check(js.size() == 1 and js[0]["at"] == "start" and js[0]["to"]["road"] == d.get_entity(id).props["name"], "a first click on another road's end joins it: %s" % str(js))
+	check(Curves.world_points(d, two)[0].distance_to(Vector2(1150, 2200)) < 0.01, "and lies on it")
+	click(p, 1400, 1060, 2100, "Highway 4 Lanes")
+	p.sent.clear()
+	click(p, 1151, 1060, 2201, "Highway 4 Lanes")
+	check(Curves.is_closed(d, two) and (d.get_entity(two).props["points"] as Array).size() == 3 and "place end" in p.sent and Junctions.entries(d, two).is_empty(),
+		"a click on its own first point closes the loop (no ends, no joins)")
+	# refusals
+	var p2 := make_roads()
+	click(p2, 1100, 1060, 2100)
+	p2.sent.clear()
+	p2._on_event({"ev": "place", "act": "state", "on": 0})
+	check(p2.ctx.doc.ids_of_kind("road").is_empty() and p2.sent.any(func(s: String) -> bool: return s.contains("at least 2 points")), "one point only: said, nothing made")
+	var p3 := make_roads()
+	p3.ctx.doc.frozen = true
+	p3.sent.clear()
+	click(p3, 1100, 1060, 2100)
+	check(p3.draw.line().is_empty() and p3.sent.any(func(s: String) -> bool: return s.begins_with("place notice Busy")), "a frozen document refuses and says so")
+	for q: TestPlace in [p, p2, p3]:
+		q.release()
+
+
+func test_road_on_rock() -> void:
+	print("a road drawn on sculpted rock keeps the level that was clicked")
+	var p := make_roads()
+	var d := p.ctx.doc
+	var st := Sculpt3dStore.of(d, "L", "")
+	st.append({"n": 1, "v": 1, "vs": 0.5, "tool": "extrude", "shape": "capsule", "falloff": "smooth", "r": 14.0, "s": 1.0, "hard": 0.8, "param": 0.0,
+		"bbox": [1086.0, 2086.0, 1314.0, 2114.0], "dabs": [[1100.0, 1080.0, 2100.0, 0.0, 1.0, 0.0], [1300.0, 1080.0, 2100.0, 0.0, 1.0, 0.0]]}, true)
+	click(p, 1110, 1094, 2100)
+	click(p, 1200, 1093, 2100)
+	click(p, 1280, 1092, 2100)
+	click(p, 1700, 1050, 2100)
+	var id: String = d.ids_of_kind("road")[0]
+	var at := func(i: int) -> Array: return (d.get_entity(id).props["pins"][i] as Array) if d.get_entity(id).props["pins"][i] is Array else [d.get_entity(id).props["pins"][i].x, d.get_entity(id).props["pins"][i].y, d.get_entity(id).props["pins"][i].z]
+	check((d.get_entity(id).props.get("pins", []) as Array).size() == 3, "the three points on the rock are pinned, the one on the land is not: %s" % str(d.get_entity(id).props.get("pins")))
+	check(absf(float(at.call(1)[1]) - 1093.0) < 0.01 and absf(float(at.call(1)[0]) - 200.0) < 0.01, "in the road's own frame: %s" % str(at.call(1)))
+	d.undo(d.scope_of(id))
+	d.undo(d.scope_of(id))
+	check((d.get_entity(id).props["pins"] as Array).size() == 2, "an undo takes the pin with its point")
+	# a drag of the point in the game: the new level; a move on the map: no level any more
+	var lr := LiveRoads.new()
+	lr.ctx = p.ctx
+	lr.game_edit({"ev": "rl_edit", "phase": "end", "op": "move", "road": id, "index": 1, "pos": [1210.0, 1093.0, 2105.0], "ground": 1066.0, "vertical": false, "drag": 1})
+	check((d.get_entity(id).props["pins"] as Array).size() == 2 and absf(float(at.call(1)[1]) - 1066.0) < 0.01, "a point dragged in the game is pinned where the cursor met the ground: %s" % str(d.get_entity(id).props["pins"]))
+	PointEdits.move(d, id, 1, Vector2(1230, 2100))
+	check((d.get_entity(id).props["pins"] as Array).size() == 1, "moved on the map: its pin goes, the other stays")
+	PointEdits.move(d, id, 0, Vector2(1120, 2100))
+	check(not d.get_entity(id).props.has("pins"), "the last one goes with the key")
+	d.set_property(id, "terrain", "graded")
+	PointEdits.pin(d, id, 0, 1094.0)
+	check(not d.get_entity(id).props.has("pins"), "a graded road has its own heights: no pin")
+	# a stroke near a road sends it again
+	lr.enabled = true
+	lr._scan()
+	lr.dirty.clear()
+	st.append({"n": 2, "v": 1, "vs": 0.5, "tool": "dig", "shape": "capsule", "falloff": "smooth", "r": 5.0, "s": 1.0, "hard": 0.0, "param": 0.0,
+		"bbox": [1150.0, 2080.0, 1160.0, 2090.0], "dabs": [[1155.0, 1080.0, 2085.0, 0.0, 1.0, 0.0]]}, true)
+	check(lr.dirty.get("L", {}).has(id), "a 3D stroke beside the road: the road goes out again")
+	lr.dirty.clear()
+	st.append({"n": 3, "v": 1, "vs": 0.5, "tool": "dig", "shape": "capsule", "falloff": "smooth", "r": 5.0, "s": 1.0, "hard": 0.0, "param": 0.0,
+		"bbox": [1150.0, 2580.0, 1160.0, 2590.0], "dabs": [[1155.0, 1080.0, 2585.0, 0.0, 1.0, 0.0]]}, true)
+	check(lr.dirty.is_empty(), "one 480 m away does not")
+	lr.free()
 	p.release()
 
 

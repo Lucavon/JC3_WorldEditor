@@ -401,6 +401,20 @@ func height_at(w: Vector2) -> float:
 	return src.composite(n, store.sample(n)) if src.has_node(n) else NAN
 
 
+## The ground's slope in degrees at the node nearest to a world point (0 at the extent's border), NAN where height_at is.
+func slope_at(w: Vector2) -> float:
+	if src == null:
+		return NAN
+	var n := store.node_of(w)
+	if not src.has_node(n):
+		return NAN
+	var gx := src.composite(n + Vector2i(1, 0), store.sample(n + Vector2i(1, 0))) - src.composite(n - Vector2i(1, 0),
+		store.sample(n - Vector2i(1, 0))) if n.x > 0 and n.x < src.cols - 1 else 0.0
+	var gz := src.composite(n + Vector2i(0, 1), store.sample(n + Vector2i(0, 1))) - src.composite(n - Vector2i(0, 1),
+		store.sample(n - Vector2i(0, 1))) if n.y > 0 and n.y < src.rows - 1 else 0.0
+	return rad_to_deg(atan(Vector2(gx, gz).length() / (2.0 * TileStore.STEP)))
+
+
 func locked_at(w: Vector2) -> int:
 	if _locked == null:
 		return 0
@@ -417,12 +431,7 @@ func readout(w: Vector2) -> String:
 	if not src.has_node(n):
 		return "outside the island"
 	var h := src.composite(n, store.sample(n))
-	var gx := src.composite(n + Vector2i(1, 0), store.sample(n + Vector2i(1, 0))) - src.composite(n - Vector2i(1, 0),
-		store.sample(n - Vector2i(1, 0))) if n.x > 0 and n.x < src.cols - 1 else 0.0
-	var gz := src.composite(n + Vector2i(0, 1), store.sample(n + Vector2i(0, 1))) - src.composite(n - Vector2i(0, 1),
-		store.sample(n - Vector2i(0, 1))) if n.y > 0 and n.y < src.rows - 1 else 0.0
-	var slope := rad_to_deg(atan(Vector2(gx, gz).length() / (2.0 * TileStore.STEP)))
-	var parts := ["height %.1f m" % h, "slope %d°" % roundi(slope), "delta %+.1f m" % store.sample(n)]
+	var parts := ["height %.1f m" % h, "slope %d°" % roundi(slope_at(w)), "delta %+.1f m" % store.sample(n)]
 	var lk := locked_at(w)
 	if lk & LOCK_PAD:
 		parts.append("pad")

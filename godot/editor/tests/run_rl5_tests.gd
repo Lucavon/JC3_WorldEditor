@@ -67,6 +67,9 @@ var veg_acks: Array = []  # the block rows of every `veg_ack` the stub worker go
 var w_veg_rest := false
 var w_veg_fail := false
 var w_veg_settle = null  # a released worker answers `settle`
+var w_objects = null  # `objects` of every final roads reply (a road the build does not have)
+var lo_add_reply := {"ok": true, "added": 2, "regs": []}  # the game's answer to `lo add`
+var rl_status_of := {}  # ... to `rl status OID...`
 var w_junctions_settle: Array = []  # `junctions_settle` of every roads reply
 
 
@@ -184,6 +187,8 @@ func _run() -> void:
 	await test_session_trace()
 	await test_settle_stops()
 	await test_held()
+	await test_new_road()
+	await test_deleted_road()
 	await test_veg()
 	await test_ui()
 	print("%d checks, %d failed" % [checks, fails])
@@ -294,6 +299,9 @@ func reset_stub() -> void:
 	w_veg_fail = false
 	w_veg_settle = null
 	w_junctions_settle = []
+	w_objects = null
+	lo_add_reply = {"ok": true, "added": 2, "regs": []}
+	rl_status_of = {}
 	lt_stale = {"ground": 0, "material": 0}
 	stale_seen = []
 
@@ -366,6 +374,7 @@ func _worker(req: Dictionary) -> Dictionary:
 		var g := FileAccess.open(lp, FileAccess.WRITE)
 		g.store_string("LTP1")
 		g.close()
+		rep["objects"] = w_objects
 		rep["payloads"] = [{"x": 8, "z": 40, "path": lp, "ms": 20.0}]
 		rep["issues"] = [{"severity": "error", "rule": "FLAT", "kind": "road", "entity": "ra", "name": "A", "msg": "A is not flat there", "pos": [50.0, 0.0],
 			"runs": [[[40.0, 0.0], [60.0, 0.0]]], "segments": [0], "nodes": [1], "also": false}]
@@ -391,6 +400,10 @@ func _game(cmd: String) -> Dictionary:
 		return {"ok": true, "sha1": sha1_of(cmd.trim_prefix("rl graph ")), "ms": 4.0}
 	if cmd == "rl status":
 		return rl_status_reply
+	if cmd.begins_with("rl status "):
+		return {"ok": true}.merged(rl_status_of)
+	if cmd.begins_with("lo add "):
+		return lo_add_reply
 	if cmd == "veg persist list":
 		return _game_veg_list()
 	if cmd.begins_with("veg set "):
@@ -927,6 +940,203 @@ func test_held() -> void:
 
 	check(not PlayFlow.before_plan(null, "bd", {"args": []}, []).is_valid(), "no map (no road service): the plan job has no such step")
 
+
+## A bundle of two pieces as the worker names it (its file exists).
+func bundle(n: int, loc: String, stand_in := false) -> Dictionary:
+	var file := outd.path_join("roads_%d.ee" % n)
+	FileAccess.open(file, FileAccess.WRITE).store_string("SARC")
+	return {"loc": loc, "bundle": "editor/live/p0/roads_%d.ee" % n, "file": file, "oids": ["aa%010d" % n, "bb%010d" % n], "stand_in": stand_in}
+
+
+func test_new_road() -> void:
+	print("A new road shows its surface at once: its pieces are made in the game as objects (`lo add`), before the settle")
+	await fresh()
+	lr.dropzone = _tmp().path_join("dropzone")
+	const LOC := "locations/world_locations/jc3mod_island/island_roads"
+	var b1 := bundle(1, LOC)
+	w_objects = {"rm": [], "rows": [{"title": LOC, "lo": [0.0, 1.0, 2.0], "hi": [10.0, 11.0, 12.5], "near": 600.0, "far": 1100.0, "built": true}], "new": [], "add": [b1]}
+	worker_no_pieces = true
+	doc.begin_interaction("Draw road")
+	var id: String = doc.add_entity("road", "ent_island", {"name": "New", "closed": false, "segments": 1, "points": [[0.0, 10.0, 200.0], [100.0, 10.0, 200.0]]})
+	doc.end_interaction()
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(await until(func() -> bool: return lr.state() == "applied"), "the round ends applied: " + lr.chip_text())
+	var req: Dictionary = roads_reqs(false)[-1]
+	check(req["changed"] == [id] and req["bundles"] == {"dir": lr.dropzone, "path": LiveSpawn.bundle_folder(doc)}, "the final request says where the game reads new pieces from: " + str(req.get("bundles")))
+	var i := line_index("lt apply ")
+	var j := line_index("world locbox ", i)
+	var k := line_index("lo add ", j)
+	check(i >= 0 and j > i and k > j, "the ground, then the location's extent, then the pieces (%d, %d, %d)" % [i, j, k])
+	check(stub.lines[j] == "world locbox %s 0.00 1.00 2.00 10.00 11.00 12.50 600.0 1100.0" % LOC, str(stub.lines[j]))
+	check(stub.lines[k] == "lo add %s %s keep replace each tag=live_roads" % [LOC, b1["bundle"]], str(stub.lines[k]))
+	check(not FileAccess.file_exists(str(b1["file"])), "the bundle was consumed")
+	check(lr.objects.size() == 2 and lr.chip_text().begins_with("Live roads: road live") and "New road: 2 pieces made" in lr.chip_tooltip(), lr.chip_text() + " / " + lr.chip_tooltip())
+	check(lt.settle_pending, "the files follow with the settle")
+
+	print("  the settle asks what the game shows of them; the sync's files take over")
+	rl_status_reply = {"ok": true, "0123456789ab": {"live": "dd4dd119", "kept": "dd4dd119"}}
+	rl_status_of = {"aa0000000001": {"live": "11111111", "kept": null}, "bb0000000001": {"live": "22222222", "kept": null}}
+	held_reply = {"ok": true, "live": {LOC + ".nl": "cd".repeat(20)}, "reload": {}}
+	var seen: Array = []
+	lr.ask_held("C:/build/x", func() -> void: seen.append(true))
+	check(await until(func() -> bool: return seen.size() == 1), "answered")
+	var st: Dictionary = wk.ops("roads_held")[-1]["status"]
+	check(st == ({"ok": true, "0123456789ab": {"live": "dd4dd119", "kept": "dd4dd119"}} as Dictionary).merged(rl_status_of), "the worker hears of the kept edits and of every made piece: " + str(st))
+
+	print("  an edit that has no live part for a road of the build makes a new road's pieces again; removed: they go")
+	var n: int = roads_reqs(false).size()
+	doc.set_property(id, "wear_seed", 7)
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(await until(func() -> bool: return roads_reqs(false).size() == n + 1) and roads_reqs(false)[-1]["changed"] == [id], "its wear seed: a final request")
+	await until(func() -> bool: return lr.state() == "applied")
+	n = roads_reqs(false).size()
+	doc.set_property("ra", "wear_seed", 7)
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(roads_reqs(false).size() == n, "a built road's: only the settle")
+	w_objects = {"rm": b1["oids"], "rows": [], "new": [], "add": []}
+	doc.remove_entity(id)
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(await until(func() -> bool: return line_index("lo rm aa") >= 0), "removed: `lo rm` of its pieces")
+	check(last_line("lo rm") == "lo rm " + " ".join(PackedStringArray(b1["oids"])), last_line("lo rm"))
+	check(await until(func() -> bool: return lr.objects.is_empty()), "nothing of it is left")
+	await until(func() -> bool: return lr.state() == "applied")
+
+	print("  the game does not make them")
+	doc.undo("layer:ent_island")
+	w_objects = {"rm": [], "rows": [], "new": [], "add": [bundle(2, LOC)]}
+	lo_add_reply = {"ok": false, "error": "lo add: unknown option 'each' (options: ...)"}
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(await until(func() -> bool: return str(lr.last.get("not_made", "")) != ""), "said")
+	check(await until(func() -> bool: return not wk.ops("ack").is_empty()) and wk.ops("ack")[-1]["oids"] == ["aa0000000002", "bb0000000002"], "the worker hears that the game does not have them")
+	check("the new road's surface at the next settle" in lr.chip_text() and GameLink.OLD_MOD_SHORT in lr.chip_tooltip(), lr.chip_text() + " / " + lr.chip_tooltip())
+	lo_add_reply = {"ok": true, "pending": true, "keys": [], "regs": []}
+	w_objects = {"rm": [], "rows": [], "new": [], "add": [bundle(3, LOC)]}
+	var pts: Array = (doc.get_prop(id, "points") as Array).duplicate(true)
+	pts[0] = Vector3(-10, 10, 200) if pts[0] is Vector3 else [-10.0, 10.0, 200.0]
+	doc.set_property(id, "points", pts)
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(await until(func() -> bool: return int(lr.last.get("made_later", 0)) == 2), "their area is not loaded: the game makes them later")
+	check("new road waits for the area to load" in lr.chip_text(), lr.chip_text())
+	check(last_line("lo rm") == "lo rm aa0000000002 bb0000000002", "what the refused one may have left goes: " + last_line("lo rm"))
+
+	print("  the area is loaded again and the game cannot make them there: said, the settle brings them")
+	lr.last["not_made"] = ""
+	lr.last["made_later"] = 0
+	ctx.link._on_event({"ev": "lo", "what": "readd", "ok": false, "reg": 1, "tag": "some_prop", "error": "x"})
+	check(str(lr.last["not_made"]) == "", "another object's: not a road's")
+	ctx.link._on_event({"ev": "lo", "what": "readd", "ok": false, "reg": 2, "tag": "live_roads", "error": "nothing added"})
+	check(str(lr.last["not_made"]) == "nothing added" and lt.settle_pending and "did not come back" in lr.settle_why, str(lr.last["not_made"]) + " / " + lr.settle_why)
+
+	print("  the layer's first road: a live location holds it until the sync brings the real one")
+	lo_add_reply = {"ok": true, "added": 2, "regs": []}
+	const LIVE := "locations/world_locations/jc3mod_live/roads_0123456789ab"
+	var nl := outd.path_join("standin.nl")
+	var row := outd.path_join("standin.locadd.bin")
+	for f: String in [nl, row]:
+		FileAccess.open(f, FileAccess.WRITE).store_string("x")
+	w_objects = {"rm": [], "rows": [], "new": [{"title": LIVE, "file": nl, "locadd": row}], "add": [bundle(4, LIVE, true)]}
+	pts = pts.duplicate(true)
+	pts[0] = Vector3(-20, 10, 200) if pts[0] is Vector3 else [-20.0, 10.0, 200.0]
+	doc.set_property(id, "points", pts)
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(await until(func() -> bool: return line_index("lo add " + LIVE) >= 0), "made there")
+	check(line_index("world locadd " + row) >= 0 and line_index("world locadd " + row) < line_index("lo add " + LIVE), "its index row goes first")
+	check(last_line("lo add").ends_with("tag=" + LIVE), last_line("lo add"))
+	await until(func() -> bool: return lr.state() == "applied")
+	check(FileAccess.file_exists(nl) and not FileAccess.file_exists(row), "the location's file stays while it is in use")
+	check(lr.plan_args().slice(-2) == ["--stand-in", LIVE], str(lr.plan_args()))
+	lt.after_sync()
+	check(await until(func() -> bool: return line_index("world locenable %s 0" % LIVE) >= 0) and not FileAccess.file_exists(nl), "after the sync it is gone")
+	check(line_index("lo forget tag=live_roads") >= 0, "and the game forgets the pieces the files hold now")
+	check(lr.objects.is_empty() and lr.plan_args().is_empty(), "nothing is remembered: " + str(lr.plan_args()))
+
+	print("  a new session: the ones an earlier one made go, the road is made again")
+	w_objects = {"rm": [], "rows": [], "new": [], "add": [bundle(5, LOC)]}
+	pts = pts.duplicate(true)
+	pts[0] = Vector3(-30, 10, 200) if pts[0] is Vector3 else [-30.0, 10.0, 200.0]
+	doc.set_property(id, "points", pts)
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(await until(func() -> bool: return lr.objects.size() == 2), "made")
+	await until(func() -> bool: return lr.state() == "applied")
+	n = roads_reqs(false).size()
+	var acks: int = wk.ops("ack").size()
+	lr.set_enabled(false)
+	w_objects = {"rm": [], "rows": [], "new": [], "add": [bundle(5, LOC)]}
+	lr.set_enabled(true)
+	await step(LiveRoads.COALESCE_MS + 10)
+	check(line_index("lo rm tag=live_roads") >= 0 and wk.ops("ack").size() == acks + 1, "taken away, the worker hears it")
+	check(await until(func() -> bool: return roads_reqs(false).size() == n + 1 and lr.objects.size() == 2), "and made again")
+
+
+## objects.json of a folder with these roads: {id: [piece oid]} ("" = a rail's).
+func objects_json(path: String, roads: Dictionary) -> void:
+	const LOC := "locations/world_locations/jc3mod_island/island_roads"
+	var ents := {"ent_prop": {"kind": "prop", "location": LOC, "oid": "ee0000000001"}}
+	for id: String in roads:
+		ents[id] = {"kind": "rail" if id == "rail" else "road", "location": LOC, "objects": (roads[id] as Array).map(func(o: String) -> Dictionary: return {"oid": o, "class": "CRoadObject"})}
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify({"format": "jc3-objects", "version": 1, "entities": ents, "by_oid": {}}))
+
+
+func test_deleted_road() -> void:
+	print("A road of the build that is deleted goes out of the game with the ground of the settle, not with its files seconds later")
+	await fresh()
+	check(await until(func() -> bool: return lr.dll == "ok"), "`rl status` answered")
+	const LOC := "locations/world_locations/jc3mod_island/island_roads"
+	var inst := _tmp().path_join("inst")
+	var bd := _tmp().path_join("bd")
+	objects_json(inst.path_join("objects.json"), {"ra": ["aa0000000001"], "rb": ["bb0000000001", "bb0000000002"], "gone": ["cc0000000001", "cc0000000002"], "rail": ["dd0000000001"]})
+	objects_json(bd.path_join("out/objects.json"), {"ra": ["aa0000000001"], "rb": ["bb0000000001"]})
+	var seen: Array = []
+	var done := func() -> void: seen.append(stub.lines.size())
+	var n: int = stub.lines.size()
+	lr.take_deleted(done, inst, bd)
+	check(seen.is_empty(), "it waits for the game")
+	check(await until(func() -> bool: return seen.size() == 1), "answered, once")
+	check(stub.lines.slice(n).filter(func(l: String) -> bool: return l.begins_with("lo rm")) == ["lo rm cc0000000001 cc0000000002"],
+		"the pieces of the road that is gone, in one line; not the piece a road that stays has no more (what replaces it comes with the files), no rail, no prop: " + str(stub.lines.slice(n)))
+	lt.begin_settle()
+	lt.end_settle(true)
+	n = stub.lines.size()
+	await step(20)
+	check(stub.lines.slice(n).filter(func(l: String) -> bool: return l.begins_with("reload locations")).is_empty(), "the sync came: nothing to bring back")
+
+	print("  the install fails")
+	lt.begin_settle()
+	lr.take_deleted(done, inst, bd)
+	check(await until(func() -> bool: return seen.size() == 2), "taken out")
+	lt.end_settle(false)
+	n = stub.lines.size()
+	for i in 3:
+		await step(20)
+	check(stub.lines.slice(n).filter(func(l: String) -> bool: return l.begins_with("reload locations")).is_empty(), "the project does not have it: it stays away")
+	objects_json(inst.path_join("objects.json"), {"ra": ["aa0000000001"], "rb": ["bb0000000001"]})
+	objects_json(bd.path_join("out/objects.json"), {"rb": ["bb0000000001"]})
+	lt.begin_settle()
+	lr.take_deleted(done, inst, bd)
+	check(await until(func() -> bool: return seen.size() == 3) and last_line("lo rm") == "lo rm aa0000000001", "a road the project has again (an undo while the install ran)")
+	n = stub.lines.size()
+	await step(20)
+	check(line_index("reload locations", n) < 0, "while the install runs the files are not the game's yet")
+	lt.end_settle(false)
+	check(await until(func() -> bool: return line_index("reload locations " + LOC, n) >= 0), "it failed: the game loads the location from the files it has")
+	check(await until(func() -> bool: return lr.dll == "ok"), "...and is asked again what it holds")
+	n = stub.lines.size()
+	for i in 3:
+		await step(20)
+	check(line_index("reload locations", n) < 0, "once")
+
+	print("  nothing to do: the flow goes on at once")
+	n = stub.lines.size()
+	seen.clear()
+	lr.take_deleted(done, inst, inst)  # (no out/objects.json there)
+	lr.take_deleted(done, _tmp().path_join("nowhere"), bd)
+	lr.dll = "old"
+	lr.take_deleted(done, inst, bd)
+	lr.dll = "ok"
+	check(seen.size() == 3 and stub.lines.size() == n, "a build or an install without its list, an old mod: the roads go with the files, as before")
+
+
 # --- the gesture: a point before the start / after the end (works without the game) ---------------
 
 func test_extension_gesture() -> void:
@@ -1062,8 +1272,7 @@ func test_sculpt_log() -> void:
 	st.records.append({"n": 3, "tool": "add", "r": 2.0, "dabs": [[80.0, 12.0, 0.0, 0.0, 1.0, 0.0]]})
 	var p2 := str(lr._request("ent_island", [], true).get("sculpt3d", ""))
 	check(p2 != p1 and FileAccess.file_exists(p2) and not FileAccess.file_exists(p1), "a new stroke: a new file, the old one goes")
-	check(FileAccess.get_file_as_string(p2).count("
-") == 3, "with all three strokes")
+	check(FileAccess.get_file_as_string(p2).count("\n") == 3, "with all three strokes")
 	st.records.clear()
 	check(str(lr._request("ent_island", [], true).get("sculpt3d", "x")) == "", "every stroke undone: no log")
 	doc.sculpt3d.erase("ent_island")
@@ -1791,7 +2000,7 @@ func test_fixes() -> void:
 	lt._busy = true
 	lt._agg = lt._new_agg(now_ms)
 	lt._on_calc({"ok": true, "patches": [], "settle": "the build folder is not what the game holds"})
-	check(lt.settle_pending and lt.note.contains("road beds under this stroke wait for the settle"), "a delta whose road binding failed: the settle, said in the note: " + lt.note)
+	check(lt.settle_pending and lt.note.contains("the exact ground of this stroke waits for the settle"), "a delta whose road binding failed: the settle, said in the note: " + lt.note)
 	print("  review #4: after a sync the game's registry of kept pieces is emptied (once, and only when pieces went out)")
 	var f_n: int = stub.count("rl forget")
 	var pc_n: int = stub.count("lt persist clear")
@@ -2428,6 +2637,7 @@ func test_ui() -> void:
 	var plan_ok: Array = []
 	ov.roads.graph_sha1 = sha
 	(plan_job["before"] as Callable).call(func(ok: bool, why := "") -> void: plan_ok.append(ok))
+	check(ov.bake.before_new.is_valid() and ov.bake.before_new.get_object() == ov.roads and ov.bake.before_new.get_bound_arguments() == ["inst", "bd"], "the roads that are gone leave before the build's new ground comes")
 	check(plan_ok == [true] and plan_job["args"] == plan_base + ["--live", "global/roadgraph.roadgraphc=" + sha], "the step fills in the --live arguments and says ok: " + str((plan_job["args"] as Array).slice(-2)))
 	ov.roads.graph_sha1 = ""
 	ov.roads.graph_support = "gate"

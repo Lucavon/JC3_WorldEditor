@@ -95,17 +95,19 @@ def tile_nodes(r, px, pz):
 
 
 def compare_tiles(test, w, rebuilt):
-    """Every node of every TOTAL tile equals float32(rebuild - heightmap.npy); rebuilt(a0, a1, b0, b1) = the rebuild's nodes (float32 values as
-    float64). Returns the number of nodes compared."""
+    """Every node of every TOTAL tile equals rebuild - heightmap.npy as float32, and heightmap.npy + the tile rounds to the rebuild's own float32
+    (what LiveRoads.live_heightmap writes); rebuilt(a0, a1, b0, b1) = the rebuild's nodes (float32 values as float64). Returns the number of
+    nodes compared."""
     r = w.roads
     n = 0
     for (px, pz), tile in sorted(w.tiles.items()):
         a0, a1, b0, b1, j0, j1, i0, i1 = tile_nodes(r, px, pz)
         if a0 >= a1 or b0 >= b1:
             continue
-        want = (rebuilt(a0, a1, b0, b1) - np.asarray(r.h[a0:a1, b0:b1], np.float64)).astype(np.float32)
+        new, h = rebuilt(a0, a1, b0, b1), np.asarray(r.h[a0:a1, b0:b1], np.float64)
+        want = (new - h).astype(np.float32)
         got = tile[j0:j1, i0:i1][::-1]
-        bad = int((got != want).sum())
+        bad = int(((got.astype(np.float32) != want) | ((h + got).astype(np.float32) != new.astype(np.float32))).sum())
         test.assertEqual(bad, 0, "tile %s: %d of %d nodes differ from the rebuild" % ((px, pz), bad, got.size))
         n += got.size
     return n

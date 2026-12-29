@@ -176,8 +176,11 @@ dependencies = [
  "jc3-buffers",
  "jc3-core",
  "jc3-mesher",
+ "jc3-patch",
  "jc3-sculpt3d",
  "jc3-surface",
+ "rayon",
+ "serde_json",
 ]
 
 [[package]]
@@ -209,6 +212,7 @@ dependencies = [
  "bytemuck",
  "jc3-buffers",
  "jc3-core",
+ "rayon",
 ]
 
 [[package]]

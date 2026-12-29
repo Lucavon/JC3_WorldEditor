@@ -179,6 +179,7 @@ impl Loaded {
         HeightSampler {
         folds: None,
         solid: None,
+        view: None,
             grid,
             x0: m["x0"].as_f64().unwrap(),
             z0: m["z0"].as_f64().unwrap(),

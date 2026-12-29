@@ -59,6 +59,12 @@ def release():
     """Close this process's patch worker (its tables and the height field it holds, which may map a baked heightmap: a file Windows then
     cannot replace); the next patch opens it again. The live terrain worker calls it before a settle replaces the build's files
     (lt_live.py `roads_release`)."""
+    close_worker()
+    native.forget()
+
+
+def close_worker():
+    """Close the patch worker alone: its height field is about to be replaced by the next state of the same ground (`native._Open` keeps the sculpt for it)."""
     w = _state["worker"]
     _state["key"], _state["worker"] = None, None
     if w is not None and not isinstance(w, Exception):
@@ -245,6 +251,7 @@ class _Worker:
             self.w = _vp()
         if hs is not None:
             hs.close()
+        self.H = None                                          # (this object and its `_Whole` hold each other: the field would stay until a garbage collection)
 
     __del__ = close
 
@@ -445,7 +452,7 @@ def _whole_key(tg, tma, a):
 
 
 def _whole_state(tg, tma, H, a):
-    w = _worker(tg, tma, H, a["forest"], a["soft"])
+    w = _worker(tg, tma, H, a["forest"] and not tg.CANOPY_PAINTED, a["soft"])   # painted canopy only: no forest floor by the rule
     st = getattr(w, "_whole", None)
     if st is None or st.key != _whole_key(tg, tma, a):
         st = w._whole = _Whole(w, tg, tma, a)
@@ -466,10 +473,10 @@ def _rungs(tg, tma, a, lod, split, H, ladder):
     M = tg.MESH
     adaptive_first = lod == 9 and (M["mode"] == "adaptive" or M["directions"] != "vertical")
     rungs = []
-    if lod == 10 and getattr(H, "solid", None) is not None and _mesh_kinds() >= 3:     # S3D far LODs: the four LOD 9 children's sculpted meshes (kernel mesh kind 3), else today's grid
-        rungs.append(("", 3, M["directions"] if M["directions"] != "rim" else "vertical", False, False))
+    if lod >= 10 and getattr(H, "solid", None) is not None and _mesh_kinds() >= 3:     # S3D far LODs: the LOD 9 mesher on the shrunk world (kernel mesh kind 3; the grid where no sculpt shows)
+        rungs.append(("", 3, M["directions"] if M["directions"] != "rim" else "vertical", False, True))
         if ladder:
-            rungs.append(("grid (the sculpt's LOD 9 children were refused)", 2, "vertical", False, True))
+            rungs.append(("grid (the far mesh of the 3D sculpt was refused)", 2, "vertical", False, True))
         return rungs
     if adaptive_first:
         rungs.append(("", 0 if M["mode"] == "adaptive" else 1, M["directions"], bool(tma.RELAX), False))
@@ -598,15 +605,10 @@ def _pack(st, a, lod, px, pz, H, split, token, ladder=True, live=None):
     rd = (_RungDesc * len(rungs))()
     for r, (note, kind, directions, relax, with_split) in zip(rd, rungs):
         r.kind, r.directions, r.relax = kind, _DIRS[directions], int(relax)
-        if kind == 0:
+        if kind in (0, 3):
             r.budget, r.tol = int(tg.MESH["budget"]), float(tg.MESH["tol"])
-        elif kind == 3:                                       # LOD 10 children: the height field at a quarter of the LOD 9 budget (k2-review-eng-lod10.md 2)
-            r.budget, r.tol = max(256, int(tg.MESH["budget"]) // 4), float(tg.MESH["tol"])
-            r.grid = int(a["grid"])                                  # the rim ring = the LOD 10 grid's own cells
-        elif kind == 1:
-            r.grid = int(a["grid"])
-        else:
-            r.grid = int(a["grid"])
+        if kind != 0:
+            r.grid = int(a["grid"])                           # (kind 3: the rim ring = the LOD's own grid cells)
             if with_split and split is not None:
                 mask = np.ascontiguousarray(split["mask"], np.uint8)
                 keep.append(mask)
@@ -718,6 +720,13 @@ def _run_task(st, pk):
 def whole_build(a, lod, px, pz, H, split, ladder=True):
     """The patch as a file, built by the kernels in one call: (path, stats, note), note = "" or the rung of the ladder that built it.
     Not `ladder`: only the layer's own mesh is tried (write_patch)."""
+    st, pk = whole_task(a, lod, px, pz, H, split, ladder)
+    return whole_write(st, pk, _run_task(st, pk), a)
+
+
+def whole_task(a, lod, px, pz, H, split, ladder=True):
+    """What `_run_task` needs for the patch: (st, pk). Several can run at once, one a thread (`_run_task` leaves Python), also while the next is
+    made, as long as they stand on the same `H`: another one closes the worker (`_worker`)."""
     import terrain_gen as tg
     import terrain_mesh_adaptive as tma
     why = unsupported(H)
@@ -726,7 +735,12 @@ def whole_build(a, lod, px, pz, H, split, ladder=True):
     st = _whole_state(tg, tma, H, a)
     with tg.climate_scope(H, lod, px, pz):
         pk = _pack(st, a, lod, px, pz, H, split, 0, ladder=ladder)
-    data, stats, note = outcome(st, pk, _run_task(st, pk), a)
+    return st, pk
+
+
+def whole_write(st, pk, res, a):
+    """A finished task (`_run_task`) as `whole_build`'s file and answer."""
+    data, stats, note = outcome(st, pk, res, a)
     dst = os.path.join(a["out"], pk.name)
     t0 = time.perf_counter()
     os.makedirs(a["out"], exist_ok=True)
@@ -768,15 +782,19 @@ class _TexConsts(ctypes.Structure):
 _tex = {}
 
 
+def projections(tg):
+    """(PTYPE, proj_slots.LISTS flattened, the length of each list): what the limit of 4 keys per cell needs; the live preview takes them along (terrain_sculpt3d.preview)."""
+    lists = tg.proj_slots.LISTS
+    flat = np.ascontiguousarray(np.concatenate([np.asarray(L, np.float64).reshape(-1, 3) for L in lists]), np.float64)
+    return np.ascontiguousarray(tg.PTYPE, np.int64), flat, np.array([len(L) for L in lists], np.int64)
+
+
 def _tex_consts(tg):
     """The kernel's view of PTYPE, proj_slots.LISTS, WEIGHT_MAX and GRADE_K (one per process: they never change)."""
     c = _tex.get("c")
     if c is None:
         _declare(native.lib())
-        ptype = np.ascontiguousarray(tg.PTYPE, np.int64)
-        lists = tg.proj_slots.LISTS
-        flat = np.ascontiguousarray(np.concatenate([np.asarray(L, np.float64).reshape(-1, 3) for L in lists]), np.float64)
-        lens = np.array([len(L) for L in lists], np.int64)
+        ptype, flat, lens = projections(tg)
         c = _TexConsts(ptype=ptype.ctypes.data, nptype=len(ptype), proj=flat.ctypes.data, nproj=flat.size, proj_lens=lens.ctypes.data, nlists=len(lens),
                        weight_max=float(tg.WEIGHT_MAX), grade_k=float(tg.GRADE_K))
         _tex["c"], _tex["keep"] = c, (ptype, flat, lens)

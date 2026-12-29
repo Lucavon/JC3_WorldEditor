@@ -5,8 +5,11 @@
 //   camera thread (level_design FlyProvider): OnFrame / OnKeyEdge store the input of the frame (cursor, buttons, wheel, modifiers);
 //     the wheel and the tool keys act here at once (settings only, no engine calls).
 //   worker thread (ours, created at the first use, never in DllMain): every 1 / rate_hz s while sculpt mode is on: the cursor ray, the
-//     hit (kernel volume first, else the engine's pick), the stroke (dabs -> kernel -> touched LOD 9 patches -> sculpt3d_live), stroke
-//     end (op-log record -> editor event / local log), undo / redo / load / apply. The kernel is only ever called from here.
+//     hit (kernel volume first, else the engine's pick), the stroke's points, stroke end (op-log record -> editor event / local log),
+//     undo / redo / load / apply. It never waits for a mesh while a stroke is drawn: the brush follows the hand on a slow PC, too.
+//   mesher thread (with the worker): the points so far -> kernel -> touched LOD 9 patches -> sculpt3d_live, again and again while there is
+//     something new (each round shows the newest shape); between strokes the LOD 10 parents, and the searches of the patch under the cursor.
+//   The kernel's volume is guarded by VolLock: read by several (rays, meshes), changed by one.
 //   render thread (coords' present hook): Draw reads a snapshot under g_m.
 // The game thread is never blocked by us: the engine swap is S3D-ENG's (patch-system hook + post-sim job).
 #include "features/sculpt3d_tool.h"
@@ -17,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
+#include <array>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
@@ -25,7 +29,9 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
+#include <shared_mutex>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -41,12 +47,14 @@
 #include "features/live_objects.h"
 #include "features/place_tool.h"
 #include "features/sculpt3d_live.h"
+#include "features/sculpt3d_paint.h"
 #include "features/sculpt3d_tool_math.h"
 #include "features/sel_state.h"
 #include "features/toggles.h"
 #include "features/ui_hd.h"
 #include "features/world_size.h"
 #include "log.h"
+#include "parallel.h"
 #define S3D_WANT_LOADER
 #include "sdk/sculpt3d_api.h"
 
@@ -75,14 +83,7 @@ std::string Err(const std::string& m) {
     for (char c : m) e += c == '"' ? '\'' : (c == '\\' ? '/' : c);
     return "{\"ok\":false,\"error\":\"" + e + "\"}";
 }
-std::string Q(const std::string& s) {
-    std::string o = "\"";
-    for (char c : s) {
-        if (c == '"' || c == '\\') o += '\\';
-        if (static_cast<unsigned char>(c) >= 0x20) o += c;
-    }
-    return o + "\"";
-}
+using s3d::Q;
 std::string F3(V3 v) {
     char b[96];
     snprintf(b, sizeof b, "[%.3f,%.3f,%.3f]", v.x, v.y, v.z);
@@ -112,7 +113,7 @@ std::wstring ResolvePath(const std::string& p) {
 // tools/native/crates/sculpt3d/src/capi.rs (header mod/src/sdk/sculpt3d_api.h once published), exported by jc3_sculpt3d.dll. The DLL
 // is loaded at the first use (never in DllMain); the structs mirror capi.rs's #[repr(C)] ones and the ABI version is checked. The op
 // log is the kernel's (s3d_stroke_end gives the line; the tool only puts "n" and "bbox" in front, which the kernel ignores).
-// Codes: 0 done, 1 panic, 2 refused, 3 bad input, 4 io. One thread per object: only the worker calls the kernel.
+// Codes: 0 done, 1 panic, 2 refused, 3 bad input, 4 io. The worker and the mesher call it, under VolLock.
 
 struct Kernel {
     bool tried = false;
@@ -130,7 +131,38 @@ struct Kernel {
     bool popts_set = false;
     s3d_preview_opts popts{};
 };
-Kernel g_k;  // worker thread only (status and HUD read g_ks, a copy)
+Kernel g_k;  // worker and mesher, under VolLock (status and HUD read g_ks, a copy)
+
+// The volume (g_k.vol), held to read (rays, field values, previews, texels: any number at once) or to change it (dabs, stroke begin / end, undo, load,
+// ground: one, alone). A thread that holds it may take it again. Never held while waiting for the game.
+class VolLock {
+public:
+    enum Mode { kRead = 1, kChange = 2 };
+    explicit VolLock(Mode m) : outer_(held_) {
+        if (outer_ >= m) return;
+        if (outer_) LOG("sculpt3d_tool: the volume is held to read and wanted to change (a bug)");
+        if (outer_) held_ = 0, m_.unlock_shared();
+        m == kChange ? m_.lock() : m_.lock_shared();
+        held_ = m;
+    }
+    ~VolLock() {
+        if (held_ != outer_) Abandon();
+    }
+    VolLock(const VolLock&) = delete;
+    VolLock& operator=(const VolLock&) = delete;
+    // After a fault caught by SehCall: what this thread still holds goes (its objects were not unwound).
+    static void Abandon() {
+        const int h = held_;
+        held_ = 0;
+        if (h == kChange) m_.unlock();
+        else if (h == kRead) m_.unlock_shared();
+    }
+
+private:
+    int outer_;
+    inline static std::shared_mutex m_;
+    inline static thread_local int held_ = 0;
+};
 
 std::vector<std::wstring> KernelPaths() {
     std::vector<std::wstring> p;
@@ -141,6 +173,9 @@ std::vector<std::wstring> KernelPaths() {
     return p;
 }
 
+using PatchKey = std::pair<int, int>;
+std::set<PatchKey> g_meshed;  // VolLock: the LOD 9 patches whose searches the volume holds (meshed since its ground came): their next mesh is quick
+
 std::string KernelError() {
     char b[512] = {};
     const size_t n = g_k.a.s3d_last_error ? g_k.a.s3d_last_error(b, sizeof b - 1) : 0;
@@ -149,7 +184,8 @@ std::string KernelError() {
 }
 
 bool KernelLoad() {
-    if (g_k.vol) return true;
+    if (g_k.vol) return true;  // (made and dropped by the worker alone)
+    VolLock vl(VolLock::kChange);
     if (g_k.tried && GetTickCount64() - g_k.tried_at < 10000) return false;  // retried every 10 s (the DLL may come later)
     g_k.tried = true;
     g_k.tried_at = GetTickCount64();
@@ -185,6 +221,8 @@ bool KernelLoad() {
         g_k.vol = nullptr;
         return false;
     }
+    g_k.a.s3d_keep_searches(g_k.vol, 1);  // a stroke's step meshes what it changed, not the whole patch again
+    g_meshed.clear();
     return true;
 }
 
@@ -257,9 +295,12 @@ struct Swap {  // the last hand-over to sculpt3d_live
 
 struct Script {  // `s3d stroke`: synthetic cursor for tests
     bool on = false;
-    float u0 = 0, v0 = 0, u1 = 0, v1 = 0, secs = 0;
+    std::vector<std::array<float, 2>> at;  // the screen points (0..1) it goes along
+    float secs = 0, hold = 0;              // rests `hold` s at the first, then moves for `secs`, as long between two points as between any others
+    float wheel = 0;                       // notches turned evenly on the way (- = down)
     bool inv = false;
     double t0 = 0;
+    float turned = 0;  // of `wheel`
 };
 
 struct LogRec {  // one record of the op log: the kernel's line with "n" and "bbox" in front
@@ -279,6 +320,7 @@ std::condition_variable g_cv;
 bool g_on = false;           // sculpt mode
 bool g_help = false;         // the F1 help panel (sculpt mode only)
 Settings g_set;
+s3d::BrushSize g_other;      // the brush of the tools not chosen now: Paint and the sculpt tools have one each
 Input g_in;
 Hover g_hover;
 Swap g_swap;
@@ -300,9 +342,13 @@ bool g_stroking = false;
 Op g_strokeOp = Op::kDig;
 V3 g_tunA, g_tunB;  // the bore's newest segment while tunnelling (preview)
 V3 g_grabA, g_grabB;
+float g_strokeWheel = 0;  // wheel notches since the last tick while a stroke is drawn that takes them (WheelMoves)
+V3 g_ball, g_ballN;  // the extrude's or the dig's ball (its centre) and the normal it stands on; the wall's brush
 int g_strokeDabs = 0;
 // timings
 double g_tickMs = 0, g_tickMax = 0, g_kernelMs = 0;
+double g_stepMs = 0, g_stepMax = 0;  // the mesher's rounds: the dabs in, the patches meshed and handed over
+int g_steps = 0;
 double g_frameMs[120] = {};
 int g_frameI = 0;
 double g_frameMaxStroke = 0;  // the longest frame while a stroke ran (since the last `s3d state reset`)
@@ -321,6 +367,13 @@ void Note(const std::string& w, int ms = 2500) {  // g_m held
 void WarnLocked(const std::string& w) {
     std::lock_guard<std::mutex> l(g_m);
     Warn(w);
+}
+
+void SetTool(Tool t) {  // g_m held
+    if ((t == Tool::kPaint) != (g_set.tool == Tool::kPaint)) {
+        std::swap(g_set.radius, g_other.radius), std::swap(g_set.strength, g_other.strength), std::swap(g_set.falloff, g_other.falloff);
+    }
+    g_set.tool = t;
 }
 
 Op CurrentOp(const Settings& s, bool ctrl) { return s3d::OpOf(s.tool, s.inv != ctrl); }
@@ -387,8 +440,7 @@ void WriteLocalLog() {  // g_m held; only without an editor
 
 // --- patches ------------------------------------------------------------------------------------------------------------
 
-using PatchKey = std::pair<int, int>;
-std::set<PatchKey> g_touched;  // worker: LOD 9 patches this session swapped (the ones whose sculpt goes away are reverted to their file)
+std::set<PatchKey> g_touched;  // VolLock (as g_touched10): LOD 9 patches this session swapped (the ones whose sculpt goes away are reverted to their file)
 std::map<PatchKey, uint32_t> g_patchQuads;  // g_m: per swapped patch, the quads of its last mesh (the HUD's patch against its own 8192)
 
 void PatchesOfBox(float x0, float z0, float x1, float z1, std::set<PatchKey>* out) {
@@ -400,12 +452,22 @@ void PatchesOfBox(float x0, float z0, float x1, float z1, std::set<PatchKey>* ou
     }
 }
 
+// The LOD 9 patches whose mesh a change of the field in the box can alter: the mesher reads a sculpt up to its reach away, and both sides of a patch border
+// have to read the same one. `y0` = how deep a change still to come goes; one that is made already shows in the volume. (SubmitPatches skips the ones without
+// sculpt.) Worker.
+void MeshedPatches(float x0, float z0, float x1, float z1, std::set<PatchKey>* out, float y0 = FLT_MAX) {
+    double r = 0;
+    if (g_k.a.s3d_mesh_reach(g_k.vol, x0, y0, z0, x1, z1, &r) != 0) LOG("sculpt3d_tool: s3d_mesh_reach: %s", KernelError().c_str());
+    const float m = static_cast<float>(r);
+    PatchesOfBox(x0 - m, z0 - m, x1 + m, z1 + m, out);
+}
+
 std::atomic<bool> g_texels{true};  // `s3d set texels=0|1`
 std::atomic<bool> g_objCheck{true};  // `s3d set objects=0|1`: the buried / floating check of placed objects after each stroke
 void SnapshotRest(const V3& p, float radius, bool quiet);  // below (worker: the placed objects near a stroke's start, before its first dab)
 // sculpt3d_live's texel solve = the kernel's (s3d_solve_texels), user = the volume. Called inside SubmitBatch on the worker (the volume's owner).
-int32_t SolveTexels(void* user, uint64_t n, const double* b, const double* dv, double* d, double* nrm, double* res) {
-    return g_k.a.s3d_solve_texels(static_cast<s3d_volume*>(user), n, b, dv, d, nrm, res);
+int32_t SolveTexels(void* user, uint64_t n, uint64_t nquads, const uint64_t* off, const double* b, const double* dv, double* d, double* nrm, double* res) {
+    return g_k.a.s3d_solve_texels(static_cast<s3d_volume*>(user), n, nquads, off, b, dv, d, nrm, res);
 }
 
 // The ground quads' texels of the same patch (S3D-ENG: live == baked for the height-field quads of an adaptive mesh).
@@ -475,13 +537,11 @@ sculpt3d_live::PatchMesh MeshOf(int lod, const PatchKey& k, const PreviewArrays&
 }
 
 // Meshes the patches and hands them to sculpt3d_live as one batch (all swap in the same frame). A patch the kernel has nothing of
-// its own in any more goes back to its file. Worker thread.
+// its own in any more goes back to its file. VolLock held (worker or mesher).
 void SubmitPatches(const std::set<PatchKey>& keys) {
     if (keys.empty() || !g_k.vol) return;
     const auto sq = world_size::WorldSquare();
     const double t0 = NowS();
-    std::vector<PreviewArrays> owned;
-    owned.reserve(keys.size());
     std::vector<sculpt3d_live::PatchMesh> pm;
     std::vector<PatchKey> revert;
     Swap sw;
@@ -489,18 +549,21 @@ void SubmitPatches(const std::set<PatchKey>& keys) {
     const double tu = NowS();
     const std::set<PatchKey> sculpted = SculptedPatches();  // a patch without sculpt goes back to its file (s3d revert), not meshed
     sw.ms_update = (NowS() - tu) * 1000.0;
-    for (const auto& k : keys) {
-        if (!sculpted.count(k)) {  // nothing of the kernel's own there (any more): the file's patch
-            revert.push_back(k);
-            continue;
-        }
-        const double x0 = sq.origin_x + 512.0 * k.first, z0 = sq.origin_z + 512.0 * k.second;
-        PreviewArrays o;
-        if (!ReadPreview(9, k, x0, z0, &o, &refused)) continue;
-        owned.push_back(std::move(o));  // (reserved: the meshes keep pointers into it)
-        pm.push_back(MeshOf(9, k, owned.back()));
+    std::vector<PatchKey> mesh;
+    for (const auto& k : keys) (sculpted.count(k) ? mesh : revert).push_back(k);  // (revert: nothing of the kernel's own there any more)
+    std::vector<PreviewArrays> owned(mesh.size());
+    std::vector<std::string> why(mesh.size());
+    if (!ParallelFor(mesh.size(), [&](size_t i) {
+            ReadPreview(9, mesh[i], sq.origin_x + 512.0 * mesh[i].first, sq.origin_z + 512.0 * mesh[i].second, &owned[i], &why[i]);
+        }))
+        refused = "exception in the mesher (caught)";
+    for (size_t i = 0; i < mesh.size(); ++i) {
+        g_meshed.insert(mesh[i]);
+        if (!why[i].empty()) refused = why[i];
+        if (owned[i].idx.empty()) continue;
+        pm.push_back(MeshOf(9, mesh[i], owned[i]));
         const uint32_t nq = pm.back().nquads;
-        if (2 * nq >= sw.tris) sw.tris = 2 * nq, sw.px = k.first, sw.pz = k.second;
+        if (2 * nq >= sw.tris) sw.tris = 2 * nq, sw.px = mesh[i].first, sw.pz = mesh[i].second;
     }
     sw.ms_mesh = (NowS() - t0) * 1000.0;
     const double t1 = NowS();
@@ -511,7 +574,7 @@ void SubmitPatches(const std::set<PatchKey>& keys) {
             refused = err.empty() ? "refused" : err;
         } else {
             for (const auto& p : pm) g_touched.insert({p.px, p.pz});
-            sw.quads = sculpt3d_live::Status(sw.ticket).quads;  // converted on this thread inside SubmitBatch
+            sw.quads = sculpt3d_live::Status(sw.ticket).quads;  // converted inside SubmitBatch
         }
     }
     for (const auto& k : revert) {
@@ -528,11 +591,11 @@ void SubmitPatches(const std::set<PatchKey>& keys) {
 }
 
 // S3D far LODs (S3D-ENG): the LOD 10 patches over the LOD 9 patches `keys`, meshed as the bake's kind 3 (the LOD 10 preview) and swapped as one
-// batch, so a fresh stroke shows beyond the LOD 9 range (~2.5 km from the camera) before any settle. Once per stroke end / undo / redo / clear /
-// load, not per tick (a LOD 10 patch: four LOD 9 meshes and ~300,000 texels, ~0.1-0.3 s). A parent the bake keeps as its grid (the preview
+// batch, so a fresh stroke shows beyond the LOD 9 range (~2.5 km from the camera) before any settle. After a stroke / undo / redo / clear /
+// load, not per step (a LOD 10 patch: one mesh of the world shrunk to 1:2, crates/mesher/src/far.rs, and ~300,000 texels), and only while no stroke is drawn (`QueueLod10`). A parent the bake keeps as its grid (the preview
 // refuses: a sculpt quad in its outer 64 m ring, or no sculpt quad in its children) goes back to its file when this session had swapped it.
-// Needs `texels` (the control mesh alone is metres off the ground between its vertices). Worker thread.
-std::set<PatchKey> g_touched10;  // worker: LOD 10 patches this session swapped
+// Needs `texels` (the control mesh alone is metres off the ground between its vertices). VolLock held (the mesher).
+std::set<PatchKey> g_touched10;  // LOD 10 patches this session swapped
 std::atomic<int> g_lod10Swaps{0}, g_lod10Kept{0};
 std::atomic<double> g_lod10Ms{0};
 
@@ -542,20 +605,21 @@ void SubmitLod10(const std::set<PatchKey>& keys) {
     std::set<PatchKey> parents;
     for (const auto& k : keys) parents.insert({k.first >> 1, k.second >> 1});
     const auto sq = world_size::WorldSquare();
-    std::vector<PreviewArrays> owned;
-    owned.reserve(parents.size());
+    const std::vector<PatchKey> ks(parents.begin(), parents.end());
+    std::vector<PreviewArrays> owned(ks.size());
     std::vector<sculpt3d_live::PatchMesh> pm;
     int kept = 0;
-    for (const auto& k : parents) {
-        PreviewArrays o;
+    ParallelFor(ks.size(), [&](size_t i) {
         std::string why;
-        if (!ReadPreview(10, k, sq.origin_x + 1024.0 * k.first, sq.origin_z + 1024.0 * k.second, &o, &why)) {
+        ReadPreview(10, ks[i], sq.origin_x + 1024.0 * ks[i].first, sq.origin_z + 1024.0 * ks[i].second, &owned[i], &why);
+    });
+    for (size_t i = 0; i < ks.size(); ++i) {
+        if (owned[i].idx.empty()) {
             ++kept;  // the bake keeps its grid here: so does the game (its file, after a revert of an earlier swap)
-            if (g_touched10.erase(k)) sculpt3d_live::Handle({"s3d", "revert", "10", std::to_string(k.first), std::to_string(k.second)});
+            if (g_touched10.erase(ks[i])) sculpt3d_live::Handle({"s3d", "revert", "10", std::to_string(ks[i].first), std::to_string(ks[i].second)});
             continue;
         }
-        owned.push_back(std::move(o));
-        pm.push_back(MeshOf(10, k, owned.back()));
+        pm.push_back(MeshOf(10, ks[i], owned[i]));
     }
     std::string err;
     if (!pm.empty()) {
@@ -586,21 +650,29 @@ bool ViewOf(const Input& in, gizmo::View* v) {
     return v->w > 0 && v->h > 0;
 }
 
+// The kernel's rock along a ray (while an extrude stroke is drawn: as it was before the stroke). Worker.
+s3d::RockHit CastRock(V3 o, V3 d) {
+    s3d::RockHit h;
+    VolLock vl(VolLock::kRead);
+    if (!g_k.vol || !g_k.ground) return h;
+    const double oo[3] = {o.x, o.y, o.z}, dd[3] = {d.x, d.y, d.z};
+    double pos[3], nrm[3];
+    int32_t hit = 0;
+    if (g_k.a.s3d_raycast(g_k.vol, oo, dd, 2000.0, pos, nrm, &hit) != 0 || !hit) return h;
+    h.ok = true;
+    h.p = {static_cast<float>(pos[0]), static_cast<float>(pos[1]), static_cast<float>(pos[2])};
+    h.n = s3d::Norm({static_cast<float>(nrm[0]), static_cast<float>(nrm[1]), static_cast<float>(nrm[2])});
+    return h;
+}
+
 // The surface under the cursor: the kernel's volume (sculpted surface: the cursor finds the inside of a bore, the underside of an
 // overhang) once it has the ground, else the engine's pick ray.
 Hover FindHit(V3 o, V3 d, float u, float v) {
     Hover h;
     h.ray_o = o, h.ray_d = d;
-    if (g_k.vol && g_k.ground) {
-        const double oo[3] = {o.x, o.y, o.z}, dd[3] = {d.x, d.y, d.z};
-        double pos[3], nrm[3];
-        int32_t hit = 0;
-        if (g_k.a.s3d_raycast(g_k.vol, oo, dd, 2000.0, pos, nrm, &hit) == 0 && hit) {
-            h.valid = true, h.src = "volume";
-            h.p = {static_cast<float>(pos[0]), static_cast<float>(pos[1]), static_cast<float>(pos[2])};
-            h.n = s3d::Norm({static_cast<float>(nrm[0]), static_cast<float>(nrm[1]), static_cast<float>(nrm[2])});
-            return h;
-        }
+    if (const s3d::RockHit r = CastRock(o, d); r.ok) {
+        h.valid = true, h.src = "volume", h.p = r.p, h.n = r.n;
+        return h;
     }
     char us[32], vs[32];
     snprintf(us, sizeof us, "%.5f", u);
@@ -623,6 +695,7 @@ struct Stroke {
     Op op = Op::kDig;
     Settings set;
     s3d::StrokeSampler sampler;
+    s3d::ExtrudeState extrude;
     s3d::GrabState grab;
     s3d::TunnelState tunnel;
     V3 plane_p, plane_n;  // flatten
@@ -632,57 +705,121 @@ struct Stroke {
 };
 Stroke g_st;  // worker only
 
-bool KernelDab(const Dab& d, const V3& delta) {
-    s3d_dab k{};
-    k.p[0] = d.p.x, k.p[1] = d.p.y, k.p[2] = d.p.z;
-    k.n[0] = d.n.x, k.n[1] = d.n.y, k.n[2] = d.n.z;
-    k.d[0] = delta.x, k.d[1] = delta.y, k.d[2] = delta.z;
-    return g_k.a.s3d_stroke_dab(g_k.vol, &k) == 0;
-}
+// The tools whose stroke is the path of a ball on the ground or in the air (s3d::ExtrudeState).
+bool IsBall(Op op) { return op == Op::kExtrude || op == Op::kDig; }
+bool WheelMoves(Op op) { return IsBall(op) || op == Op::kGrab; }
 
-// This tick's dabs into the kernel, then the touched patches to the engine. Worker.
-void ApplyTick(const std::vector<Dab>& dabs) {
-    if (dabs.empty()) return;
-    const double t0 = NowS();
-    int failed = 0;
-    std::set<PatchKey> keys;  // the patches the dabs reach (the dab's box grown by two voxels for the surface band)
-    for (const Dab& d : dabs) {
-        float mn[3], mx[3];
-        s3d::DabBox(d, g_st.op, std::min(g_st.set.radius, s3d::kKernelRadiusMax), static_cast<float>(g_k.voxel), mn, mx);
-        PatchesOfBox(mn[0], mn[2], mx[0], mx[2], &keys);
+// What the worker leaves for the mesher.
+struct Work {
+    bool drawing = false;       // a stroke is drawn
+    bool begin = false;         // a stroke with this brush starts (before `dabs`)
+    s3d_brush brush{};
+    std::vector<s3d_dab> dabs;  // the running stroke's points the kernel does not have yet
+    s3d::BoxXZ changed;         // what the kernel changed for the stroke so far
+    std::set<PatchKey> lod9;    // the kernel has the change: to mesh
+    std::set<PatchKey> lod10;   // LOD 9 patches whose LOD 10 parents are to mesh, once no stroke is drawn
+    bool hover = false;         // the cursor rests over `at` between strokes: the searches of the patches there are made ready for the first dab
+    V3 at;
+    float radius = 0;
+};
+std::mutex g_workM;  // taken after VolLock where both are held
+std::condition_variable g_workCv;
+Work g_work;
+std::atomic<bool> g_strokeLost{false};  // the kernel refused the stroke or the mesher faulted: the worker ends it
+
+// The points the kernel does not have yet go in; the patches they change are to mesh. VolLock (kChange) held.
+void ApplyDabs() {
+    Work w;
+    {
+        std::lock_guard<std::mutex> l(g_workM);
+        w.begin = g_work.begin, w.brush = g_work.brush, g_work.begin = false;
+        w.dabs.swap(g_work.dabs);
     }
-    for (const Dab& d : dabs) {
-        V3 delta{};
-        Dab k = d;
-        if (g_st.tool == Tool::kGrab) {  // grab: the surface point, not the cursor (s3d::GrabSurface), moves from a to b; the kernel's p = b
-            const V3 a = s3d::GrabSurface(g_st.grab, d.a, g_st.set.strength), b = s3d::GrabSurface(g_st.grab, d.b, g_st.set.strength);
-            k.p = b, delta = s3d::Sub(b, a);
-        }
-        if (!KernelDab(k, delta)) ++failed;
+    if (!g_k.vol) return;
+    if (w.begin && g_k.a.s3d_stroke_begin(g_k.vol, &w.brush) != 0) {
+        WarnLocked("KERNEL: " + KernelError());
+        g_strokeLost = true;
+        return;
+    }
+    if (w.dabs.empty()) return;
+    const double t0 = NowS();
+    double box[6] = {1, 1, 1, 0, 0, 0};  // what they changed (x0, y0, z0, x1, y1, z1)
+    std::string failed;
+    if (g_k.a.s3d_stroke_dabs(g_k.vol, w.dabs.size(), w.dabs.data(), box) != 0) failed = KernelError();
+    if (box[0] <= box[3]) {  // (its bottom: a pit that closed again was read deeper than the volume says now)
+        MeshedPatches(static_cast<float>(box[0]), static_cast<float>(box[2]), static_cast<float>(box[3]), static_cast<float>(box[5]), &w.lod9,
+                      static_cast<float>(box[1]));
     }
     const double ms = (NowS() - t0) * 1000.0;
-    g_st.dabs.insert(g_st.dabs.end(), dabs.begin(), dabs.end());
     {
-        std::lock_guard<std::mutex> l(g_m);
-        g_kernelMs = ms;
-        g_strokeDabs = static_cast<int>(g_st.dabs.size());
-        if (failed) Warn("KERNEL: " + KernelError());
+        std::lock_guard<std::mutex> l(g_workM);
+        g_work.changed.Add(box);
+        g_work.lod9.insert(w.lod9.begin(), w.lod9.end());
     }
-    Refresh(keys);
+    std::lock_guard<std::mutex> l(g_m);
+    g_kernelMs = ms;
+    if (!failed.empty()) Warn("KERNEL: " + failed);
+}
+
+// The stroke is over (it ended, or was lost): the work that waited for that can go on. Worker.
+void NotDrawing() {
+    {
+        std::lock_guard<std::mutex> l(g_workM);
+        g_work.drawing = false;
+    }
+    g_workCv.notify_one();
+}
+
+// This tick's dabs for the mesher. Worker.
+void QueueDabs(const std::vector<Dab>& dabs) {
+    if (dabs.empty()) return;
+    {
+        std::lock_guard<std::mutex> l(g_workM);
+        for (const Dab& d : dabs) {
+            V3 p = d.p, delta{};
+            if (g_st.tool == Tool::kGrab) {  // grab: the surface point, not the cursor (s3d::GrabSurface), moves from a to b; the kernel's p = b
+                p = s3d::GrabSurface(g_st.grab, d.b, g_st.set.strength);
+                delta = s3d::Sub(p, s3d::GrabSurface(g_st.grab, d.a, g_st.set.strength));
+            }
+            s3d_dab k{};
+            k.p[0] = p.x, k.p[1] = p.y, k.p[2] = p.z;
+            k.n[0] = d.n.x, k.n[1] = d.n.y, k.n[2] = d.n.z;
+            k.d[0] = delta.x, k.d[1] = delta.y, k.d[2] = delta.z;
+            g_work.dabs.push_back(k);
+            g_st.dabs.push_back(d);
+        }
+    }
+    g_workCv.notify_one();
+    std::lock_guard<std::mutex> l(g_m);
+    g_strokeDabs = static_cast<int>(g_st.dabs.size());
+}
+
+// The LOD 10 parents of `keys`, meshed when no stroke is drawn.
+void QueueLod10(const std::set<PatchKey>& keys) {
+    {
+        std::lock_guard<std::mutex> l(g_workM);
+        g_work.lod10.insert(keys.begin(), keys.end());
+    }
+    g_workCv.notify_one();
 }
 
 s3d_brush BrushOf(const Stroke& st) {
     s3d_brush b{};
-    b.tool = static_cast<int32_t>(st.op);
+    b.tool = static_cast<int32_t>(s3d::KernelTool(st.op));
     b.shape = 1;  // capsule: each dab joins the previous one (continuous strokes; a resting dab = a sphere)
     b.falloff = static_cast<int32_t>(st.set.falloff);
-    b.radius = std::min(st.set.radius, s3d::kKernelRadiusMax);
+    b.radius = s3d::OpRadius(st.op, st.set.radius);
     b.strength = s3d::KernelStrength(st.op, st.set.strength, static_cast<float>(b.radius));
     if (st.op == Op::kGrab) b.strength = 1.0;  // grab: the strength scales the dabs' moves instead (s3d::GrabSurface)
     b.hardness = 0;
     b.param = st.op == Op::kTunnel ? 0.6 : 0;  // tunnel: a flat floor 0.6 radius below the axis (walkable, drivable)
+    if (IsBall(st.op)) b.param = s3d::ExtrudeBlend(st.set.falloff, static_cast<float>(b.radius));  // the blend at its root / its rim
+    if (st.op != Op::kOptimize && st.op != Op::kExtrude) b.flags = S3D_WHOLE_STROKE;  // one shape of the whole stroke, not a change a dab on top of the last one's
     b.seed = st.op == Op::kNoise ? static_cast<uint32_t>(GetTickCount64() * 2654435761ull >> 7) | 1u : 0u;
-    if (st.op == Op::kFlatten) {
+    if (st.op == Op::kGrab) b.param = s3d::GrabCore(static_cast<float>(b.radius));
+    if (st.op == Op::kWall) b.flags |= S3D_FLATTEN_WALL;
+    if (st.op == Op::kFlatten || st.op == Op::kWall) {
+        b.param = 0.1;  // nine tenths of the way there = there: the middle of a stroke is truly flat
         const V3 n = s3d::Norm(st.plane_n);
         b.plane[0] = n.x, b.plane[1] = n.y, b.plane[2] = n.z, b.plane[3] = s3d::Dot(n, st.plane_p);
     }
@@ -721,32 +858,42 @@ void BeginStroke(const Input& in, const Hover& h, const gizmo::View& v, bool ctr
     g_st.tool = set.tool, g_st.op = s3d::OpOf(set.tool, inv), g_st.set = set;
     g_st.set.inv = inv;
     g_st.t0 = g_st.last = NowS();
-    g_st.plane_p = h.p, g_st.plane_n = h.n;
     const V3 cam_fwd = {-v.xf[8], -v.xf[9], -v.xf[10]};
-    switch (set.tool) {
-        case Tool::kGrab: s3d::GrabBegin(&g_st.grab, h.p, cam_fwd); break;
-        case Tool::kTunnel: s3d::TunnelBegin(&g_st.tunnel, h.p, h.ray_d, set.radius); break;
-        default: g_st.sampler.Begin(h.p, h.n, 0.0f); break;
+    g_st.plane_p = h.p, g_st.plane_n = h.n;
+    if (set.tool == Tool::kFlatten || set.tool == Tool::kGrab) g_st.plane_n = s3d::AreaNormal(CastRock, h.p, h.n, s3d::OpRadius(g_st.op, set.radius));
+    if (g_st.op == Op::kWall) g_st.plane_n = s3d::WallNormal(g_st.plane_n, cam_fwd);
+    std::vector<Dab> first;
+    if (IsBall(g_st.op)) {
+        s3d::ExtrudeBegin(&g_st.extrude, CastRock, h.ray_o, h.ray_d, {true, h.p, h.n}, s3d::OpRadius(g_st.op, set.radius), set.strength, g_st.op == Op::kDig,
+                          &first);
+    } else if (set.tool == Tool::kGrab) {
+        s3d::GrabBegin(&g_st.grab, h.p, cam_fwd);
+    } else if (set.tool == Tool::kTunnel) {
+        s3d::TunnelBegin(&g_st.tunnel, h.p, h.ray_d, set.radius);
+    } else {
+        g_st.sampler.Begin(h.p, g_st.plane_n, 0.0f);
     }
     SnapshotRest(h.p, set.radius, false);  // the objects near the start as they rest now (a game job, ~1 frame), before the first dab
     const s3d_brush b = BrushOf(g_st);
-    if (g_k.a.s3d_stroke_begin(g_k.vol, &b) != 0) {
-        WarnLocked("KERNEL: " + KernelError());
-        return;
+    {
+        std::lock_guard<std::mutex> l(g_workM);
+        g_work.begin = g_work.drawing = true, g_work.brush = b, g_work.changed = {};  // (by the mesher: a mesh it is at would hold the hand up here)
     }
-    g_st.on = true;
+    g_st.on = true, g_strokeLost = false;
     if (set.tool == Tool::kTunnel) {  // the bore's first dab at its head: the next ones join it as capsules
         Dab d;
         d.p = g_st.tunnel.head, d.n = s3d::Mul(s3d::Norm(h.ray_d), -1.0f), d.a = d.b = d.p;
         g_st.tunnel_dab = d.p;
-        ApplyTick({d});
+        first.push_back(d);
     }
+    QueueDabs(first);
     std::lock_guard<std::mutex> l(g_m);
     g_stroking = true;
-    g_strokeOp = g_st.op;
+    g_strokeOp = g_st.op, g_strokeWheel = 0;
     g_strokeDabs = static_cast<int>(g_st.dabs.size());
     g_tunA = g_tunB = g_st.tunnel.head;
     g_grabA = g_grabB = h.p;
+    g_ball = IsBall(g_st.op) ? g_st.extrude.head : h.p, g_ballN = IsBall(g_st.op) ? g_st.extrude.n : g_st.plane_n;
     LOG("sculpt3d_tool: stroke %s (%s) at (%.1f %.1f %.1f) r %.2f s %.2f (kernel %.3f) %s, hit from %s", s3d::OpName(g_st.op), s3d::ToolName(set.tool),
         h.p.x, h.p.y, h.p.z, set.radius, set.strength, b.strength, s3d::FalloffName(set.falloff), h.src);
 }
@@ -757,38 +904,45 @@ void StepStroke(const Hover& h, bool final) {
     g_st.last = now;
     std::vector<Dab> dabs;
     Dab d;
+    std::optional<V3> wall;  // the brush on the wall's plane
     const auto& cfg = config::Get().sculpt3d;
-    switch (g_st.tool) {
-        case Tool::kGrab:
-            if (s3d::GrabStep(&g_st.grab, h.ray_o, h.ray_d, &d)) dabs.push_back(d);
-            break;
-        case Tool::kTunnel: {
-            s3d::TunnelStep(&g_st.tunnel, h.ray_d, cfg.tunnel_speed * std::max(0.05f, g_st.set.strength), dt, cfg.tunnel_max, &d);
-            const float gap = s3d::Len(s3d::Sub(g_st.tunnel.head, g_st.tunnel_dab));
-            if (gap >= std::max(0.25f * g_st.set.radius, 0.5f) || (final && gap > 0.01f)) {  // the kernel's capsule joins it to the last dab
-                d.a = g_st.tunnel_dab, d.b = d.p = g_st.tunnel.head, d.n = s3d::Mul(s3d::Norm(h.ray_d), -1.0f);
-                g_st.tunnel_dab = d.p;
-                dabs.push_back(d);
-            }
-            break;
+    float wheel;
+    {
+        std::lock_guard<std::mutex> l(g_m);
+        wheel = g_strokeWheel, g_strokeWheel = 0;
+    }
+    const float r = s3d::OpRadius(g_st.op, g_st.set.radius);
+    if (IsBall(g_st.op)) {
+        if (wheel != 0.0f) g_st.extrude.depth.Add(wheel, r, s3d::Len(s3d::Sub(g_st.extrude.head, h.ray_o)));
+        s3d::ExtrudeStep(&g_st.extrude, CastRock, h.ray_o, h.ray_d, dt, final, &dabs);
+    } else if (g_st.tool == Tool::kGrab) {
+        if (wheel != 0.0f) g_st.grab.depth.Add(wheel, r, s3d::Len(s3d::Sub(g_st.grab.last, h.ray_o)));
+        if (s3d::GrabStep(&g_st.grab, h.ray_o, h.ray_d, dt, &d)) d.n = g_st.plane_n, dabs.push_back(d);  // (the kernel wants the way the held surface faces)
+    } else if (g_st.tool == Tool::kTunnel) {
+        s3d::TunnelStep(&g_st.tunnel, h.ray_d, cfg.tunnel_speed * std::max(0.05f, g_st.set.strength), dt, cfg.tunnel_max, &d);
+        const float gap = s3d::Len(s3d::Sub(g_st.tunnel.head, g_st.tunnel_dab));
+        if (gap >= std::max(0.25f * g_st.set.radius, 0.5f) || (final && gap > 0.01f)) {  // the kernel's capsule joins it to the last dab
+            d.a = g_st.tunnel_dab, d.b = d.p = g_st.tunnel.head, d.n = s3d::Mul(s3d::Norm(h.ray_d), -1.0f);
+            g_st.tunnel_dab = d.p;
+            dabs.push_back(d);
         }
-        default: {
-            if (!h.valid) break;
-            s3d::SamplerConfig sc;
-            if (g_st.tool == Tool::kOptimize || g_st.tool == Tool::kFlatten || g_st.tool == Tool::kSmooth || g_st.tool == Tool::kNoise) sc.dwell_hz = 6.0f;
-            g_st.sampler.Feed(h.p, h.n, static_cast<float>(now - g_st.t0), g_st.set.radius, sc, &dabs);
-            break;
-        }
+    } else if (V3 at = h.p; g_st.op == Op::kWall ? s3d::WallStep(h.ray_o, h.ray_d, g_st.plane_p, g_st.plane_n, r, &at) : h.valid) {
+        s3d::SamplerConfig sc;
+        if (g_st.tool == Tool::kOptimize || g_st.tool == Tool::kFlatten || g_st.tool == Tool::kSmooth || g_st.tool == Tool::kNoise) sc.dwell_hz = 6.0f;
+        if (g_st.op == Op::kWall) wall = at;
+        g_st.sampler.Feed(at, g_st.op == Op::kWall ? g_st.plane_n : h.n, static_cast<float>(now - g_st.t0), g_st.set.radius, sc, &dabs);
     }
     {
         std::lock_guard<std::mutex> l(g_m);
+        if (IsBall(g_st.op)) g_ball = g_st.extrude.head, g_ballN = g_st.extrude.n;
+        if (wall) g_ball = *wall, g_ballN = g_st.plane_n;
         if (g_st.tool == Tool::kTunnel) {  // the preview: the bore's last two radii up to the head
             g_tunB = g_st.tunnel.head;
             g_tunA = s3d::Sub(g_tunB, s3d::Mul(s3d::Norm(h.ray_d), std::min(g_st.tunnel.length, 2.0f * g_st.set.radius)));
         }
         if (g_st.tool == Tool::kGrab) g_grabA = g_st.grab.anchor, g_grabB = s3d::GrabSurface(g_st.grab, g_st.grab.last, g_st.set.strength);  // the ring sits on the pulled surface
     }
-    ApplyTick(dabs);
+    QueueDabs(dabs);
 }
 
 // Placed objects and the stroke (worker, the volume's owner). They stay where they are (moving them would fight the editor's positions
@@ -807,6 +961,7 @@ uint64_t RestKey(const live_locations::RigidPos& o) { return (static_cast<uint64
 bool RestOf(const float pos[3], s3d::ObjectRest* r) {
     const double up[3] = {pos[0], pos[1] + s3d::kRestProbeUp, pos[2]}, dn[3] = {pos[0], pos[1] - s3d::kRestProbeDown, pos[2]};
     double fa = 0, fb = 0;
+    VolLock vl(VolLock::kRead);
     if (g_k.a.s3d_field(g_k.vol, up, &fa, nullptr) != 0 || g_k.a.s3d_field(g_k.vol, dn, &fb, nullptr) != 0) return false;
     *r = s3d::ClassifyRest(static_cast<float>(fa), static_cast<float>(fb));
     return true;
@@ -872,43 +1027,56 @@ RestCheck CheckObjects(const float bbox[4], float radius) {
 void EndStroke() {
     if (!g_st.on) return;
     g_st.on = false;
-    std::vector<char> buf(1 << 20);
-    size_t len = 0;
-    int rc = g_k.a.s3d_stroke_end(g_k.vol, buf.data(), buf.size(), &len);
-    std::string line;
-    if (rc == 0 && len < buf.size()) {
-        line.assign(buf.data(), len);
-    } else if (rc == 0) {  // longer than 1 MB: the kernel keeps the last line for this thread
-        buf.resize(len + 1);
-        if (g_k.a.s3d_last_stroke_json(buf.data(), buf.size(), &len) == 0) line.assign(buf.data(), len);
-    }
-    if (rc != 0) WarnLocked("KERNEL: " + KernelError());
     LogRec lr;
-    const bool have_box = s3d::DabsBox(g_st.dabs, g_st.op, g_st.set.radius, lr.bbox);
-    std::unique_lock<std::mutex> l(g_m);
-    g_stroking = false;
-    if (line.empty() || !have_box) return;  // no dab: the kernel recorded nothing either
-    lr.n = g_nextN++;
-    lr.json = s3d::WithMeta(line, lr.n, lr.bbox);
-    g_log.push_back(lr);
-    g_redo.clear();
-    ++g_strokes;
-    LOG("sculpt3d_tool: stroke %llu %s: %zu dabs, bbox (%.1f %.1f)-(%.1f %.1f), %.2f s, %zu bytes", static_cast<unsigned long long>(lr.n),
-        s3d::OpName(g_st.op), g_st.dabs.size(), lr.bbox[0], lr.bbox[1], lr.bbox[2], lr.bbox[3], NowS() - g_st.t0, lr.json.size());
-    editor_link::PushEvent("{\"ev\":\"s3d\",\"what\":\"stroke\",\"rec\":" + lr.json + "}");  // without an editor nobody listens
-    if (!g_editorOwned) WriteLocalLog();
-    {  // the LOD 10 parents (S3D far LODs): once per stroke, with g_m released (the submit takes it)
+    {
+        std::vector<char> buf(1 << 20);
+        size_t len = 0;
+        VolLock vl(VolLock::kChange);
+        ApplyDabs();  // the last points (the mesher shows them after this)
+        NotDrawing();
+        int rc = g_k.a.s3d_stroke_end(g_k.vol, buf.data(), buf.size(), &len);
+        std::string line;
+        if (rc == 0 && len < buf.size()) {
+            line.assign(buf.data(), len);
+        } else if (rc == 0) {  // longer than 1 MB: the kernel keeps the last line for this thread
+            buf.resize(len + 1);
+            if (g_k.a.s3d_last_stroke_json(buf.data(), buf.size(), &len) == 0) line.assign(buf.data(), len);
+        }
+        if (rc != 0) WarnLocked("KERNEL: " + KernelError());
+        int32_t moved = 1;  // (optimize changes the mesh, not the rock)
+        if (rc == 0 && !g_st.dabs.empty() && g_st.op != Op::kOptimize) {
+            if (line.empty()) moved = 0;
+            else if (g_k.a.s3d_stroke_moved(g_k.vol, s3d::LeastSeen(g_st.op, g_st.set.radius), &moved) != 0) moved = 1;
+        }
+        // (a stroke that changes no rock, e.g. optimize, has only its dabs)
+        bool have_box = s3d::DabsBox(g_st.dabs, g_st.op, s3d::OpRadius(g_st.op, g_st.set.radius), lr.bbox);
+        {
+            std::lock_guard<std::mutex> l(g_workM);
+            if (have_box) g_work.changed.Get(lr.bbox);
+        }
+        {
+            std::lock_guard<std::mutex> l(g_m);
+            g_stroking = false;
+            if (!moved) Warn(s3d::NoChangeWarning(g_st.op, g_st.dabs[0].n.y), 6000);
+            if (line.empty() || !have_box) return;  // no dab, or no rock changed: the kernel recorded nothing
+            lr.n = g_nextN++;
+            lr.json = s3d::WithMeta(line, lr.n, lr.bbox);
+            g_log.push_back(lr);
+            g_redo.clear();
+            ++g_strokes;
+            LOG("sculpt3d_tool: stroke %llu %s: %zu dabs, bbox (%.1f %.1f)-(%.1f %.1f), %.2f s, %zu bytes", static_cast<unsigned long long>(lr.n),
+                s3d::OpName(g_st.op), g_st.dabs.size(), lr.bbox[0], lr.bbox[1], lr.bbox[2], lr.bbox[3], NowS() - g_st.t0, lr.json.size());
+            editor_link::PushEvent("{\"ev\":\"s3d\",\"what\":\"stroke\",\"rec\":" + lr.json + "}");  // without an editor nobody listens
+            if (!g_editorOwned) WriteLocalLog();
+        }
         std::set<PatchKey> k9;
-        PatchesOfBox(lr.bbox[0], lr.bbox[1], lr.bbox[2], lr.bbox[3], &k9);
-        l.unlock();
-        SubmitLod10(k9);
-        l.lock();
+        MeshedPatches(lr.bbox[0], lr.bbox[1], lr.bbox[2], lr.bbox[3], &k9);
+        QueueLod10(k9);  // (S3D far LODs)
     }
     if (!g_objCheck.load()) return;
     const float radius = g_st.set.radius;
-    l.unlock();  // a game job (up to 0.8 s): the HUD and the input keep g_m meanwhile; the worker still owns the volume
-    const RestCheck rest = CheckObjects(lr.bbox, radius);
-    l.lock();
+    const RestCheck rest = CheckObjects(lr.bbox, radius);  // a game job (up to 0.8 s): nothing is held meanwhile
+    std::lock_guard<std::mutex> l(g_m);
     g_rest = rest;
     const std::string w = s3d::RestWarning(rest.buried, rest.floating);
     if (!w.empty()) Warn(w, 8000);
@@ -1002,6 +1170,11 @@ std::string GroundRegion(const std::string& arg) {
     bool replayed = false;
     std::set<PatchKey> meshed;
     if (changed) {
+        std::set<PatchKey> around;  // a patch's mesh reads the ground past its rim, too (asked before and after a replay: both volumes' rock)
+        const auto reached = [&] {
+            MeshedPatches(static_cast<float>(ch[0]), static_cast<float>(ch[1]), static_cast<float>(ch[2]), static_cast<float>(ch[3]), &around);
+        };
+        reached();
         if (stale) {  // the bricks near the change were made over the old ground: the whole log again over the new one (the bake's order)
             std::string text;
             {
@@ -1015,8 +1188,7 @@ std::string GroundRegion(const std::string& arg) {
             std::lock_guard<std::mutex> l(g_m);
             if (!g_editorOwned) g_redo.clear();  // (the kernel's redo stack went with the replay; the editor redoes with `apply`)
         }
-        std::set<PatchKey> around;  // a patch's mesh reads the ground a few metres past its rim (bilinear rim, slopes)
-        PatchesOfBox(static_cast<float>(ch[0] - 8), static_cast<float>(ch[1] - 8), static_cast<float>(ch[2] + 8), static_cast<float>(ch[3] + 8), &around);
+        if (replayed) reached();
         const std::set<PatchKey> sculpted = SculptedPatches();
         for (const auto& k : around) {
             if (sculpted.count(k) || g_touched.count(k)) meshed.insert(k);
@@ -1044,6 +1216,8 @@ std::string RunCommand(const std::string& c) {
     while (!arg.empty() && arg.front() == ' ') arg.erase(arg.begin());
     if (!KernelLoad()) return Err(g_k.why);
     if (g_st.on) EndStroke();
+    VolLock vl(VolLock::kChange);
+    if (verb != "undo" && verb != "redo") g_meshed.clear();  // (another ground, another log: the searches kept are not those of the patches now)
     if (verb == "ground") {  // ground PATH COLS ROWS X0 Z0 STEP NORTH_UP KEY [VOXEL]
         // the numbers are the last 7 (or 8 with VOXEL) words; everything before them is the path (it may hold spaces)
         std::string path;
@@ -1077,6 +1251,8 @@ std::string RunCommand(const std::string& c) {
         s3d_preview_opts o{};
         std::string path = arg;
         if (g_k.a.s3d_preview_load(g_k.vol, path.c_str(), &o) != 0) return Err("s3d_preview_load: " + KernelError());
+        std::string perr;  // (the sculpt works without the converter's tables; a swap says itself when there is no converter)
+        if (!sculpt3d_live::LoadPreview(path, &perr)) LOG("sculpt3d: preview materials: %s", perr.c_str());
         g_k.popts = o, g_k.popts_set = true, g_k.ground = true;  // the preview file brings the build's ground
         std::string text;
         if (ReadFileText(path, &text).empty()) {
@@ -1085,22 +1261,25 @@ std::string RunCommand(const std::string& c) {
         }
         char b[160];
         snprintf(b, sizeof b, "\"preview\":true,\"budget\":%lld,\"tol\":%.3f,\"directions\":%d", static_cast<long long>(o.budget), o.tol, o.directions);
-        return Ok(b);
+        return Ok(b + (perr.empty() ? std::string() : ",\"materials_error\":" + Q(perr)));
     }
     if (verb == "undo" || verb == "redo") {
         uint64_t n = 0;
         std::set<PatchKey> extra;
+        LogRec was;
         {
             std::lock_guard<std::mutex> l(g_m);
             if (verb == "undo") {
                 if (g_log.empty()) return Err("nothing to undo");
                 if (!arg.empty() && std::to_string(g_log.back().n) != arg) return Err("not newest (newest is " + std::to_string(g_log.back().n) + ")");
-                n = g_log.back().n;
+                was = g_log.back();
             } else {
                 if (g_redo.empty()) return Err("nothing to redo");
-                n = g_redo.back().n;
+                was = g_redo.back();
             }
+            n = was.n;
         }
+        MeshedPatches(was.bbox[0], was.bbox[1], was.bbox[2], was.bbox[3], &extra);  // (what the rock still there sets now, and below what sets it afterwards)
         int32_t done = 0;
         const int rc = verb == "undo" ? g_k.a.s3d_undo(g_k.vol, &done) : g_k.a.s3d_redo(g_k.vol, &done);
         if (rc != 0) return Err(KernelError());
@@ -1117,12 +1296,12 @@ std::string RunCommand(const std::string& c) {
                 g_redo.pop_back();
                 g_log.push_back(r);
             }
-            PatchesOfBox(r.bbox[0], r.bbox[1], r.bbox[2], r.bbox[3], &extra);
+            MeshedPatches(r.bbox[0], r.bbox[1], r.bbox[2], r.bbox[3], &extra);
             if (!g_editorOwned) WriteLocalLog();
             Note((verb == "undo" ? "UNDO STROKE " : "REDO STROKE ") + std::to_string(n));
         }
         Refresh(extra);
-        SubmitLod10(extra);  // the LOD 10 parents (S3D far LODs)
+        QueueLod10(extra);  // the LOD 10 parents (S3D far LODs)
         return Ok("\"" + verb + "\":" + std::to_string(n));
     }
     if (verb == "clear") {  // the volume empty again, every patch this session swapped back to its file, the history gone
@@ -1143,7 +1322,7 @@ std::string RunCommand(const std::string& c) {
             Note("SCULPT CLEARED");
         }
         Refresh(extra);
-        SubmitLod10(extra);  // the LOD 10 parents (S3D far LODs)
+        QueueLod10(extra);  // the LOD 10 parents (S3D far LODs)
         return Ok("\"cleared\":" + std::to_string(dropped) + ",\"patches\":" + std::to_string(extra.size()));
     }
     if (verb == "load" || verb == "apply") {
@@ -1186,13 +1365,15 @@ std::string RunCommand(const std::string& c) {
             total = g_log.size();
         }
         for (const auto& r : recs) {
-            if (r.bbox[2] > r.bbox[0] || r.bbox[3] > r.bbox[1]) PatchesOfBox(r.bbox[0], r.bbox[1], r.bbox[2], r.bbox[3], &extra);
+            if (r.bbox[2] > r.bbox[0] || r.bbox[3] > r.bbox[1]) MeshedPatches(r.bbox[0], r.bbox[1], r.bbox[2], r.bbox[3], &extra);
         }
         size_t reverted = 0;
         if (baked) {
-            for (const auto& k : g_touched) sculpt3d_live::Handle({"s3d", "revert", "9", std::to_string(k.first), std::to_string(k.second)});
-            for (const auto& k : g_touched10) sculpt3d_live::Handle({"s3d", "revert", "10", std::to_string(k.first), std::to_string(k.second)});
-            reverted = g_touched.size() + g_touched10.size();
+            // (a patch whose finished version replaced this session's mesh shows the installed file already: a reload would flash the far terrain)
+            for (const auto& [lod, set] : {std::pair{9, &g_touched}, std::pair{10, &g_touched10}})
+                for (const auto& k : *set)
+                    if (sculpt3d_live::ShowsLiveMesh(lod, k.first, k.second))
+                        sculpt3d_live::Handle({"s3d", "revert", std::to_string(lod), std::to_string(k.first), std::to_string(k.second)}), ++reverted;
             g_touched.clear(), g_touched10.clear();
             std::lock_guard<std::mutex> l(g_m);
             g_patchQuads.clear();
@@ -1204,7 +1385,7 @@ std::string RunCommand(const std::string& c) {
                 extra.insert(now.begin(), now.end());
             }
             Refresh(extra);
-            SubmitLod10(extra);  // the LOD 10 parents (S3D far LODs)
+            QueueLod10(extra);  // the LOD 10 parents (S3D far LODs)
         }
         char b[240];
         snprintf(b, sizeof b, "\"strokes\":%zu,\"read\":%zu,\"skipped\":%d,\"next_n\":%llu,\"ground\":%s,\"baked\":%s,\"reverted\":%zu", total, recs.size(),
@@ -1228,13 +1409,51 @@ struct TickIo {
     const gizmo::View* view;
     bool lmb, prev_lmb, ctrl;
 };
+// The Paint tool's tick (sculpt3d_paint). False = another tool is chosen, and no paint stroke is drawn.
+bool TickPaint(const Hover& h, bool lmb, bool prev_lmb, bool ctrl) {
+    sculpt3d_paint::Tick t;
+    {
+        std::lock_guard<std::mutex> l(g_m);
+        if (g_st.on || (g_set.tool != Tool::kPaint && !sculpt3d_paint::Drawing())) return false;
+        t.radius = s3d::OpRadius(Op::kPaint, g_set.radius), t.strength = std::min(g_set.strength, 1.0f), t.falloff = g_set.falloff;
+        t.erase = CurrentOp(g_set, ctrl) == Op::kErase;
+    }
+    const bool before = sculpt3d_paint::Drawing();
+    t.valid = h.valid, t.p = h.p, t.n = h.n, t.lmb = lmb, t.pressed = lmb && !prev_lmb, t.now = NowS();
+    const std::string w = sculpt3d_paint::OnTick(t, CastRock);
+    const bool now = sculpt3d_paint::Drawing();
+    std::lock_guard<std::mutex> l(g_m);
+    if (!w.empty()) Warn(w);
+    if (now && !before) g_strokeOp = t.erase ? Op::kErase : Op::kPaint;
+    if (before && !now) ++g_strokes;
+    g_stroking = now;
+    return true;
+}
 void TickBody(const Input& in, const Hover& h, const gizmo::View& view, bool lmb, bool prev_lmb, bool ctrl) {
+    if (TickPaint(h, lmb, prev_lmb, ctrl)) return;
     if (!lmb && !g_st.on && h.valid && g_k.vol && g_objCheck.load()) {  // idle in sculpt mode: the objects near the cursor, ~1 s old at most
         static ULONGLONG last = 0;
         const ULONGLONG now = GetTickCount64();
         if (now - last > 1000) {
             last = now;
             SnapshotRest(h.p, 10.0f, true);
+        }
+    }
+    if (!lmb && !g_st.on && h.valid && g_k.vol) {  // idle over a sculpt: its patch's searches ready, so the first dab shows at once
+        static ULONGLONG last = 0;
+        const ULONGLONG now = GetTickCount64();
+        if (now - last > 250) {
+            last = now;
+            float r;
+            {
+                std::lock_guard<std::mutex> l(g_m);
+                r = 3.0f * g_set.radius;
+            }
+            {
+                std::lock_guard<std::mutex> l(g_workM);
+                g_work.hover = true, g_work.at = h.p, g_work.radius = r;
+            }
+            g_workCv.notify_one();
         }
     }
     if (lmb && !prev_lmb && !g_st.on) {
@@ -1269,6 +1488,72 @@ bool SehCall(void (*fn)(void*), void* p) {
     }
 }
 
+// One round of the mesher: the newest first, one kind of work a round.
+void MesherRound(void*) {
+    const double t0 = NowS();
+    std::set<PatchKey> lod9, lod10;
+    bool fresh, hover;
+    V3 at;
+    float r;
+    const auto look = [&] {
+        std::lock_guard<std::mutex> l(g_workM);
+        fresh = g_work.begin || !g_work.dabs.empty();
+        if (!fresh) lod9.swap(g_work.lod9);
+        if (!fresh && lod9.empty() && !g_work.drawing) lod10.swap(g_work.lod10);
+        hover = !fresh && lod9.empty() && lod10.empty() && g_work.hover;
+        at = g_work.at, r = g_work.radius;
+        if (hover) g_work.hover = false;
+    };
+    look();
+    if (fresh) {
+        VolLock vl(VolLock::kChange);
+        ApplyDabs();
+    }
+    if (fresh) look();
+    VolLock vl(VolLock::kRead);
+    if (!g_k.vol) return;
+    if (!lod9.empty()) {
+        SubmitPatches(lod9);
+        const double ms = (NowS() - t0) * 1000.0;
+        std::lock_guard<std::mutex> l(g_m);
+        g_stepMs = ms, g_stepMax = std::max(g_stepMax, ms), ++g_steps;
+    } else if (!lod10.empty()) {
+        SubmitLod10(lod10);
+    } else if (hover) {
+        std::set<PatchKey> around;
+        MeshedPatches(at.x - r, at.z - r, at.x + r, at.z + r, &around, at.y - r);
+        const std::set<PatchKey> sculpted = SculptedPatches();
+        const auto sq = world_size::WorldSquare();
+        for (const auto& k : around) {
+            if (!sculpted.count(k) || !g_meshed.insert(k).second) continue;
+            PreviewArrays o;
+            std::string why;
+            ReadPreview(9, k, sq.origin_x + 512.0 * k.first, sq.origin_z + 512.0 * k.second, &o, &why);  // (for its searches alone)
+            std::lock_guard<std::mutex> l(g_workM);
+            g_work.hover = true;  // one a round: a stroke that starts now waits for one patch at most
+            break;
+        }
+    }
+}
+
+void Mesher() {
+    LOG("sculpt3d_tool: mesher thread %lu", GetCurrentThreadId());
+    for (;;) {
+        {
+            std::unique_lock<std::mutex> l(g_workM);
+            g_workCv.wait(l, [] { return g_work.begin || !g_work.dabs.empty() || !g_work.lod9.empty() || g_work.hover || (!g_work.lod10.empty() && !g_work.drawing); });
+        }
+        if (SehCall(&MesherRound, nullptr)) continue;
+        VolLock::Abandon();
+        g_strokeLost = true;
+        {
+            std::lock_guard<std::mutex> l(g_workM);
+            g_work = Work();
+        }
+        WarnLocked("EXCEPTION IN THE KERNEL / SWAP: STROKE STOPPED (SEE JC3MOD.LOG)");
+    }
+}
+
 void Worker() {
     LOG("sculpt3d_tool: worker thread %lu", GetCurrentThreadId());
     double next = NowS();
@@ -1298,7 +1583,7 @@ void Worker() {
         }
         if (have_cmd) {
             CmdIo io{cmd, ""};
-            if (!SehCall(&RunCmdThunk, &io)) io.reply = Err("exception in the kernel / swap (caught; see jc3mod.log)");
+            if (!SehCall(&RunCmdThunk, &io)) VolLock::Abandon(), io.reply = Err("exception in the kernel / swap (caught; see jc3mod.log)");
             PublishKernel();
             std::lock_guard<std::mutex> l(g_m);
             if (id) g_replies[id] = io.reply;
@@ -1307,6 +1592,11 @@ void Worker() {
         }
         if (!on) {
             if (g_st.on) EndStroke();
+            if (sculpt3d_paint::Drawing()) {
+                sculpt3d_paint::EndNow();
+                std::lock_guard<std::mutex> l(g_m);
+                g_stroking = false;
+            }
             prev_lmb = false;
             continue;
         }
@@ -1317,20 +1607,25 @@ void Worker() {
         if (!ViewOf(in, &view)) continue;
         // the cursor: a script, the mouse (mouse mode) or the crosshair
         float px = view.w * 0.5f, py = view.h * 0.5f;
-        bool lmb = in.lmb && in.focus && !(in.over_ui && !g_st.on);
+        const bool drawing = g_st.on || sculpt3d_paint::Drawing();
+        bool lmb = in.lmb && in.focus && !(in.over_ui && !drawing);
         bool ctrl = in.ctrl;
         if (sc.on) {
-            const float t = sc.secs > 0 ? std::min(1.0f, static_cast<float>((t0 - sc.t0) / sc.secs)) : 1.0f;
-            px = (sc.u0 + (sc.u1 - sc.u0) * t) * view.w, py = (sc.v0 + (sc.v1 - sc.v0) * t) * view.h;
-            lmb = t0 - sc.t0 <= sc.secs + 0.05;
+            const double gone = t0 - sc.t0 - sc.hold;
+            const float t = gone < 0 ? 0.0f : sc.secs > 0 ? std::min(1.0f, static_cast<float>(gone / sc.secs)) : 1.0f;
+            const float at = t * static_cast<float>(sc.at.size() - 1);
+            const size_t i = std::min(sc.at.size() - 2, static_cast<size_t>(at));
+            const float f = at - static_cast<float>(i);
+            px = (sc.at[i][0] + (sc.at[i + 1][0] - sc.at[i][0]) * f) * view.w, py = (sc.at[i][1] + (sc.at[i + 1][1] - sc.at[i][1]) * f) * view.h;
+            lmb = gone <= sc.secs + 0.05;
             ctrl = sc.inv;
-            if (!lmb) {
-                std::lock_guard<std::mutex> l(g_m);
-                g_script.on = false;
-            }
+            const float turned = std::trunc(sc.wheel * t);
+            std::lock_guard<std::mutex> l(g_m);
+            if (g_stroking) g_strokeWheel += turned - g_script.turned, g_script.turned = turned;
+            if (!lmb) g_script.on = false;
         } else if (in.mouse_mode) {
             px = in.x, py = in.y;
-            if (!in.inside && !g_st.on) lmb = false;
+            if (!in.inside && !drawing) lmb = false;
         }
         float o[3], d[3];
         if (!gizmo::RayPx(view, px, py, o, d)) continue;
@@ -1345,6 +1640,7 @@ void Worker() {
                     auto* x = static_cast<HitIo*>(p);
                     *x->h = FindHit(x->o, x->d, x->u, x->v);
                 }, &hio)) {
+                VolLock::Abandon();
                 h = Hover();
             }
         }
@@ -1353,8 +1649,10 @@ void Worker() {
             g_hover = h;
         }
         TickIo tio{&in, &h, &view, lmb, prev_lmb, ctrl};
+        if (g_strokeLost.exchange(false) && g_st.on) EndStroke();  // (what the kernel has of it stays, and is recorded)
         if (!SehCall(&TickThunk, &tio)) {
-            g_st.on = false;
+            VolLock::Abandon();
+            g_st.on = false, NotDrawing();
             std::lock_guard<std::mutex> l(g_m);
             g_stroking = false;
             Warn("EXCEPTION IN THE KERNEL / SWAP: STROKE STOPPED (SEE JC3MOD.LOG)");
@@ -1370,7 +1668,7 @@ void Worker() {
 
 void EnsureWorker() {
     bool expected = false;
-    if (g_worker.compare_exchange_strong(expected, true)) std::thread(Worker).detach();
+    if (g_worker.compare_exchange_strong(expected, true)) std::thread(Worker).detach(), std::thread(Mesher).detach();
 }
 
 // Queues a worker command and waits for its reply (any channel thread; never the game or camera thread).
@@ -1402,10 +1700,12 @@ void SetOn(bool on) {  // g_m held
     }
     place_tool::SetSuppressed(on);  // S3D-P: the placer ends placing / carrying and ignores input while sculpting
     LOG("sculpt3d_tool: sculpt mode %s", on ? "on" : "off");
-    Note(on ? "SCULPT MODE (B: OFF, 1-0: TOOLS, WHEEL: RADIUS)" : "SCULPT MODE OFF");
+    Note(on ? "SCULPT MODE (B: OFF, 1-0: TOOLS, P: PAINT, WHEEL: RADIUS)" : "SCULPT MODE OFF");
     PushState();
     g_cv.notify_all();
 }
+
+Op OpNow() { return CurrentOp(g_set, g_in.ctrl); }  // g_m held
 
 std::string SetFromArgs(const std::vector<std::string>& a, size_t from) {  // g_m held
     for (size_t i = from; i < a.size(); ++i) {
@@ -1416,12 +1716,12 @@ std::string SetFromArgs(const std::vector<std::string>& a, size_t from) {  // g_
             Tool t;
             bool inv;
             if (!s3d::ToolFromName(v, &t, &inv)) return "unknown tool " + v;
-            g_set.tool = t;
+            SetTool(t);
             if (inv) g_set.inv = true;
         } else if (k == "radius") {
             const float r = strtof(v.c_str(), nullptr);
             if (!(r > 0.05f) || !std::isfinite(r)) return "radius must be > 0.05";
-            if (r > s3d::Limits().r_max) Warn("RADIUS " + v + " M IS PAST THE WHEEL RANGE (SLOW STROKES, MANY PATCHES" + std::string(r > s3d::kKernelRadiusMax ? "; THE KERNEL GETS 256 M)" : ")"), 4000);
+            if (r > s3d::LimitsOf(g_set.tool).r_max) Warn("RADIUS " + v + " M IS PAST THE WHEEL RANGE (SLOW STROKES, MANY PATCHES" + std::string(r > s3d::kKernelRadiusMax ? "; 256 M IS USED)" : ")"), 4000);
             g_set.radius = r;
         } else if (k == "strength") {
             const float s = strtof(v.c_str(), nullptr);
@@ -1445,6 +1745,7 @@ std::string SetFromArgs(const std::vector<std::string>& a, size_t from) {  // g_
             return "unknown key " + k;
         }
     }
+    if (g_set.tool != Tool::kPaint && g_set.radius < s3d::RadiusMin(OpNow())) Warn(s3d::ThinText(OpNow()), 6000);
     return "";
 }
 
@@ -1458,20 +1759,20 @@ std::string StateJson() {  // g_m held
              "\"history\":{\"strokes\":%zu,\"redo\":%zu,\"next_n\":%llu,\"editor\":%s},\"kernel\":{\"loaded\":%s,\"ground\":%s,\"why\":%s,\"voxel\":%.3f},"
              "\"swap\":{\"ticket\":%llu,\"patches\":%d,\"tris\":%u,\"quads\":%u,\"patch\":[%d,%d],\"refused\":%s,\"ms_update\":%.2f,\"ms_mesh\":%.2f,\"ms_submit\":%.2f},"
              "\"lod10\":{\"swaps\":%d,\"kept\":%d,\"ms\":%.1f},"
-             "\"times\":{\"tick_ms\":%.2f,\"tick_max\":%.2f,\"kernel_ms\":%.2f,\"frame_avg\":%.2f,\"frame_max\":%.2f,\"frame_max_stroke\":%.2f,"
+             "\"times\":{\"tick_ms\":%.2f,\"tick_max\":%.2f,\"step_ms\":%.2f,\"step_max\":%.2f,\"steps\":%d,\"kernel_ms\":%.2f,\"frame_avg\":%.2f,\"frame_max\":%.2f,\"frame_max_stroke\":%.2f,"
              "\"ticks\":%d,\"strokes\":%d},\"warning\":%s}",
              Enabled() ? "true" : "false", g_on ? "true" : "false", level_design::IsOn() ? "true" : "false", s3d::ToolName(g_set.tool),
              g_set.inv ? "true" : "false", s3d::OpName(CurrentOp(g_set, g_in.ctrl)), g_set.radius, g_set.strength, s3d::FalloffName(g_set.falloff),
              g_hover.valid ? "true" : "false", F3(g_hover.p).c_str(), F3(g_hover.n).c_str(), g_hover.src, g_stroking ? "true" : "false", g_strokeDabs,
              g_log.size(), g_redo.size(), static_cast<unsigned long long>(g_nextN), g_editorOwned ? "true" : "false", g_ks.loaded ? "true" : "false",
              g_ks.ground ? "true" : "false", Q(g_ks.why).c_str(), g_ks.voxel, static_cast<unsigned long long>(g_swap.ticket), g_swap.patches,
-             g_swap.tris, g_swap.quads, g_swap.px, g_swap.pz, Q(g_swap.refused).c_str(), g_swap.ms_update, g_swap.ms_mesh, g_swap.ms_submit, g_lod10Swaps.load(), g_lod10Kept.load(), g_lod10Ms.load(), g_tickMs, g_tickMax, g_kernelMs, fsum / 120.0, fmax, g_frameMaxStroke,
+             g_swap.tris, g_swap.quads, g_swap.px, g_swap.pz, Q(g_swap.refused).c_str(), g_swap.ms_update, g_swap.ms_mesh, g_swap.ms_submit, g_lod10Swaps.load(), g_lod10Kept.load(), g_lod10Ms.load(), g_tickMs, g_tickMax, g_stepMs, g_stepMax, g_steps, g_kernelMs, fsum / 120.0, fmax, g_frameMaxStroke,
              g_ticks, g_strokes, Q(GetTickCount64() < g_warnUntil ? g_warn : "").c_str());
     std::string o = b;  // + the last stroke's object check
     char r[160];
     snprintf(r, sizeof r, ",\"objects\":{\"answered\":%s,\"checked\":%d,\"buried\":%d,\"floating\":%d,\"list\":[", g_rest.answered ? "true" : "false",
              g_rest.checked, g_rest.buried, g_rest.floating);
-    o.insert(o.size() - 1, r + g_rest.ids + "]},\"help\":" + std::string(g_help ? "true" : "false"));
+    o.insert(o.size() - 1, r + g_rest.ids + "]},\"help\":" + std::string(g_help ? "true" : "false") + ",\"paint\":" + sculpt3d_paint::StateJson());
     return o;
 }
 
@@ -1493,6 +1794,7 @@ const std::vector<IconLine>& Icon(int i) {
         {{0.1f, 0.6f, 0.2f, 0.3f}, {0.2f, 0.3f, 0.3f, 0.7f}, {0.3f, 0.7f, 0.45f, 0.2f}, {0.45f, 0.2f, 0.6f, 0.8f}, {0.6f, 0.8f, 0.75f, 0.35f}, {0.75f, 0.35f, 0.9f, 0.55f}},  // noise
         {{0.1f, 0.8f, 0.1f, 0.5f}, {0.1f, 0.5f, 0.3f, 0.3f}, {0.3f, 0.3f, 0.7f, 0.3f}, {0.7f, 0.3f, 0.9f, 0.5f}, {0.9f, 0.5f, 0.9f, 0.8f}, {0.3f, 0.8f, 0.3f, 0.55f}, {0.3f, 0.55f, 0.7f, 0.55f}, {0.7f, 0.55f, 0.7f, 0.8f}},  // tunnel: arch
         {{0.2f, 0.2f, 0.8f, 0.2f}, {0.8f, 0.2f, 0.2f, 0.8f}, {0.2f, 0.8f, 0.8f, 0.8f}, {0.2f, 0.2f, 0.2f, 0.8f}, {0.8f, 0.2f, 0.8f, 0.8f}},  // optimize: triangles
+        {{0.85f, 0.1f, 0.5f, 0.5f}, {0.95f, 0.2f, 0.6f, 0.6f}, {0.85f, 0.1f, 0.95f, 0.2f}, {0.5f, 0.5f, 0.6f, 0.6f}, {0.5f, 0.5f, 0.25f, 0.6f}, {0.25f, 0.6f, 0.1f, 0.9f}, {0.1f, 0.9f, 0.4f, 0.8f}, {0.4f, 0.8f, 0.6f, 0.6f}},  // paint: a brush
         {{0.1f, 0.15f, 0.3f, 0.2f}, {0.3f, 0.2f, 0.45f, 0.45f}, {0.45f, 0.45f, 0.55f, 0.75f}, {0.55f, 0.75f, 0.9f, 0.85f}},           // falloff curve
     };
     return k[i];
@@ -1514,7 +1816,7 @@ struct Snap {
     Hover hv;
     Swap sw;
     Op sop = Op::kDig;
-    V3 ta, tb, ga, gb;
+    V3 ta, tb, ga, gb, ball, ball_n;
     std::string warn, note, kwhy;
     float cx = 0, cy = 0;
     size_t nlog = 0, nredo = 0;
@@ -1524,6 +1826,8 @@ struct Snap {
     bool qunder = false;     // it is the patch under the cursor (else the fallback)
     bool help = false;       // the F1 panel is open
     bool outside = false;    // the cursor is outside the ground the kernel has (a stroke there is refused)
+    sculpt3d_paint::View paint;  // with the Paint tool (its dots: always)
+    bool Paints() const { return stroking ? sop == Op::kPaint || sop == Op::kErase : set.tool == Tool::kPaint; }
 };
 Snap TakeSnap() {
     Snap s;
@@ -1535,7 +1839,7 @@ Snap TakeSnap() {
         std::lock_guard<std::mutex> lb(g_gboxM);
         s.outside = g_hover.valid && !s3d::InGround(g_gbox, g_hover.p.x, g_hover.p.z);
     }
-    s.ta = g_tunA, s.tb = g_tunB, s.ga = g_grabA, s.gb = g_grabB;
+    s.ta = g_tunA, s.tb = g_tunB, s.ga = g_grabA, s.gb = g_grabB, s.ball = g_ball, s.ball_n = g_ballN;
     const ULONGLONG now = GetTickCount64();
     s.warn = now < g_warnUntil ? g_warn : "";
     s.note = now < g_noteUntil ? g_note : "";
@@ -1548,6 +1852,8 @@ Snap TakeSnap() {
     if (it == g_patchQuads.end()) k = {g_swap.px, g_swap.pz}, it = g_patchQuads.find(k);
     if (it == g_patchQuads.end() && !under.empty()) s.qunder = false;
     if (it != g_patchQuads.end()) s.qpx = k.first, s.qpz = k.second, s.qn = it->second, s.qunder = !under.empty() && k == *under.begin();
+    if (g_on) s.paint = sculpt3d_paint::Look(true);
+    if (s.Paints()) s.outside = false;  // (paint needs no kernel ground)
     return s;
 }
 
@@ -1559,6 +1865,18 @@ std::string Upper(std::string s) {
     return s;
 }
 float Thick(const s3d::Column& col) { return std::max(2.0f, std::round(col.size * 0.07f)); }
+
+// What the cursor is on (mouse mode): a column button, the toggle (kColButtons), kHoverRow + a row of the paint list, -1 = none of ours.
+constexpr int kHoverRow = 100;
+int HoverOf(const s3d::Column& col, float x, float y, bool on, Tool tool, const sculpt3d_paint::View& paint) {
+    if (const int hit = s3d::ColumnHit(col, x, y, on); hit >= 0 || !on || tool != Tool::kPaint) return hit;
+    const auto lines = s3d::PaintLines(paint.rows);
+    const int row = s3d::PaintHit(s3d::MakePaintBox(col, lines, paint.active), lines, x, y);
+    return row < 0 ? -1 : kHoverRow + row;
+}
+bool OverPaintList(const s3d::Column& col, float x, float y, Tool tool, const sculpt3d_paint::View& paint) {
+    return tool == Tool::kPaint && s3d::PaintBoxContains(s3d::MakePaintBox(col, s3d::PaintLines(paint.rows), paint.active), x, y);
+}
 
 // The sculpt toggle next to the LD bar: a mountain; its hint under it while hovered.
 void DrawToggle(gizmo::Canvas& c, const Snap& sn, const s3d::Column& col, bool hover) {
@@ -1574,16 +1892,45 @@ void DrawToggle(gizmo::Canvas& c, const Snap& sn, const s3d::Column& col, bool h
     if (hover) gizmo::PenLabel(c, col.toggle[0], col.toggle[3] + 6, sn.on ? "SCULPT MODE ON (B)" : "SCULPT MODE (B)", kWhite);
 }
 
+// The HUD lines of the Paint tool (the first ones say what a stroke does now).
+std::vector<std::pair<std::string, const float*>> PaintHud(const Snap& sn, Op op) {
+    std::vector<std::pair<std::string, const float*>> out;
+    const auto& p = sn.paint;
+    const bool erase = op == Op::kErase, fresh = p.active >= 0 && p.rows[static_cast<size_t>(p.active)].New();
+    const std::string name = p.active >= 0 ? Upper(p.rows[static_cast<size_t>(p.active)].name) : "";
+    out.push_back({s3d::OpLabel(op) + (name.empty() ? "" : ": " + name) + (sn.stroking ? "" : "  (CTRL: " + s3d::OpLabel(erase ? Op::kPaint : Op::kErase) + ")"), kWhite});
+    char b[160];
+    snprintf(b, sizeof b, "R %.1f M (WHEEL)  S %.2f (SHIFT+WHEEL)  FALLOFF %s (F)", s3d::OpRadius(op, sn.set.radius), sn.set.strength, s3d::FalloffName(sn.set.falloff));
+    out.push_back({Upper(b), kWhite});
+    if (!p.linked && sn.warn.empty()) out.push_back({"PAINT NEEDS THE EDITOR: OPEN YOUR PROJECT IN IT", kRed});  // (a click says it too, with the reason)
+    if (p.linked && fresh && !erase) out.push_back({"A NEW LAYER: YOUR FIRST STROKE MAKES IT", kGrey});
+    if (const std::string w = s3d::BlockedText(p.blocked, erase); p.linked && !w.empty()) out.push_back({Upper(w), kRed});
+    if (!sn.warn.empty()) out.push_back({Upper(sn.warn), kRed});
+    if (!sn.note.empty()) out.push_back({Upper(sn.note), kWhite});
+    if (!sn.help) out.push_back({"F1  HELP", kGrey});
+    return out;
+}
+
 // The HUD lines under the column (text, colour).
 std::vector<std::pair<std::string, const float*>> HudLines(const Snap& sn) {
     std::vector<std::pair<std::string, const float*>> out;
     const Op op_now = sn.stroking ? sn.sop : CurrentOp(sn.set, sn.ctrl);
+    if (sn.Paints()) return PaintHud(sn, op_now);
     std::string t = "SCULPT: " + s3d::OpLabel(op_now);
     if (s3d::HasInverse(sn.set.tool) && !sn.stroking) t += "  (CTRL: " + s3d::OpLabel(CurrentOp(sn.set, !sn.ctrl)) + ")";
     out.push_back({t, kWhite});
     char b[160];
-    snprintf(b, sizeof b, "R %.1f M (WHEEL)  S %.2f (SHIFT+WHEEL)  FALLOFF %s (F)", sn.set.radius, sn.set.strength, s3d::FalloffName(sn.set.falloff));
+    const float r = s3d::OpRadius(op_now, sn.set.radius);
+    snprintf(b, sizeof b, "R %.1f M (%s)  S %.2f (SHIFT+WHEEL)  FALLOFF %s (F)", r, r > sn.set.radius ? "THE LEAST FOR THIS TOOL" : sn.stroking ? "[ ]" : "WHEEL", sn.set.strength,
+             s3d::FalloffName(sn.set.falloff));
     out.push_back({Upper(b), kWhite});
+    if (sn.stroking && WheelMoves(op_now)) {
+        out.push_back({op_now == Op::kDig ? "WHEEL UP: DEEPER   DOWN: SHALLOWER" : "WHEEL DOWN: TOWARDS YOU   UP: AWAY", kWhite});
+    } else if (IsBall(op_now)) {
+        out.push_back({op_now == Op::kDig ? "HOLD STILL: GOES DEEPER   MOVE: DIGS ON" : "HOLD STILL: GROWS OUT   MOVE: DRAWS THE SHAPE ON", kGrey});
+    } else if (op_now == Op::kWall) {
+        out.push_back({"WIPE ALONG THE SLOPE: IT BECOMES ONE UPRIGHT WALL", kGrey});
+    }
     if (sn.qpx >= 0) {
         snprintf(b, sizeof b, "%s %02d_%02d  ", sn.qunder ? "PATCH" : "FULLEST PATCH", sn.qpx, sn.qpz);
         out.push_back({b + s3d::BudgetText(sn.qn, 8192, "QUADS"), kWhite});
@@ -1603,7 +1950,37 @@ std::vector<std::pair<std::string, const float*>> HudLines(const Snap& sn) {
     return out;
 }
 
+// The list of paint layers beside the column (only with the Paint tool). hover = the row under the cursor, -1 = none.
+void DrawPaintList(gizmo::Canvas& c, const Snap& sn, const s3d::Column& col, int hover) {
+    const auto lines = s3d::PaintLines(sn.paint.rows);
+    const s3d::PaintBox b = s3d::MakePaintBox(col, lines, sn.paint.active);
+    if (!b.count) return;
+    gizmo::PenRect(c, b.x0, b.y0, b.x1, b.y1, kBg);
+    const float in = std::round(b.line * 0.3f), text = (b.line - 7.0f * c.font_px) * 0.5f, chip = std::round(b.line * 0.3f);
+    for (int i = 0; i < b.count; ++i) {
+        const auto& ln = lines[static_cast<size_t>(b.first + i)];
+        const float y = s3d::PaintLineY(b, i);
+        if (ln.row < 0) {
+            if (c.text) c.text(c.user, b.x0 + in, y + text, ln.head, kGrey);
+            continue;
+        }
+        const auto& r = sn.paint.rows[static_cast<size_t>(ln.row)];
+        const bool on = ln.row == sn.paint.active;
+        if (on || ln.row == hover) gizmo::PenRect(c, b.x0 + in * 0.5f, y + 1, b.x1 - in * 0.5f, y + b.line - 1, on ? kAct : kBtn);
+        const float rgba[4] = {r.rgb[0], r.rgb[1], r.rgb[2], 1};
+        gizmo::PenRect(c, b.x0 + in, y + chip * 0.8f, b.x0 + in + b.line - 1.6f * chip, y + b.line - 0.8f * chip, rgba);
+        std::string name = Upper((r.New() ? "+ " : "") + r.name);
+        const float x = b.x0 + in + b.line, room = b.x1 - in - x;
+        for (size_t n = name.size(); n > 1 && gizmo::LabelWidth(c, name.c_str()) > room;) {
+            for (--n; n > 1 && (static_cast<unsigned char>(name[n]) & 0xC0) == 0x80;) --n;  // (whole UTF-8 characters)
+            name = name.substr(0, n) + "..";
+        }
+        if (c.text) c.text(c.user, x, y + text, name.c_str(), on ? kBg : kWhite);
+    }
+}
+
 void DrawColumnHud(gizmo::Canvas& c, const Snap& sn, const s3d::Column& col, int hover_btn) {
+    if (sn.set.tool == Tool::kPaint) DrawPaintList(c, sn, col, hover_btn - kHoverRow);
     const float thick = Thick(col);
     gizmo::PenRect(c, col.x0, col.y0, col.x1, col.y1, kBg);
     for (int i = 0; i < s3d::kColButtons; ++i) {
@@ -1657,25 +2034,44 @@ void DrawBrush(gizmo::Canvas& c, const Snap& sn, const s3d::Column& col, const g
     gizmo::View v;
     memcpy(v.xf, rv.xf, sizeof v.xf);
     v.fov_v = rv.fov_rad, v.aspect = rv.aspect, v.w = c.w, v.h = c.h;
+    for (const auto& d : sn.paint.dots) {  // painted ground that is not on screen yet
+        const float rgba[4] = {d.rgb[0], d.rgb[1], d.rgb[2], 0.95f}, dark[4] = {0, 0, 0, 0.5f}, s = std::max(1.5f, c.h / 720.0f);
+        for (const V3& at : d.at) {
+            const float p[3] = {at.x, at.y, at.z};
+            float x, y, depth;
+            if (!gizmo::ProjectPx(v, p, &x, &y, &depth) || x < 0 || y < 0 || x > v.w || y > v.h) continue;
+            gizmo::PenRect(c, x - s - 1, y - s - 1, x + s + 1, y + s + 1, dark);
+            gizmo::PenRect(c, x - s, y - s, x + s, y + s, rgba);
+        }
+    }
     std::vector<s3d::Seg> segs;
     int bold = 0;
-    const float r = sn.set.radius;
-    if (sn.stroking && sn.sop == Op::kGrab) {
+    const Op op = sn.stroking ? sn.sop : CurrentOp(sn.set, sn.ctrl);
+    const float r = s3d::OpRadius(op, sn.set.radius);
+    const bool over_ui = sn.mouse_mode && (s3d::ColumnContains(col, sn.cx, sn.cy) || gizmo::BarContains(bar, sn.cx, sn.cy) ||
+                                           OverPaintList(col, sn.cx, sn.cy, sn.set.tool, sn.paint));
+    if (sn.Paints()) {
+        if (sn.hv.valid && (sn.stroking || !over_ui)) s3d::PaintRing(LiveHover(sn, v), sn.hv.n, r, 64, &segs), bold = static_cast<int>(segs.size());
+    } else if (sn.stroking && (IsBall(sn.sop) || sn.sop == Op::kWall)) {
+        bold = s3d::SphereWire(sn.ball, sn.ball_n, r, 32, &segs);
+    } else if (sn.stroking && sn.sop == Op::kGrab) {
         bold = s3d::SphereWire(sn.gb, sn.hv.n, r, 32, &segs);
         segs.push_back({sn.ga, sn.gb});
     } else if (sn.stroking && (sn.sop == Op::kTunnel || sn.sop == Op::kFill)) {
         bold = s3d::CapsuleWire(sn.ta, sn.tb, r, 24, &segs);
-    } else if (sn.hv.valid && !(sn.mouse_mode && (s3d::ColumnContains(col, sn.cx, sn.cy) || gizmo::BarContains(bar, sn.cx, sn.cy)))) {
+    } else if (sn.hv.valid && !over_ui) {
         const V3 p = LiveHover(sn, v);
         if (sn.set.tool == Tool::kTunnel) {
             bold = s3d::CapsuleWire(s3d::Add(p, s3d::Mul(sn.hv.ray_d, -0.5f * r)), s3d::Add(p, s3d::Mul(sn.hv.ray_d, 1.5f * r)), r, 24, &segs);
         } else {
-            bold = s3d::SphereWire(p, sn.hv.n, r, 64, &segs);
+            bold = s3d::SphereWire(p, op == Op::kWall ? s3d::WallNormal(sn.hv.n, {-v.xf[8], -v.xf[9], -v.xf[10]}) : sn.hv.n, r, 64, &segs);  // (a wall: its ring stands)
         }
     }
     float opc[4];
-    s3d::OpColour(sn.stroking ? sn.sop : CurrentOp(sn.set, sn.ctrl), opc);
+    s3d::OpColour(op, opc);
     if (sn.outside && !sn.stroking) opc[0] = opc[1] = opc[2] = 0.55f;  // grey: no ground here, a click is refused
+    if (op == Op::kPaint && !s3d::BlockedText(sn.paint.blocked, false).empty()) memcpy(opc, kRed, sizeof opc);  // a stroke here would not show
+    else if (op == Op::kPaint && sn.paint.active >= 0) memcpy(opc, sn.paint.rows[static_cast<size_t>(sn.paint.active)].rgb, 3 * sizeof(float));
     const float dim[4] = {opc[0], opc[1], opc[2], 0.45f};
     const float thick = Thick(col);
     for (size_t i = 0; i < segs.size(); ++i) {
@@ -1793,6 +2189,10 @@ bool DrawHd(const gizmo::Canvas& c, const Snap& sn, const s3d::Column& col, int 
     std::string sig_t = k, sig_c = k;
     sig_c += std::to_string(static_cast<int>(sn.set.tool));
     for (const auto& ln : lines) sig_c += "|" + ln.first;
+    if (sn.set.tool == Tool::kPaint) {
+        sig_c += "|" + std::to_string(sn.paint.active);
+        for (const auto& r : sn.paint.rows) sig_c += "|" + r.id + r.name + std::to_string(r.rgb[0] + 7 * r.rgb[1] + 49 * r.rgb[2]);
+    }
     {
         std::lock_guard<std::mutex> l(g_hdM);
         g_hd.sn = sn, g_hd.w = c.w, g_hd.h = c.h, g_hd.font_px = c.font_px, g_hd.hover_btn = hover_btn;
@@ -1839,12 +2239,20 @@ void Draw(gizmo::Canvas& c) {
     const Snap sn = TakeSnap();
     const gizmo::BarLayout bar = gizmo::MakeBarLayout(c.w, c.h);
     const s3d::Column col = s3d::MakeColumn(c.w, c.h, bar.x1, bar.y0, bar.size);
-    const int hover_btn = sn.mouse_mode ? s3d::ColumnHit(col, sn.cx, sn.cy, sn.on) : -1;
+    const int hover_btn = sn.mouse_mode ? HoverOf(col, sn.cx, sn.cy, sn.on, sn.set.tool, sn.paint) : -1;
     if (!DrawHd(c, sn, col, hover_btn)) {
         DrawToggle(c, sn, col, hover_btn == s3d::kColButtons);
         if (sn.on) DrawColumnHud(c, sn, col, hover_btn);
     }
     if (sn.on) DrawBrush(c, sn, col, bar);
+}
+
+// The wheel / [ ]: from the radius the tool works with, so every notch shows. g_m held.
+static void WheelBrush(float notches) {
+    s3d::Limits lim = s3d::LimitsOf(g_set.tool);
+    const Op op = OpNow();
+    lim.r_min = std::max(lim.r_min, s3d::OpRadius(op, 0.0f));
+    g_set.radius = s3d::WheelRadius(s3d::OpRadius(op, g_set.radius), notches, lim);
 }
 
 Took OnFrame(const Frame& f) {
@@ -1857,7 +2265,8 @@ Took OnFrame(const Frame& f) {
     const double ms = f.dt * 1000.0;
     g_frameMs[g_frameI++ % 120] = ms;
     if (g_stroking) g_frameMaxStroke = std::max(g_frameMaxStroke, ms);
-    const int hit = f.mouse_mode && f.inside ? s3d::ColumnHit(col, f.x, f.y, g_on) : -1;
+    const sculpt3d_paint::View paint = g_on && f.mouse_mode && g_set.tool == Tool::kPaint ? sculpt3d_paint::Look(false) : sculpt3d_paint::View();
+    const int hit = f.mouse_mode && f.inside ? HoverOf(col, f.x, f.y, g_on, g_set.tool, paint) : -1;
     if (f.lmb_pressed && hit >= 0) {  // a click on our buttons
         if (hit == s3d::kColButtons) {
             SetOn(!g_on);
@@ -1865,8 +2274,10 @@ Took OnFrame(const Frame& f) {
         } else if (hit == s3d::kBtnFalloff) {
             g_set.falloff = s3d::NextFalloff(g_set.falloff);
             PushState();
+        } else if (hit >= kHoverRow) {
+            sculpt3d_paint::Pick(hit - kHoverRow);
         } else {
-            g_set.tool = static_cast<Tool>(hit);
+            SetTool(static_cast<Tool>(hit));
             PushState();
         }
         t.mouse = true;
@@ -1875,7 +2286,7 @@ Took OnFrame(const Frame& f) {
     g_in.x = f.mouse_mode ? f.x : f.w * 0.5f, g_in.y = f.mouse_mode ? f.y : f.h * 0.5f;
     g_in.w = f.w, g_in.h = f.h;
     g_in.ctrl = f.ctrl, g_in.shift = f.shift;
-    g_in.over_ui = f.mouse_mode && (hit >= 0 || gizmo::BarContains(bar, f.x, f.y));
+    g_in.over_ui = f.mouse_mode && (hit >= 0 || gizmo::BarContains(bar, f.x, f.y) || OverPaintList(col, f.x, f.y, g_set.tool, paint));
     if (!g_on) {
         g_in.lmb = false;
         return t;
@@ -1885,10 +2296,12 @@ Took OnFrame(const Frame& f) {
     if (!g_in.over_ui || g_stroking) t.mouse = true;
     if (f.wheel != 0.0f) {
         const s3d::Limits lim;
-        if (f.shift) {
+        if (g_stroking && WheelMoves(g_strokeOp)) {
+            g_strokeWheel += f.wheel;
+        } else if (f.shift) {
             g_set.strength = s3d::WheelStrength(g_set.strength, f.wheel, lim);
         } else {
-            g_set.radius = s3d::WheelRadius(g_set.radius, f.wheel, lim);
+            WheelBrush(f.wheel);
         }
         t.wheel = true;
         PushState();
@@ -1911,7 +2324,7 @@ bool OnKeyEdge(int vk, bool ctrl, bool shift, bool alt, bool mouse_mode) {
     if (!g_on) return false;
     Tool t;
     if (!ctrl && !alt && s3d::ToolOfKey(vk, &t)) {
-        g_set.tool = t;
+        SetTool(t);
         Note("TOOL: " + s3d::OpLabel(s3d::OpOf(t, false)));
         PushState();
         return true;
@@ -1933,8 +2346,15 @@ bool OnKeyEdge(int vk, bool ctrl, bool shift, bool alt, bool mouse_mode) {
         PushState();
         return true;
     }
+    if (g_set.tool == Tool::kPaint && !ctrl && !alt) {
+        std::string note;
+        if (sculpt3d_paint::OnKey(vk, shift, g_hover.valid ? &g_hover.p : nullptr, &note)) {
+            if (!note.empty()) Note(note);
+            return true;
+        }
+    }
     if (!ctrl && (vk == VK_OEM_4 || vk == VK_OEM_6)) {  // [ ] = radius (keyboard alternative to the wheel)
-        g_set.radius = s3d::WheelRadius(g_set.radius, vk == VK_OEM_6 ? 1.0f : -1.0f, s3d::Limits());
+        WheelBrush(vk == VK_OEM_6 ? 1.0f : -1.0f);
         PushState();
         return true;
     }
@@ -1947,7 +2367,6 @@ bool OnKeyEdge(int vk, bool ctrl, bool shift, bool alt, bool mouse_mode) {
         EnsureWorker();
         return true;
     }
-    (void)shift;
     return false;
 }
 
@@ -1967,11 +2386,12 @@ void OnOwnerLost() {
     if (g_on) SetOn(false);
     if (g_editorOwned) LOG("sculpt3d_tool: the editor went away: local history and log from here");
     g_editorOwned = false;
+    sculpt3d_paint::OnOwnerLost();
 }
 
 bool Handles(const std::vector<std::string>& a) {
     static const char* const kMine[] = {"mode", "set", "load", "apply", "undo", "redo", "state", "stroke", "export", "tool", "ground", "ground_region", "preview", "clear",
-                                        "note"};
+                                        "note", "paint"};
     if (a.size() < 2 || a[0] != "s3d") return false;
     for (const char* m : kMine) {
         if (a[1] == m) return true;
@@ -1984,7 +2404,7 @@ std::string Handle(const std::vector<std::string>& a) {
     const std::string& v = a[1];
     if (v == "state") {
         std::lock_guard<std::mutex> l(g_m);
-        if (a.size() > 2 && a[2] == "reset") g_tickMax = 0, g_frameMaxStroke = 0;
+        if (a.size() > 2 && a[2] == "reset") g_tickMax = g_stepMax = 0, g_steps = 0, g_frameMaxStroke = 0;
         return StateJson();
     }
     if (v == "note") {  // s3d note TEXT: the editor's word on the HUD (red, 8 s), e.g. why it took a stroke back (its patch writer refused the shape)
@@ -1994,6 +2414,22 @@ std::string Handle(const std::vector<std::string>& a) {
         std::lock_guard<std::mutex> l(g_m);
         Warn(Upper(text.substr(0, 160)), 8000);
         return Ok("\"note\":true");
+    }
+    if (v == "paint") {
+        if (a.size() == 6 && a[2] == "other") {  // the brush of the tools not chosen now (the editor remembers both)
+            s3d::BrushSize b;
+            b.radius = strtof(a[3].c_str(), nullptr), b.strength = strtof(a[4].c_str(), nullptr);
+            if (!(b.radius > 0.05f) || !(b.strength > 0) || !s3d::FalloffFromName(a[5], &b.falloff)) return Err("usage: s3d paint other RADIUS STRENGTH FALLOFF");
+            std::lock_guard<std::mutex> l(g_m);
+            g_other = b;
+            return Ok("\"other\":true");
+        }
+        std::string say, warn;
+        const std::string r = sculpt3d_paint::Handle(a, &say, &warn);
+        std::lock_guard<std::mutex> l(g_m);
+        if (!say.empty()) Note(say, 5000);
+        if (!warn.empty()) Warn(Upper(warn.substr(0, 160)), 6000);
+        return r;
     }
     if (v == "mode") {
         if (a.size() != 3 || (a[2] != "on" && a[2] != "off")) return Err("usage: s3d mode on|off");
@@ -2049,12 +2485,20 @@ std::string Handle(const std::vector<std::string>& a) {
         return WorkerCall(a.size() == 3 ? v + " " + a[2] : v);
     }
     if (v == "stroke") {
-        if (a.size() < 6) return Err("usage: s3d stroke U0 V0 U1 V1 [SECONDS] [inv]");
+        if (a.size() < 6) return Err("usage: s3d stroke U0 V0 U1 V1 [SECONDS] [inv] [hold=SECONDS] [to=U,V ...] [wheel=NOTCHES]");
         Script s;
-        s.u0 = strtof(a[2].c_str(), nullptr), s.v0 = strtof(a[3].c_str(), nullptr), s.u1 = strtof(a[4].c_str(), nullptr), s.v1 = strtof(a[5].c_str(), nullptr);
+        for (int i = 2; i < 6; i += 2) s.at.push_back({strtof(a[i].c_str(), nullptr), strtof(a[i + 1].c_str(), nullptr)});
         s.secs = a.size() > 6 ? strtof(a[6].c_str(), nullptr) : 1.0f;
-        s.inv = a.size() > 7 && a[7] == "inv";
-        if (!(s.secs >= 0 && s.secs < 60)) return Err("SECONDS 0..60");
+        for (size_t i = 7; i < a.size(); ++i) {
+            if (a[i] == "inv") s.inv = true;
+            else if (a[i].rfind("hold=", 0) == 0) s.hold = strtof(a[i].c_str() + 5, nullptr);
+            else if (a[i].rfind("wheel=", 0) == 0) s.wheel = strtof(a[i].c_str() + 6, nullptr);
+            else if (a[i].rfind("to=", 0) == 0 && a[i].find(',') != std::string::npos)
+                s.at.push_back({strtof(a[i].c_str() + 3, nullptr), strtof(a[i].c_str() + a[i].find(',') + 1, nullptr)});
+            else return Err("unknown word " + a[i] + " (inv, hold=SECONDS, to=U,V, wheel=NOTCHES)");
+        }
+        if (!(s.secs >= 0 && s.secs < 60 && s.hold >= 0 && s.hold < 60)) return Err("SECONDS 0..60");
+        if (!(std::fabs(s.wheel) <= 100)) return Err("NOTCHES -100..100");
         {
             std::lock_guard<std::mutex> l(g_m);
             if (!g_on) return Err("sculpt mode is off (s3d mode on)");
@@ -2066,7 +2510,7 @@ std::string Handle(const std::vector<std::string>& a) {
         }
         EnsureWorker();
         // wait for the stroke to end (the worker clears g_script.on after the release tick) + one tick for the record
-        const ULONGLONG until = GetTickCount64() + static_cast<ULONGLONG>(s.secs * 1000) + 5000;
+        const ULONGLONG until = GetTickCount64() + static_cast<ULONGLONG>((s.hold + s.secs) * 1000) + 5000;
         int before;
         {
             std::lock_guard<std::mutex> l(g_m);

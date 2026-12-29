@@ -136,22 +136,11 @@ def rows(proj, items, titles):
         ilo, ihi = pos.min(0) - ITEM_HALF, pos.max(0) + ITEM_HALF
         row = built.get(objects_place.HX(t))
         if row is not None:
-            v = row["values"]
-            blo, bhi = np.array(v["ABFB1DC7"][1]), np.array(v["B37D021F"][1])
+            blo, bhi = objects_place.row_values(row)[:2]
             if (ilo >= blo).all() and (ihi <= bhi).all():
                 continue
-            lo, hi = np.minimum(blo, ilo - 2), np.maximum(bhi, ihi + 2)
-        else:
-            blo = bhi = None
-            lo, hi = ilo - 2, ihi + 2
         ss = objects_place.stream_settings([it.get("props", {}) for it in its], t)
-        e = objects_place.world_entry("locations/world_locations/world_roads/region_02_roads", t, lo, hi, 0, ss["near"], ss["far"])
-        near, far = e["values"][objects_place.HX("near_load_distance")][1], e["values"][objects_place.HX("far_load_distance")][1]
-        if row is not None:
-            near = max(near, row["values"][objects_place.HX("near_load_distance")][1])
-            far = max(far, row["values"][objects_place.HX("far_load_distance")][1])
-        out[t] = {"lo": [round(float(x), 3) for x in lo], "hi": [round(float(x), 3) for x in hi], "near": round(float(near), 2),
-                  "far": round(float(far), 2), "built": row is not None}
+        out[t] = objects_place.grown_row(row, t, ilo - 2, ihi + 2, ss["near"], ss["far"])
     return out
 
 

@@ -112,13 +112,23 @@ func test_editor() -> void:
 	_put(res, JSON.stringify({"ok": true, "zip": tmp.path_join("out/My Isle.zip"), "zip_bytes": 2e6, "requires": {"dll": "no"}, "warnings": ["w1"]}))
 	bp._ctx = {"package_json": res}
 	var n0: int = bp.ctx.messages.history().size()
-	bp.menu_ctl.package_finished()
+	bp.menu_ctl.job_finished("package")
 	var hist: Array = bp.ctx.messages.history()
 	var last: Dictionary = hist[hist.size() - 1] if hist.size() > n0 else {}
 	check(str(last.get("text", "")).begins_with("Map package saved: My Isle.zip") and last["action"]["label"] == "Show in folder", "result toast with Show in folder")
 	check(bp.log_pane.banner.text.begins_with("Exported My Isle.zip"), "the Output's banner: %s" % bp.log_pane.banner.text)
+	bp.log_pane.begin("Export map package: My Isle")  # as in a real run: its progress card turns into the result
+	bp._ctx = {"package_json": res}
+	bp.menu_ctl.job_finished("package")
+	var cards: Array = bp.ctx.shell.message_center.toasts().filter(func(t: Toast) -> bool: return t.message_text().begins_with("Map package saved: My Isle.zip"))
+	check(not cards.is_empty() and cards.back().button_ids().has("action"), "the export's card says where it went, with its button: %s" % str(cards.map(func(t: Toast) -> Array: return t.button_ids())))
+	check(not cards.is_empty() and cards.back().expires == 0, "it waits for the user (a build takes longer than one watches)")
+	bp.log_pane.begin("Another job")
+	bp.log_pane.set_banner("Another job done", "ok", "", {"label": "Undo", "action": "edit.undo"})
+	cards = bp.ctx.shell.message_center.toasts().filter(func(t: Toast) -> bool: return t.message_text().begins_with("Another job done"))
+	check(cards.size() == 1 and cards[0].expires > 0, "a button that goes stale (Undo) leaves by itself")
 	_put(res, JSON.stringify({"ok": false, "error": "the build's checks did not pass"}))
-	bp.menu_ctl.package_finished()
+	bp.menu_ctl.job_finished("package")
 	check(bp.log_pane.banner.text == "Export FAILED: the build's checks did not pass", "a failed export says why: %s" % bp.log_pane.banner.text)
 	main.queue_free()
 	await process_frame

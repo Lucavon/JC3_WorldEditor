@@ -61,11 +61,18 @@ class Manifest(unittest.TestCase):
                "projects/hm_island.jc3proj/project.json", "tools/re/prop_names.txt", "special-mods/README.txt", "docs/releases/0.1.0.md"]
         no = ["docs/setup.md", "docs/memories/jc3-user-at-pc.md", "docs/handbook/01-start.md", "build/reports/europe-content.md",
               "build/w0a/roads_look.py", "HANDOFF.md", "AGENTS.md", "CLAUDE.md", ".claude/settings.json", "tools/editor/pack_pc.py",
-              "tools/release/deny.local.txt", "tools/re/x1_props.py", "tools/re/o6_guess_addr.py", "tools/editor/__pycache__/a.pyc"]
+              "tools/release/deny.local.txt", "tools/re/x1_props.py", "tools/re/o6_guess_addr.py", "tools/editor/__pycache__/a.pyc",
+              "projects/my_island.jc3proj/project.json", "projects/my_island.jc3proj/layers/island/entities.json"]
         for p in yes:
             self.assertTrue(mr.wanted(p, take, leave, keep), p)
         for p in no:
             self.assertFalse(mr.wanted(p, take, leave, keep), p)
+
+    def test_a_moved_folder(self):
+        moves = mr.read_manifest(os.path.join(HERE, "public.txt"), moves=True)
+        self.assertEqual(mr.shipped("projects-old/_examples/a.jc3proj/project.json", moves), "projects/_examples/a.jc3proj/project.json")
+        self.assertEqual(mr.shipped("tools/a.py", moves), "tools/a.py")
+        self.assertIn(("projects-old/_examples/", "projects/_examples/"), mr.read_manifest(moves=True))
 
     def test_a_minus_always_wins(self):
         self.assertFalse(mr.wanted("a/test_b.py", ["a/*"], ["*/test_*.py"]))
@@ -101,6 +108,10 @@ class Stage(Temp):
         self.assertEqual(mr.stage(out, worktree=True, ws=self.repo, manifest=manifest), ["tools/a.py", "tools/new.py"],
                          "the working tree: new files too, ignored ones never")
         self.assertEqual(mr.all_files(os.path.join(out, "stage")), ["tools/a.py", "tools/new.py"])
+        moved = put(self.root, "moved.txt", "+ code/*\n> tools/ code/\n")
+        for how in ({"ref": "HEAD"}, {"worktree": True}):
+            self.assertIn("code/a.py", mr.stage(out, ws=self.repo, manifest=moved, **how), "a moved folder ships under its new path")
+            self.assertTrue(os.path.isfile(os.path.join(out, "stage", "code", "a.py")))
 
 
 class VersionGate(Temp):

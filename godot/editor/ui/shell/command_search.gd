@@ -59,7 +59,7 @@ func open() -> void:
 	var win := get_parent().get_window() if get_parent() != null else null
 	var at := Vector2i.ZERO
 	if win != null:
-		at = Vector2i(int((win.size.x - WIDTH) * 0.5), 40) + (win.position if not win.gui_embed_subwindows else Vector2i.ZERO)
+		at = Vector2i(Vector2(win.size.x - WIDTH * win.content_scale_factor, 80.0 * win.content_scale_factor) * 0.5) + (win.position if not win.gui_embed_subwindows else Vector2i.ZERO)
 	position = at
 	popup()
 	reset_size()

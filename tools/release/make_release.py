@@ -83,9 +83,10 @@ class Gate:
 
 
 # ---------------------------------------------------------------- 1. stage
-def read_manifest(path=None):
-    """([take patterns], [leave patterns], [keep patterns]): "+", "-" and "!" lines (a "!" takes a file even where a "-" matches)."""
-    lists = {"+": [], "-": [], "!": []}
+def read_manifest(path=None, moves=False):
+    """([take patterns], [leave patterns], [keep patterns]): "+", "-" and "!" lines (a "!" takes a file even where a "-" matches).
+    moves=True: the "> FROM/ TO/" lines instead, as [(from, to)] (a folder that ships under another path; `shipped`)."""
+    lists = {"+": [], "-": [], "!": [], ">": []}
     with open(path or os.path.join(HERE, "manifest.txt"), encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -95,7 +96,14 @@ def read_manifest(path=None):
             if sign not in lists or not pat.strip():
                 raise ValueError("manifest.txt: cannot read %r" % line)
             lists[sign].append(pat.strip())
+    if moves:
+        return [tuple(m.split()) for m in lists[">"]]
     return lists["+"], lists["-"], lists["!"]
+
+
+def shipped(path, moves):
+    """The path a file of the tree has in the staged one: the patterns are matched against this."""
+    return next((to + path[len(frm):] for frm, to in moves if path.startswith(frm)), path)
 
 
 def wanted(path, take, leave, keep=()):
@@ -118,25 +126,29 @@ def stage(out, ref=None, worktree=False, ws=WS, manifest=None):
         shutil.rmtree(dest)
     os.makedirs(dest)
     take, leave, keep = read_manifest(manifest)
+    moves = read_manifest(manifest, moves=True)
     staged = []
+
+    def target(rel):
+        if rel in staged:
+            raise ValueError("two files of the tree would both be %s" % rel)
+        staged.append(rel)
+        dst = os.path.join(dest, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        return dst
     if worktree:
         names = [n for n in git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], ws).split("\0") if n]
         for n in names:
-            src = os.path.join(ws, n)
-            if wanted(n, take, leave, keep) and os.path.isfile(src):
-                dst = os.path.join(dest, n)
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copyfile(src, dst)
-                staged.append(n)
+            src, rel = os.path.join(ws, n), shipped(n, moves)
+            if wanted(rel, take, leave, keep) and os.path.isfile(src):
+                shutil.copyfile(src, target(rel))
     else:
         with tarfile.open(fileobj=io.BytesIO(git(["archive", "--format=tar", ref], ws, binary=True))) as tar:
             for m in tar:
-                if m.isfile() and wanted(m.name, take, leave, keep):
-                    dst = os.path.join(dest, m.name)
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    with tar.extractfile(m) as src, open(dst, "wb") as f:
+                rel = shipped(m.name, moves)
+                if m.isfile() and wanted(rel, take, leave, keep):
+                    with tar.extractfile(m) as src, open(target(rel), "wb") as f:
                         shutil.copyfileobj(src, f)
-                    staged.append(m.name)
     return sorted(staged)
 
 

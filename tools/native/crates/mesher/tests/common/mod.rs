@@ -79,6 +79,7 @@ pub fn height_sampler(set: &str) -> &'static HeightSampler<'static> {
     let s: &'static HeightSampler<'static> = Box::leak(Box::new(HeightSampler {
         folds: None,
         solid: None,
+        view: None,
         grid,
         x0: hd.f[0],
         z0: hd.f[1],

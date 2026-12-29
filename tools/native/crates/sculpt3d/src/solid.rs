@@ -7,6 +7,7 @@
 
 use crate::volume::Volume;
 use crate::B;
+use jc3_core::memo::Memo;
 use jc3_core::solid::{Ground, Solid, V3};
 
 impl Volume {
@@ -20,6 +21,18 @@ impl Volume {
     fn brick_col(&self, x: f64, z: f64) -> [i32; 2] {
         let bw = self.bw();
         [(x / bw).floor() as i32, (z / bw).floor() as i32]
+    }
+
+    /// How far (m) from a change in the box (x0, z0, x1, z1) that reaches down to `low` the meshes can alter (`jc3_mesher::high_reach`).
+    pub fn mesh_reach(&self, b: [f64; 4], low: f64) -> f64 {
+        let bw = self.bw();
+        let (lo, hi) = (self.brick_col(b[0], b[1]), self.brick_col(b[2], b[3]));
+        let ends = || self.columns.iter().filter_map(|(c, l)| Some((c, *l.iter().next()?, *l.iter().next_back()?)));
+        let inside = |c: &[i32; 2]| (lo[0]..=hi[0]).contains(&c[0]) && (lo[1]..=hi[1]).contains(&c[1]);
+        let low = ends().filter(|e| inside(e.0)).map(|e| e.1 as f64 * bw).fold(low, f64::min);
+        let out = |k: usize, c: i32| (lo[k] - c).max(c - hi[k]).max(0) as f64 * bw;
+        let far = ends().map(|(c, _, top)| (out(0, c[0]).max(out(1, c[1])), (top + 1) as f64 * bw)).filter(|&(d, top)| jc3_mesher::rock_reach(low, top, d));
+        jc3_mesher::high_reach(far.map(|f| f.0).fold(0.0, f64::max))
     }
 
     /// The brick box of every stored brick (bx0, by0, bz0, bx1, by1, bz1, inclusive), cached until a brick changes.
@@ -86,6 +99,10 @@ impl Solid for Volume {
         self.brick_box().map(|b| {
             [b[0] as f64 * bw, b[1] as f64 * bw, b[2] as f64 * bw, (b[3] + 1) as f64 * bw, (b[4] + 1) as f64 * bw, (b[5] + 1) as f64 * bw]
         })
+    }
+
+    fn memo(&self) -> Option<&Memo> {
+        self.memo.as_deref().filter(|m| m.holds())
     }
 
     fn top(&self, x: f64, z: f64) -> Option<f64> {

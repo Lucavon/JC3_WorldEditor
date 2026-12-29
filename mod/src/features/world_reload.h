@@ -22,4 +22,7 @@ std::string Exec(const std::string& line);
 // before it calls CreateResource itself. Any thread.
 bool RoadGraphKeepsOld(std::string* why);
 
+// The two terrain shadow maps (0..31) the game holds, -1 = none / being loaded. Any thread.
+void HorizonSlices(int out[2]);
+
 }  // namespace jc3mod::features::world_reload

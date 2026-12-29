@@ -58,11 +58,14 @@ void TestGrammar() {
     add.pop_back();
     Check(!lm::Parse(add, &c, &err), "15 floats refused");
     Check(lm::Parse(W({"lo", "rm", "1dc77b028485"}), &c, &err) && c.kind == lm::Command::kRm &&
-              c.key == pm::KeyFromOid48(0x1dc77b028485ull, 0),
+              c.keys == std::vector<uint64_t>{pm::KeyFromOid48(0x1dc77b028485ull, 0)},
           "lo rm OID48 = key with user data 0 (pick_math::KeyFromOid48)");
-    Check(lm::Parse(W({"lo", "rm", "x/island_props:1dc77b028485"}), &c, &err) && c.key == pm::KeyFromOid48(0x1dc77b028485ull, 0),
+    Check(lm::Parse(W({"lo", "rm", "x/island_props:1dc77b028485"}), &c, &err) && c.keys == std::vector<uint64_t>{pm::KeyFromOid48(0x1dc77b028485ull, 0)},
           "lo rm LOC:OID48");
-    Check(lm::Parse(W({"lo", "rm", "0003b0288485ab12"}), &c, &err) && c.key == 0x0003b0288485ab12ull, "lo rm full 16-digit key");
+    Check(lm::Parse(W({"lo", "rm", "0003b0288485ab12"}), &c, &err) && c.keys == std::vector<uint64_t>{0x0003b0288485ab12ull}, "lo rm full 16-digit key");
+    Check(lm::Parse(W({"lo", "rm", "1dc77b028485", "0003b0288485ab12"}), &c, &err) && c.keys.size() == 2 && c.keys[1] == 0x0003b0288485ab12ull && c.tag.empty(),
+          "lo rm KEY KEY (several in one job)");
+    Check(!lm::Parse(W({"lo", "rm", "1dc77b028485", "xyz"}), &c, &err), "one bad key of several refused");
     Check(!lm::Parse(W({"lo", "rm", "xyz"}), &c, &err) && !lm::Parse(W({"lo", "rm", "12345678901234567"}), &c, &err), "bad keys refused");
     Check(lm::Parse(W({"lo", "list"}), &c, &err) && c.kind == lm::Command::kList, "lo list");
     Check(lm::Parse(W({"lo", "stats"}), &c, &err) && c.kind == lm::Command::kStats, "lo stats");
@@ -76,11 +79,19 @@ void TestGrammar() {
           "lo add LOC PATH <pose> inst keep tag=");
     Check(lm::Parse(W({"lo", "add", "island_props", "@4", "keep", "replace"}), &c, &err) && !c.has_pose && c.keep && c.replace && c.req == 4,
           "lo add LOC @REQ keep replace (no pose)");
+    Check(!c.each, "a bundle is one registry entry unless `each`");
     Check(!lm::Parse(W({"lo", "add", "island_props", "@4", "inst", "replace"}), &c, &err), "inst + replace refused");
+    Check(lm::Parse(W({"lo", "add", "island_roads", "@4", "keep", "replace", "each", "tag=live_roads"}), &c, &err) && c.each && c.keep && c.replace && c.tag == "live_roads",
+          "lo add ... keep replace each (a registry entry per root)");
+    Check(!lm::Parse(W({"lo", "add", "island_roads", "@4", "each"}), &c, &err) && !lm::Parse(W({"lo", "add", "island_roads", "@4", "keep", "inst", "each"}), &c, &err),
+          "each needs keep and the bundle's own ids");
     Check(!lm::Parse(W({"lo", "add", "island_props", "@4", "bogus"}), &c, &err), "unknown option refused");
     Check(lm::Parse(W({"lo", "forget", "all"}), &c, &err) && c.kind == lm::Command::kForget && c.what == "all", "lo forget all");
     Check(lm::Parse(W({"lo", "clear"}), &c, &err) && c.kind == lm::Command::kClear, "lo clear");
-    Check(lm::Parse(W({"lo", "rm", "tag=ent_1"}), &c, &err) && c.kind == lm::Command::kRm && c.tag == "ent_1", "lo rm tag=");
+    Check(lm::Parse(W({"lo", "rm", "tag=ent_1"}), &c, &err) && c.kind == lm::Command::kRm && c.tag == "ent_1" && !c.handover, "lo rm tag=");
+    Check(lm::Parse(W({"lo", "rm", "tag=ent_1", "handover"}), &c, &err) && c.kind == lm::Command::kRm && c.tag == "ent_1" && c.handover &&
+              !lm::Parse(W({"lo", "rm", "tag=ent_1", "soon"}), &c, &err) && !lm::Parse(W({"lo", "rm", "1dc77b028485", "handover"}), &c, &err),
+          "lo rm tag= handover (with a tag only)");
     Check(lm::Parse(W({"lo", "rekey", "00188e4895347635", "3880fbe28e48"}), &c, &err) && c.kind == lm::Command::kRekey && c.rekey.size() == 2 &&
               c.rekey[0] == 0x00188e4895347635ull && c.rekey[1] == pm::KeyFromOid48(0x3880fbe28e48ull, 0),
           "lo rekey OLD NEW (16-digit key -> objectid48)");

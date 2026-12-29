@@ -3,11 +3,10 @@
 //! texels displaced through `GroundTexels`, then every texel compared with the writer's own formula on the same control quad (sculpt quads:
 //! `base_dirs` + `jc3_core::solid::solve`, then the patch's shared-edge rule `jc3_surface::conform_sculpt_edges`, as the writer; ground quads: `base_dirs` + `heightsurface::displace` + `heightsurface::normal` at half the
 //! `texel_spacing`; the same draw quantisation). Prints the cost. The preview defaults to the adaptive build's (`JC3_PREVIEW` overrides).
-//! LOD 10 (live LOD 10, S3D far LODs): the same over the kind-3 mesh `jc3_sculpt3d::preview::patch_preview` gives a LOD 10 patch (the four LOD 9
-//! children, the ring = the LOD 10 grid), on the e48 test sculpt (build_r3's log 48 m east: its quads lie outside the ring), and the preview's
-//! arrays are that mesh exactly.
+//! LOD 10 (live LOD 10, S3D far LODs): the same over the kind-3 mesh `jc3_sculpt3d::preview::patch_preview` gives a LOD 10 patch
+//! (`jc3_mesher::far_mesh`), on the e48 test sculpt (build_r3's log 48 m east), and the preview's arrays are that mesh exactly.
 //! Inputs: the zoo-lod10 oracle set (`build/opt/oracle/zoo-lod10/in/live`: the build's preview.json + ground grid + LOD 10 colour grid;
-//! `in/sculpt3d.jsonl`: the e48 sculpt, whose quads lie outside 10_06_22's 64 m ring); a PC without the corpus skips.
+//! `in/sculpt3d.jsonl`: the e48 sculpt); a PC without the corpus skips.
 //! `cargo test --release -p jc3-patchmesh --test live_eq_baked -- --nocapture`.
 
 use jc3_core::{ControlMesh, HeightSampler};
@@ -58,7 +57,7 @@ fn volume(prev: &std::path::Path, log: &str) -> (Volume, jc3_sculpt3d::preview::
 fn check_patch(v: &Volume, h: &HeightSampler<'_>, cm: &ControlMesh) {
     let (lod, px, pz, ox, oz, size) = (cm.lod as u32, cm.px, cm.pz, cm.ox, cm.oz, cm.size);
     let drange = disp_range(lod);
-    let solve = |bb: &[V3], dd: &[V3]| -> Result<SolveOut, jc3_core::KernelError> { Ok(jc3_core::solid::solve(v, h, bb, dd)) };
+    let solve = |_: &[u64], bb: &[V3], dd: &[V3]| -> Result<SolveOut, jc3_core::KernelError> { Ok(jc3_core::solid::solve(v, h, bb, dd)) };
     let gr = G(h, v.colour10.as_ref());
     // the preview's arrays: world positions (f32), the vertex directions as normals, quads in polygon order (engine 00, 10, 01, 11 ->
     // 00, 01, 11, 10, what `MeshIn::quads` takes), the bake's tiles and sculpt flags
@@ -74,7 +73,7 @@ fn check_patch(v: &Volume, h: &HeightSampler<'_>, cm: &ControlMesh) {
         ($s:expr, $g:expr) => {
             MeshIn {
                 lod: lod as u8, px, pz, ox, oz, bbox_xz: [ox, oz, ox + size, oz + size], pos: &pos, nrm: &nrm, mat: &[], default_mat: 5, quads: &quads, tris: &[],
-                template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &tiles, quad_solid: &solid, solve: $s, ground: $g, old_xz: &[], old_word: &[], bare: &[],
+                template: None, margin: LEAF_MARGIN, skirt_sides: 0, skirt_depth: 3.0, skirt_lip: 0.03, quad_tiles: &tiles, quad_solid: &solid, solve: $s, ground: $g, old_xz: &[], old_yn: &[], old_word: &[], bare: &[], projections: None,
             }
         };
     }
@@ -217,13 +216,14 @@ fn check_patch(v: &Volume, h: &HeightSampler<'_>, cm: &ControlMesh) {
             nverts: (pos.len() / 3) as u32, quads: quads.as_ptr(), nquads: (quads.len() / 4) as u32, tris: std::ptr::null(), ntris: 0, default_mat: 5,
             template_: std::ptr::null(), template_len: 0, margin: 0.0, skirt_sides: 0, skirt_pad: 0, skirt_depth: 3.0, skirt_lip: 0.03,
             quad_tiles: tiles.as_ptr(), quad_solid: solid.as_ptr(),
-            solve_fn: Some(std::mem::transmute::<_, jc3_patchmesh::capi::PmSolveFn>(jc3_sculpt3d::capi::s3d_solve_texels as unsafe extern "C" fn(_, _, _, _, _, _, _) -> _)),
+            solve_fn: Some(std::mem::transmute::<_, jc3_patchmesh::capi::PmSolveFn>(jc3_sculpt3d::capi::s3d_solve_texels as unsafe extern "C" fn(_, _, _, _, _, _, _, _, _) -> _)),
             solve_user: v as *const Volume as *mut std::ffi::c_void,
             ground_fn: Some(std::mem::transmute::<_, jc3_patchmesh::capi::PmGroundFn>(jc3_sculpt3d::capi::s3d_ground_texels as unsafe extern "C" fn(_, _, _, _, _, _, _, _, _, _) -> _)),
             old_xz: std::ptr::null(),
             old_word: std::ptr::null(),
             n_old: 0,
             bare: std::ptr::null(),
+            old_yn: std::ptr::null(),
         };
         let mut o: *mut PmOut = std::ptr::null_mut();
         let t = Instant::now();
@@ -288,9 +288,9 @@ fn live_eq_baked_lod10() {
     // the LOD 10 patch of the e48 sculpt: 10_06_22 (x -10240..-9216, z 6144..7168)
     let (px, pz, ox, oz) = (6, 22, -10240.0, 6144.0);
     let pm = jc3_sculpt3d::preview::patch_preview(&v, 10, px, pz, ox, oz, &o).expect("the live LOD 10 preview");
-    // the preview's mesh IS the bake's kind-3 mesh with the bake's kind-3 values (budget / 4, the volume's LOD 10 grid)
-    let p10 = jc3_mesher::MeshParams::new((o.budget / 4).max(256), o.tol, jc3_mesher::Diagonal::Best, jc3_mesher::Directions::Vertical, o.tan_from, o.tan_to);
-    let cm = jc3_mesher::lod10_children_mesh(&h, &jc3_mesher::Patch::new(10, px, pz, ox, oz), &p10, v.lod10_grid).unwrap();
+    // the preview's mesh IS the bake's kind-3 mesh with the bake's kind-3 values (the volume's LOD 10 grid)
+    let p10 = jc3_mesher::MeshParams::new(o.budget, o.tol, jc3_mesher::Diagonal::Best, jc3_mesher::Directions::Vertical, o.tan_from, o.tan_to);
+    let cm = jc3_mesher::far_mesh(&h, &jc3_mesher::Patch::new(10, px, pz, ox, oz), &p10, v.lod10_grid).unwrap().unwrap();
     assert_eq!(pm.quads, cm.quads.iter().map(|q| q.v).collect::<Vec<_>>(), "preview quads");
     assert_eq!(pm.tiles, cm.quads.iter().map(|q| q.tile).collect::<Vec<_>>(), "preview tiles");
     assert_eq!(pm.dirs, cm.verts.iter().map(|q| q.dir).collect::<Vec<_>>(), "preview directions");

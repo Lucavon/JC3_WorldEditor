@@ -7,7 +7,6 @@ SL-B3: an edit whose target is a whole location (a path without ":<oid>") moves 
 """
 import json
 import os
-import shutil
 import sys
 
 from .context import WS, StepError
@@ -59,8 +58,6 @@ def location_move(f):
 def plan(b):
     edits = [f for f in b.flat if f["kind"] == "edit" and f["layer"].get("kind") == "base_edit"]
     if not edits:
-        if os.path.isdir(b.d(NAME)):
-            shutil.rmtree(b.d(NAME))
         return
     moves = [location_move(f) for f in edits if is_location_target(f["props"].get("target"))]
     edits = [f for f in edits if not is_location_target(f["props"].get("target"))]

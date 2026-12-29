@@ -3,20 +3,28 @@
 //! 2.3 m). The height field has its T-junction rule (`grid.rs` `edge_profile`); this is the one for solved texels, called by every place that solves
 //! sculpt texels (the writer's `mesh_loop_given`, the vanilla fill through it, the live converter `jc3_patchmesh::convert`), so live == baked.
 //!
-//! * An edge two quads of one patch share with different tiles: the finer side's edge texels go onto the coarser side's polyline.
+//! The engine draws a near quad at two resolutions: from 32 m to about 60 m from the camera every odd texel slides onto the mean of its two even neighbours
+//! (`cs_volumetricterraincalculatemorphtarget`), so past that a 5-texel edge is 2 segments and a 3-texel edge its chord. Two sides that agree at full
+//! resolution only still gape there (2026-12-29: hair-thin slits with the sea behind them, up to 0.8 m apart, on every edge between a 5 and a 3). So:
+//!
+//! * An edge two quads of one patch share with different tiles: every quad's texels on it, the coarsest one's too, go onto the polyline of the coarsest
+//!   tile's EVEN texels, (tile - 1) / 2 segments. That line is the same at both resolutions of every tile.
 //! * An edge on a patch border (both ends within a border cell's half width, `CELL_HALF`, of the same border plane): the quad beyond is the other patch's,
-//!   whose tile this patch cannot know, so every quad's texels on it go onto the edge's own 2-step polyline (its ends and its midpoint, which both patches
-//!   solve alike). A 3-texel edge has no texel between those: unchanged.
+//!   whose tile this patch cannot know, so every quad's texels on it go onto the edge's chord, whatever its tile. But not between two points of the
+//!   ground's lattice (`LATTICE`): there both patches have 4 m quads on 3 texels (a tall one on 5), and the edge keeps its midpoint, which both solve
+//!   alike: 2 segments. On the chord it left the ground by up to 0.3 m (fuzz: 42 of 2,268 patches refused by the checker).
 //!
 //! A texel moves along its own direction only (that is all a texel stores), to the point of its line nearest its target; its normal becomes the target's
-//! (the coarse side's, interpolated), its residual grows by how far it moved (an upper bound of its distance from the rock, for the writer's miss rule).
-//! Same-tile edges in a patch and patches of 3-texel tiles only are left exactly as they were.
+//! (the polyline's, interpolated), its residual grows by how far it moved (an upper bound of its distance from the rock, for the writer's miss rule).
+//! Same-tile edges inside a patch are left exactly as they were.
 
 use crate::geom::V3;
 use std::collections::HashMap;
 
 /// Half a sculpt cell (m): a border cell's vertices lie within it of their border plane, every other cell's at least 2.05 m off it.
 pub const CELL_HALF: f64 = 2.0;
+/// The step (m) of the height field's vertices that a sculpt's outermost quads stand on.
+const LATTICE: f64 = 4.0;
 
 /// One solved sculpt quad: its patch-local corners (00, 10, 01, 11), its tile (3 / 5 / 9 / 17), and per texel of tile + gutter (`(tl + 1)^2`, row-major
 /// `[t][s]`) the base, the direction and the solve's d, unit normal and residual (`jc3_core::solid::solve`).
@@ -79,27 +87,23 @@ pub fn conform_sculpt_edges(size: f64, quads: &mut [SolvedQuad<'_>]) -> usize {
             }
             out
         };
-        // per quad on the edge: the polyline it must follow (None: leave it)
-        let coarse = on.iter().map(|&(q, _, _)| quads[q].tile).min().unwrap_or(3);
-        let mut jobs: Vec<(usize, usize, usize, (Vec<V3>, Vec<V3>, Vec<f64>))> = Vec::new();
-        for &(q, a, b) in &on {
-            let tl = quads[q].tile;
-            if rim {
-                if tl > 3 {
-                    jobs.push((q, a, b, target(&quads[q], a, b, 2)));
-                }
-            } else if tl > coarse {
-                let &(qc, ac, bc) = on.iter().find(|&&(q2, _, _)| quads[q2].tile == coarse).expect("the coarse quad");
-                jobs.push((q, a, b, target(&quads[qc], ac, bc, coarse - 1)));
-            }
+        // the polyline every quad on the edge follows: the coarsest tile's even texels, on a border the chord or 2 segments; one tile on both sides: nothing to do
+        let &(qc, ac, bc) = on.iter().min_by_key(|&&(q, _, _)| quads[q].tile).expect("an edge has a quad");
+        if !rim && on.iter().all(|&(q, _, _)| quads[q].tile == quads[qc].tile) {
+            continue;
         }
+        let on_lattice = |p: &V3| [p[0], p[2]].iter().all(|v| (v / LATTICE - (v / LATTICE).round()).abs() < 1e-6);
+        let steps = if on_lattice(&quads[q0].cs[a0]) && on_lattice(&quads[q0].cs[b0]) { 2 } else { 1 }; // (on a border)
+        let shared = target(&quads[qc], ac, bc, (quads[qc].tile - 1) / 2);
+        let jobs: Vec<(usize, usize, usize, (Vec<V3>, Vec<V3>, Vec<f64>))> =
+            on.iter().map(|&(q, a, b)| (q, a, b, if rim { target(&quads[q], a, b, steps) } else { shared.clone() })).collect();
         for (q, a, b, (tp, tn, tr)) in jobs {
             let sq = &mut quads[q];
             let n = sq.tile - 1;
             let m = tp.len() - 1;
             for i in 1..n {
                 if (i * m) % n == 0 {
-                    continue; // a node of the polyline: the texel the coarse side has too
+                    continue; // a node of the polyline: a texel every side has
                 }
                 let u = (i * m) as f64 / n as f64;
                 let (j, w) = (u.floor() as usize, u - u.floor());
@@ -111,7 +115,7 @@ pub fn conform_sculpt_edges(size: f64, quads: &mut [SolvedQuad<'_>]) -> usize {
                     continue;
                 }
                 let old = [bk[0] + dk[0] * sq.d[k], bk[1] + dk[1] * sq.d[k], bk[2] + dk[2] * sq.d[k]];
-                // the point of its line nearest the coarse segment it lies on (where the direction runs along the edge, nearer than the
+                // the point of its line nearest the polyline's segment it lies on (where the direction runs along the edge, nearer than the
                 // segment's point at the same parameter `t`); a line parallel to the segment takes `t`
                 let (c0, c1) = (tp[j], tp[j + 1]);
                 let e = [c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]];
@@ -171,47 +175,48 @@ mod tests {
         conform_sculpt_edges(512.0, &mut sq)
     }
 
-    /// Two quads inside a patch share the edge x = 100 (z 100..108): tile 9 on the west, 3 on the east. The 9's edge texels must lie on the 3's segments
-    /// (before: up to the bulge minus its chord, ~0.3 m), the 3's stay, and nothing else moves (no other edge is shared).
-    #[test]
-    fn a_finer_tile_follows_the_coarser_side_of_its_edge() {
-        let mut qs = vec![quad(100.0, 100.0, -8.0, 0.0, 9), quad(100.0, 100.0, 0.0, 8.0, 3)];
-        let coarse = edge(&qs[1], 0, 2);
-        let gap = |fine: &[V3]| {
-            fine.iter()
-                .map(|p| {
-                    let u = (p[2] - 100.0) / 8.0 * 2.0;
-                    let j = (u.floor() as usize).min(1);
-                    let y = coarse[j][1] + (coarse[j + 1][1] - coarse[j][1]) * (u - j as f64);
-                    (p[1] - y).abs()
-                })
-                .fold(0.0, f64::max)
+    /// How far apart two sides of the edge (z 100 .. 108) are drawn: `step` 1 = every texel, 2 = the even ones only (the near pass past ~60 m).
+    fn gap(a: &[V3], b: &[V3], step: (usize, usize)) -> f64 {
+        let at = |l: &[V3], step: usize, u: f64| {
+            let l: Vec<&V3> = l.iter().step_by(step).collect();
+            let x = u * (l.len() - 1) as f64;
+            let j = (x.floor() as usize).min(l.len() - 2);
+            l[j][1] + (l[j + 1][1] - l[j][1]) * (x - j as f64)
         };
-        assert!(gap(&edge(&qs[0], 1, 3)) > 0.2, "the case has no slit to close");
-        assert_eq!(conform(&mut qs), 6, "the 9's edge texels between the 3's nodes");
-        assert!(gap(&edge(&qs[0], 1, 3)) < 1e-9, "the 9's edge left the 3's segments");
-        assert_eq!(edge(&qs[1], 0, 2), coarse, "the coarser side moved");
+        (0..=64).map(|i| f64::from(i) / 64.0).map(|u| (at(a, step.0, u) - at(b, step.1, u)).abs()).fold(0.0, f64::max)
     }
 
-    /// The same edge on a patch border (x = 0, z 100..108), one quad per patch (tiles 9 and 17): each follows its own 2-step polyline, so both patches draw
-    /// the same rim whatever tile each picked. A same-tile edge inside a patch stays untouched.
+    /// Two quads inside a patch share the edge x = 100 (z 100..108), tiles of two sizes: both sides are drawn on one line at full and at half resolution
+    /// (before: the 3-texel side went to its chord past ~60 m, the other kept its bulge: a slit). Nothing else moves (no other edge is shared).
+    #[test]
+    fn tiles_of_two_sizes_draw_their_edge_alike_at_both_resolutions() {
+        for (west, east, moved) in [(9, 3, 7 + 1), (5, 3, 3 + 1), (17, 9, 15 - 3 + 7 - 3)] {
+            let mut qs = vec![quad(100.0, 100.0, -8.0, 0.0, west), quad(100.0, 100.0, 0.0, 8.0, east)];
+            assert!(gap(&edge(&qs[0], 1, 3), &edge(&qs[1], 0, 2), (2, 2)) > 0.01, "{west} | {east}: the case has no slit to close");
+            assert_eq!(conform(&mut qs), moved, "{west} | {east}: the edge's texels between the shared nodes");
+            for step in [(1, 1), (1, 2), (2, 1), (2, 2)] {
+                assert!(gap(&edge(&qs[0], 1, 3), &edge(&qs[1], 0, 2), step) < 1e-9, "{west} | {east}: the sides part at {step:?}");
+            }
+        }
+    }
+
+    /// The same edge on a patch border (x = 0, z 100..108), one quad per patch: each goes onto the edge's chord, so both patches draw the same rim whatever
+    /// tile each picked, at both resolutions. A same-tile edge inside a patch stays untouched.
     #[test]
     fn a_border_edge_is_drawn_alike_by_both_patches() {
-        let (mut west, mut east) = (vec![quad(512.0, 100.0, -8.0, 0.0, 9)], vec![quad(0.0, 100.0, 0.0, 8.0, 17)]);
-        // what the two patches draw along the rim: the east's texels against the west's segments (the same rock, sampled 8 vs 16 times: the chords sag)
-        let sag = |west: &[Q], east: &[Q]| {
-            let (w, e) = (edge(&west[0], 1, 3), edge(&east[0], 0, 2));
-            e.iter()
-                .map(|p| {
-                    let u = (p[2] - 100.0) / 8.0 * 8.0;
-                    let j = (u.floor() as usize).min(7);
-                    (p[1] - (w[j][1] + (w[j + 1][1] - w[j][1]) * (u - j as f64))).abs()
-                })
-                .fold(0.0, f64::max)
-        };
-        assert!(sag(&west, &east) > 0.005, "the case has no rim gap to close");
-        assert!(conform(&mut west) > 0 && conform(&mut east) > 0);
-        assert!(sag(&west, &east) < 1e-9, "the two patches draw different rims");
+        for (z, tw, te) in [(101.0, 9, 17), (101.0, 3, 5), (101.0, 3, 3), (100.0, 9, 17), (100.0, 3, 3)] {
+            let (mut west, mut east) = (vec![quad(512.0, z, -8.0, 0.0, tw)], vec![quad(0.0, z, 0.0, 8.0, te)]);
+            let before = edge(&west[0], 1, 3);
+            assert!(tw == te || gap(&before, &edge(&east[0], 0, 2), (1, 1)) > 0.001, "{tw} | {te}: the case has no rim gap to close");
+            let moved = (conform(&mut west), conform(&mut east));
+            for step in [(1, 1), (2, 2)] {
+                assert!(gap(&edge(&west[0], 1, 3), &edge(&east[0], 0, 2), step) < 1e-9, "{tw} | {te}: the two patches draw different rims at {step:?}");
+            }
+            // between two points of the ground's lattice the rim keeps its midpoint, elsewhere it is the chord (so a 3 beside a 5 agrees at half resolution)
+            let mid = edge(&west[0], 1, 3)[(tw - 1) / 2][1];
+            assert_eq!(z == 100.0, mid == before[(tw - 1) / 2][1], "{tw} | {te} at z {z}: midpoint {mid}");
+            assert_eq!(moved == (0, 0), z == 100.0 && tw == 3, "{moved:?}");
+        }
         let mut same = vec![quad(100.0, 100.0, -8.0, 0.0, 5), quad(100.0, 100.0, 0.0, 8.0, 5)];
         let before: Vec<f64> = same.iter().flat_map(|q| q.4 .0.clone()).collect();
         assert_eq!(conform(&mut same), 0);

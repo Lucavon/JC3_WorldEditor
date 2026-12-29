@@ -429,6 +429,31 @@ def sculpted(H, cells, res, sdir):
     return np.clip(H + d(X, Z), *terrain_sculpt.LIMITS)
 
 
+def island_source(proj, layer, t):
+    """What an island layer's ground is made of, as it is on disk: {hm (file), range (lo, hi), cells, sculpt (folder), tiles (the sculpt tiles inside
+    the extent)}; ValueError when there is nothing usable. Shared by the map's relief below and the project previews (project_previews.py)."""
+    import terrain_sculpt
+    import terrain_shape
+    hm = terrain_shape.layer_source(t, layer["_dir"])     # terrain.heightmap, else the rendered terrain.shape (SH1a; cached by its spec)
+    if not os.path.exists(hm):
+        raise ValueError("heightmap %s missing" % hm)
+    lo, hi = (t.get("hm_range") or [-200, 800])[:2]
+    cells = tuple(int(c) for c in (t.get("cells") or [1, 1]))
+    sdir = proj.layer_file(layer, "sculpt")
+    tiles = terrain_sculpt.inputs(sdir, cells)
+    bad = terrain_sculpt.check(sdir, cells)[0]
+    if bad:
+        print(f"{layer['id']}: sculpt tiles ignored: {'; '.join(bad)}", file=sys.stderr)
+        tiles = []
+    return {"hm": hm, "range": (float(lo), float(hi)), "cells": cells, "sculpt": sdir, "tiles": tiles}
+
+
+def island_heights(src, res):
+    """float32 metres above sea at the centres of res = (w, h) pixels over the layer's extent, row 0 = Z min: an island_source's ground with its sculpt."""
+    H = heights_on_grid(read_heightmap(src["hm"], *src["range"]), src["cells"], res).astype(np.float32)
+    return sculpted(H, src["cells"], res, src["sculpt"]) if src["tiles"] else H
+
+
 def project(path, force=False, overrides=None):
     """Hillshades of the project's island layers. overrides: {layer id: layer.json fields} from the editor's live (maybe unsaved)
     document, replacing those of the layer on disk (a relative heightmap still resolves in the layer's folder)."""
@@ -442,32 +467,18 @@ def project(path, force=False, overrides=None):
     os.makedirs(idir, exist_ok=True)
     layers = {}
     for layer, t in island_layers(proj):
-        import terrain_shape
-        try:                          # terrain.heightmap, else the rendered terrain.shape (SH1a; cached by its spec)
-            hm_path = terrain_shape.layer_source(t, layer["_dir"])
+        try:
+            src = island_source(proj, layer, t)
         except ValueError as e:
             print(f"{layer['id']}: {e}", file=sys.stderr)
             continue
-        if not os.path.exists(hm_path):
-            print(f"{layer['id']}: heightmap {hm_path} missing", file=sys.stderr)
-            continue
-        lo, hi = (t.get("hm_range") or [-200, 800])[:2]
-        cells = tuple(int(c) for c in (t.get("cells") or [1, 1]))
-        import terrain_sculpt
-        sdir = proj.layer_file(layer, "sculpt")
-        tiles = terrain_sculpt.inputs(sdir, cells)
-        bad = terrain_sculpt.check(sdir, cells)[0]
-        if bad:
-            print(f"{layer['id']}: sculpt tiles ignored: {'; '.join(bad)}", file=sys.stderr)
-            tiles = []
-        key = island_key(hm_path, lo, hi, cells, tiles)
+        cells = src["cells"]
+        key = island_key(src["hm"], *src["range"], cells, src["tiles"])
         png = os.path.join(idir, key + ".png")
         if force or not os.path.exists(png):
             t0 = time.time()
             res = island_res(cells)
-            H = heights_on_grid(read_heightmap(hm_path, float(lo), float(hi)), cells, res).astype(np.float32)
-            if tiles:
-                H = sculpted(H, cells, res, sdir)
+            H = island_heights(src, res)
             Image.fromarray(hillshade_rgba(H, cells[0] * CELL12 / res[0]), "RGBA").save(png)
             print(f"{layer['id']}: hillshade {res[0]}x{res[1]} -> islands/{key}.png ({time.time() - t0:.1f} s)")
         layers[layer["id"]] = {"name": layer.get("name", ""), "png": f"islands/{key}.png", "key": key,

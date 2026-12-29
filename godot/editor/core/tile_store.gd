@@ -177,6 +177,10 @@ func end_stroke() -> Array:
 	for t: Vector2i in _before:
 		var b = _before[t]
 		var a = tiles.get(t)
+		if b == null and a != null and is_zero(a):  # touched only (erased where nothing was): as absent as before, no undo step
+			tiles.erase(t)
+			_missing[t] = true
+			continue
 		var bb = null if b == null else _bytes(b)
 		var ab = null if a == null else _bytes(a)
 		if bb != ab:
@@ -195,16 +199,52 @@ func cancel_stroke() -> void:
 		set_raw(t, null if snap[t] == null else _bytes(snap[t]))
 
 
-## Undo/redo: the tile's raw bytes (little-endian float32 or u8 samples), or null = no tile.
+## Undo/redo: the tile's raw bytes (little-endian float32 or u8 samples), or null = no tile. `changed` tells the area that is another one now: nothing
+## when a stroke is committed (its dabs wrote and told it all already).
 func set_raw(t: Vector2i, bytes) -> void:
+	var had = get_tile(t)
+	var now: PackedByteArray = _bytes(_zero_f32 if format == Format.F32 else _zero_u8) if bytes == null else bytes
+	var area := _differs(t, _bytes(had) if had != null else _bytes(_zero_f32 if format == Format.F32 else _zero_u8), now)
+	if (had == null) == (bytes == null) and not area.has_area():
+		return
 	if bytes == null:
 		tiles.erase(t)
 		_missing[t] = true
 	else:
-		tiles[t] = (bytes as PackedByteArray).to_float32_array() if format == Format.F32 else (bytes as PackedByteArray).duplicate()
+		tiles[t] = now.to_float32_array() if format == Format.F32 else now.duplicate()
 		_missing.erase(t)
 	_unsaved[t] = true
-	changed.emit(tile_rect(t))
+	changed.emit(area if area.has_area() else tile_rect(t))
+
+
+## The world rect round the samples of tile `t` that differ (each reaches one step to its neighbours); no area = none does.
+func _differs(t: Vector2i, a: PackedByteArray, b: PackedByteArray) -> Rect2:
+	if a == b:
+		return Rect2()
+	var w := a.size() / TILE  # bytes in a row
+	var r0 := -1
+	var r1 := -1
+	var c0 := w
+	var c1 := -1
+	for r in TILE:
+		var ra := a.slice(r * w, (r + 1) * w)
+		var rb := b.slice(r * w, (r + 1) * w)
+		if ra == rb:
+			continue
+		r0 = r if r0 < 0 else r0
+		r1 = r
+		for c in c0:
+			if ra[c] != rb[c]:
+				c0 = c
+				break
+		for c in range(w - 1, c1, -1):
+			if ra[c] != rb[c]:
+				c1 = c
+				break
+	var bytes := w / TILE
+	var n0 := t * TILE + Vector2i(c0 / bytes, r0) - Vector2i.ONE
+	var n1 := t * TILE + Vector2i(c1 / bytes, r1) + Vector2i.ONE
+	return Rect2(origin + Vector2(n0) * STEP, Vector2(n1 - n0) * STEP)
 
 
 func _bytes(data) -> PackedByteArray:

@@ -80,6 +80,37 @@ constexpr size_t kPointBytes = 16;
 constexpr float kNearSq = 90000.0f;
 inline bool NeedsForcedRegen(bool has_mesh, float sq_when_generated) { return has_mesh && sq_when_generated > kNearSq; }
 
+// --- the asphalt of a road that is gone ----------------------------------------------------------------------------------------
+// CRoadMeshManager keeps a road's mesh (an SRoad of m_Roads) when the road goes: SortRoads (0x140563ef0) takes an entry out only when a new
+// mesh with the same road id is sorted in (lambda 9, 0x140528510, compares CRoad +0x74), and nothing else but the shutdown empties the list. A
+// road made again under its id is drawn once; one that is gone for good stays drawn. So the DLL takes the meshes of such roads out itself, the
+// way SortRoads does.
+struct GoneRoad {
+    uintptr_t road = 0;  // the CRoad registered under the id when the road was taken away (0: none, its location is not loaded)
+    bool later = false;  // `rl gone`: other roads take its place (a road split at a junction), it goes once their meshes are made
+};
+enum class GoneStep { kWait, kBack, kTake };
+// What to do now with the road of an id: `same` = that CRoad is still registered with the road manager, `other` = another one with the id is
+// (the road was made again: the engine replaces the mesh), `quiet` = no location is loading and every wanted road mesh is made.
+inline GoneStep StepGone(const GoneRoad& g, bool same, bool other, bool quiet) {
+    if (other) return GoneStep::kBack;
+    if (same || (g.later && !quiet)) return GoneStep::kWait;
+    return GoneStep::kTake;
+}
+// Moves the elements i of a vector's storage with take[i] to `out`, in their order; the others close up in theirs. Returns how many went. The
+// bytes are moved (an SRoad is a render block pointer, a shared_ptr and two numbers: it owns the same things at its new place).
+inline size_t TakeElements(uint8_t* first, size_t n, size_t elem, const char* take, uint8_t* out) {
+    size_t kept = 0, gone = 0;
+    for (size_t i = 0; i < n; ++i) {
+        uint8_t* const from = first + i * elem;
+        if (take[i])
+            memcpy(out + gone++ * elem, from, elem);
+        else if (kept++ != i)
+            memcpy(first + (kept - 1) * elem, from, elem);
+    }
+    return gone;
+}
+
 // --- one piece and the RLP1 file ---------------------------------------------------------------------------------------------
 struct Piece {
     std::string oid_text;  // as the file names it
@@ -160,20 +191,10 @@ inline bool Text(const am::Json* j, std::string* out) {
 
 }  // namespace detail
 
-// "RLP1" | u32 json_len | JSON (UTF-8) | data: the header JSON and the data after it. The one header reader of the piece file, for its
+// The header JSON of an RLP1 file and the data after it (live_terrain_apply_math's file layout). The one header reader of the piece file, for its
 // road pieces (ParsePieces) and its junction entries (live_junctions_math::ParseJunctions, RL-9).
 inline bool Rlp1Body(const std::vector<uint8_t>& file, am::Json* j, const uint8_t** data, uint64_t* blob, std::string* err) {
-    if (file.size() < 8 || memcmp(file.data(), "RLP1", 4)) return *err = "not an RLP1 file (magic)", false;
-    if (file.size() > am::kMaxPayload) return *err = "RLP1 file too big (" + std::to_string(file.size()) + " B)", false;
-    uint32_t jl = 0;
-    memcpy(&jl, file.data() + 4, 4);
-    if (jl == 0 || 8ull + jl > file.size()) return *err = "RLP1 json_len " + std::to_string(jl) + " past the end of the file", false;
-    am::JsonReader rd(reinterpret_cast<const char*>(file.data() + 8), jl);
-    if (!rd.Parse(j, err)) return *err = "RLP1 " + *err, false;
-    if (j->kind != am::Json::kObj) return *err = "RLP1 header is not a JSON object", false;
-    *data = file.data() + 8 + jl;
-    *blob = file.size() - 8 - jl;
-    return true;
+    return am::OpenBlobFile(file, "RLP1", j, data, blob, err);
 }
 
 // Any fault in the file refuses the whole file (nothing is applied); per-piece game refusals (not_loaded, not_road, bad_points, fault)
@@ -296,6 +317,8 @@ constexpr int kMaxReapplyFails = 3;
 // "Railway" 0x7c0f3699), at most one extra info, nothing else (no routes: they would swap the trains' routes under running trains).
 constexpr uint32_t kAdfRoadGraph = 0x7085c625, kAdfRoutes = 0x830a093d, kAdfRoadExtraInfo = 0x7cbe0434;
 constexpr uint32_t kRoadTypeRoad = 0x539ef1fe;
+// The other two graphs GetRoadGraphEdgeIDForRoad (0x14065a540) looks a loaded road up in: road type 1 (water) and 10 (rail spline).
+constexpr uint32_t kRoadTypeWater = 0xf6c1fed4, kRoadTypeRail = 0x3fbe3024;
 constexpr size_t kGraphTypeHash = 0x08, kGraphNodeCount = 0x18, kGraphEdgeCount = 0x28, kGraphBytes = 0x88;  // SRoadGraph (final PDB)
 
 struct AdfInstance {
@@ -345,11 +368,11 @@ inline bool NoPointerInto(const uint8_t* words, size_t n, uintptr_t b, size_t si
 constexpr int kGraphWaitFrames = 600;  // `rl graph` waits this many location updates for a streamer road graph load to finish
 
 // --- grammar ---------------------------------------------------------------------------------------------------------------
-enum class Cmd { kProbe, kList, kSet, kStatus, kForget, kPersistList, kGraph };
+enum class Cmd { kProbe, kList, kSet, kStatus, kForget, kPersistList, kGraph, kGone };
 
 struct Request {
     Cmd cmd = Cmd::kProbe;
-    std::vector<std::pair<std::string, uint64_t>> oids;  // probe: one; status: any (none = all kept); forget: one
+    std::vector<std::pair<std::string, uint64_t>> oids;  // probe: one; status: any (none = all kept); forget: one; gone: any
     bool all = false;                                    // forget all
     std::string path;                                    // set: the RLP1 file (may contain spaces: the rest of the line)
     double radius = 500;                                 // list
@@ -357,7 +380,7 @@ struct Request {
 
 inline const char* Usage() {
     return "usage: rl probe OID | rl list [RADIUS] (m, default 500) | rl set PATH (an RLP1 file) | rl status [OID ...] | "
-           "rl forget OID|all | rl persist list | rl graph PATH (a roadgraph.roadgraphc)   (OID = 12 hex digits, objects.json form)";
+           "rl forget OID|all | rl persist list | rl graph PATH (a roadgraph.roadgraphc) | rl gone OID [OID ...]   (OID = 12 hex digits, objects.json form)";
 }
 
 inline bool ParseCommand(const std::vector<std::string>& a, Request* r, std::string* err) {
@@ -386,12 +409,12 @@ inline bool ParseCommand(const std::vector<std::string>& a, Request* r, std::str
         if (r->path.empty()) return *err = Usage(), false;
         return true;
     }
-    if (c == "status") {
-        r->cmd = Cmd::kStatus;
-        if (a.size() > 2 + 256) return *err = "rl status: at most 256 OIDs per line", false;
+    if (c == "status" || (c == "gone" && a.size() > 2)) {
+        r->cmd = c == "gone" ? Cmd::kGone : Cmd::kStatus;
+        if (a.size() > 2 + 256) return *err = "rl " + c + ": at most 256 OIDs per line", false;
         for (size_t i = 2; i < a.size(); ++i) {
             uint64_t v = 0;
-            if (!oid(a[i], &v)) return *err = "rl status: bad OID '" + a[i] + "'", false;
+            if (!oid(a[i], &v)) return *err = "rl " + c + ": bad OID '" + a[i] + "'", false;
             r->oids.emplace_back(a[i], v);
         }
         return true;

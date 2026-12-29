@@ -23,7 +23,9 @@ pub fn atlas_refused(e: &KernelError) -> bool {
 /// `heightfield_mesh` over `h`, folded by `h.folds` and sculpted by `h.solid`, refused when either leaves an open edge.
 pub fn patch_mesh(h: &HeightSampler<'_>, patch: &Patch, p: &MeshParams) -> Result<ControlMesh, KernelError> {
     let t0 = std::time::Instant::now();
-    let mut cm = heightfield_mesh(h, patch, p)?.mesh;
+    // (the sculpt's first stage does not need the height-field mesh, and that one runs on one thread: the two at once)
+    let (hf, grid) = rayon::join(|| heightfield_mesh(h, patch, p), || h.solid.filter(|_| patch.id.lod == 9).and_then(|s| sculpt::sculpt_grid(h, s, patch.ox, patch.oz)));
+    let mut cm = hf?.mesh;
     if std::env::var_os("JC3_S3D_DEBUG").is_some() {
         eprintln!("patch {}_{}_{}: heightfield_mesh {:.1} ms, {} quads", patch.id.lod, patch.id.px, patch.id.pz, t0.elapsed().as_secs_f64() * 1e3, cm.quads.len());
     }
@@ -38,7 +40,7 @@ pub fn patch_mesh(h: &HeightSampler<'_>, patch: &Patch, p: &MeshParams) -> Resul
         }
     }
     if let Some(s) = h.solid {
-        let ss = sculpt::sculpt_mesh_aim(&mut cm, h, s, p.step_aim)?;
+        let ss = sculpt::sculpt_mesh_on(&mut cm, h, s, grid, p.step_aim, p.sculpt_budget)?;
         // a stat, not a refusal (S3D-R pass 7b: one vertex past it must not stop the live view or the settle): said with JC3_S3D_DEBUG
         if ss.off_vertices > 0 && std::env::var_os("JC3_S3D_DEBUG").is_some() {
             for (p, d) in &ss.off_where {

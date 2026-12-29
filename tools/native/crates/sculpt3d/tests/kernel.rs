@@ -51,6 +51,34 @@ fn tunnel_bores_through_the_hill() {
     assert!(f > 2.0, "inside the bore: {f}");
 }
 
+/// A tunnel with TUNNEL_BED lays a flat road bed at its floor over the hill's flank: what stands over it goes, what lies under it is filled to
+/// the bed's edges, and a climbing bed has no steps at its dabs.
+#[test]
+fn bed_cuts_and_fills_to_one_floor() {
+    use jc3_sculpt3d::brush::TUNNEL_BED;
+    let (r, param) = (7.0, 0.4);
+    let floor = |x: f64| 17.0 + 0.1 * (x - 20.0); // 10 % up; the hill's flank at z = 40 crosses it on the way
+    let mut v = vol();
+    let ground = |v: &Volume, x: f64| (0..80).map(|k| k as f64 * 0.5).find(|&y| v.field([x, y, 40.0]) > 0.0).unwrap();
+    let before: Vec<f64> = (0..18).map(|k| ground(&v, 20.0 + 4.0 * k as f64) - floor(20.0 + 4.0 * k as f64)).collect();
+    assert!(before.iter().any(|&d| d > 2.0) && before.iter().any(|&d| d < -1.0), "a cut and a fill: {before:?}");
+    v.begin_stroke(Brush { tool: Tool::Tunnel, shape: Shape::Capsule, radius: r, strength: 1.0, hardness: 0.6, param, flags: TUNNEL_BED, ..Default::default() });
+    for k in 0..=17 {
+        let x = 20.0 + 4.0 * k as f64;
+        v.dab(Dab { p: [x, floor(x) + param * r, 40.0], n: [1.0, 0.0, 0.0], d: [0.0; 3] }).unwrap();
+    }
+    v.end_stroke();
+    for k in 0..=120 {
+        let x = 24.0 + 0.5 * k as f64;
+        for z in [34.5, 37.0, 40.0, 43.0, 45.5] {
+            let (over, under) = (v.field([x, floor(x) + 0.5, z]), v.field([x, floor(x) - 0.5, z]));
+            assert!(over > 0.0 && under < 0.0, "bed at {x}, {z}: {over} over, {under} under");
+        }
+    }
+    let far = vol();
+    assert_eq!(v.field([60.0, 10.0, 60.0]), far.field([60.0, 10.0, 60.0]), "the hill beside it is untouched");
+}
+
 #[test]
 fn replay_is_bit_identical_and_threads_do_not_matter() {
     let mut a = vol();
@@ -1194,6 +1222,81 @@ fn preview_rims_match_across_a_bored_border() {
     assert!(a == b, "rims differ across the border");
 }
 
+/// No sculpt quad comes out shorter than the writer's texels allow (1.33 m a step: the patch would be refused), and the patches still meet: strokes of
+/// `build/s3d/tools2/fuzz_strokes.py` where a quad in the border plane has a corner at the patch's corner (cases 1 and 2), and where the repair of one such quad slides a corner of
+/// the quad beside it back (case 3).
+#[test]
+fn quads_in_the_border_plane_keep_their_texels() {
+    use jc3_sculpt3d::preview::{patch_preview, PreviewOpts};
+    let hilly = |x: f64, z: f64| 1114.0 + 30.0 * (x / 97.0).sin() * (z / 113.0).cos() + 9.0 * (x / 31.0 + z / 47.0).sin() + 2.5 * (z / 13.0).cos() * (x / 17.0).sin();
+    let cliff = |x: f64, z: f64| {
+        let e = z + 4.0 * (x / 19.0).sin() + 25.0 * (x / 140.0).sin();
+        let k = (e / 256.0).round();
+        1114.0 + 30.0 * (std::f64::consts::TAU * e / 256.0).sin() + 13.0 * ((e - 256.0 * k) / 2.0).tanh() - 26.0 * (e / 256.0 - k) + 1.5 * (x / 12.0).sin() * (z / 10.0).cos()
+    };
+    let up = [0.0, 1.0, 0.0];
+    type Case<'a> = (&'a dyn Fn(f64, f64) -> f64, Brush, Vec<[f64; 3]>);
+    let ball = |tool, radius, param| Brush { tool, shape: Shape::Capsule, falloff: Falloff::Smooth, hardness: 0.0, radius, strength: 1.0, param, flags: 8, ..Default::default() };
+    let cases: [Case; 3] = [
+        (&cliff, ball(Tool::Extrude, 6.0, 4.5), vec![[-9208.6, 1098.5, 7171.6]]),
+        (&hilly, ball(Tool::Carve, 2.0, 0.0), vec![[-9213.0, 1075.0, 5630.0], [-9216.0, 1084.0, 5631.0]]),
+        (&hilly, ball(Tool::Extrude, 6.0, 4.5), vec![[-10151.68, 1101.29, 6648.99], [-10150.3, 1103.86, 6647.68], [-10142.0, 1126.2, 6650.56]]),
+    ];
+    for (n, (f, brush, path)) in cases.into_iter().enumerate() {
+        let (cols, x0, z0) = (301usize, 2.0 * (path[0][0] / 2.0).round() - 300.0, 2.0 * (path[0][2] / 2.0).round() - 300.0);
+        let data = (0..cols * cols).map(|i| f(x0 + (i % cols) as f64 * 2.0, z0 + (cols - 1 - i / cols) as f64 * 2.0) as f32).collect();
+        let mut v = Volume::new(0.5, Ground::Grid(Grid { data, cols, rows: cols, x0, z0, step: 2.0, north_up: true })).unwrap();
+        v.begin_stroke(brush);
+        for p in &path {
+            v.dab(Dab { p: *p, n: up, d: [0.0; 3] }).unwrap();
+        }
+        v.end_stroke();
+        let at = |c: f64| ((c + 16384.0) / 512.0).floor() as i32;
+        let (px, pz) = (at(path[0][0]), at(path[0][2]));
+        // (every patch round it that has the stroke's rock)
+        let mut rims: std::collections::BTreeMap<(i32, i32), Vec<[i64; 3]>> = Default::default();
+        let (mut seen, mut least) = (0, f64::MAX);
+        for (px, pz) in (-1..2).flat_map(|i| (-1..2).map(move |j| (px + i, pz + j))) {
+            let (ox, oz) = (px as f64 * 512.0 - 16384.0, pz as f64 * 512.0 - 16384.0);
+            let m = patch_preview(&v, 9, px, pz, ox, oz, &PreviewOpts::default()).unwrap();
+            let sculpted = m.solid.iter().filter(|&&x| x == 1).count();
+            if sculpted == 0 {
+                continue;
+            }
+            seen += 1;
+            for ((q, &s), &t) in m.quads.iter().zip(&m.solid).zip(&m.tiles) {
+                if s == 1 {
+                    least = least.min(jc3_surface::texel_spacing(&q.map(|i| m.pos[i as usize]), t as usize - 1, true));
+                }
+            }
+            let mut rim: Vec<[i64; 3]> = m.quads.iter().zip(&m.solid).filter(|(_, &s)| s == 1).flat_map(|(q, _)| q.map(|i| m.pos[i as usize].map(|c| (c * 1000.0).round() as i64))).collect();
+            rim.sort();
+            rim.dedup();
+            rims.insert((px, pz), rim);
+        }
+        assert!(seen >= 2, "case {n}: the stroke crosses a border");
+        // two neighbours have the same vertices on the line between them
+        let mut shared = 0;
+        for (&(px, pz), a) in &rims {
+            for (to, c, line) in [((px + 1, pz), 0, (px + 1) * 512 - 16384), ((px, pz + 1), 2, (pz + 1) * 512 - 16384)] {
+                let on = |r: &[[i64; 3]]| {
+                    let mut o: Vec<[i64; 3]> = r.iter().filter(|p| p[c] == line as i64 * 1000).copied().collect();
+                    o.sort_by_key(|p| [p[0], p[2], p[1]]);
+                    // (stacked cells that put their vertices on one point: the later ones stand a height step of 6.6 cm up)
+                    o.dedup_by(|b, a| a[0] == b[0] && a[2] == b[2] && b[1] - a[1] < 300);
+                    o
+                };
+                if let Some(b) = rims.get(&to) {
+                    assert_eq!(on(a), on(b), "case {n}: the border of {:?} and {to:?}", (px, pz));
+                    shared += on(a).len();
+                }
+            }
+        }
+        eprintln!("case {n}: {seen} patches, least texel step {least:.3} m, {shared} shared border vertices");
+        assert!(shared > 0 && least >= jc3_surface::MIN_TEXEL_SPACING - 1e-6, "case {n}: a texel step of {least:.3} m");
+    }
+}
+
 /// S3D-ENG's live == baked texel ABI: `s3d_preview_read_dirs` gives the mesher's directions and tiles, and `s3d_solve_texels` (chunks of 1024 on the
 /// volume's pool) gives the same bits as `jc3_core::solid::solve` over the preview's sampler, across chunk borders; bad input is refused.
 #[test]
@@ -1221,9 +1324,9 @@ fn solve_texels_abi_equals_the_writers_solve() {
         assert_eq!(s3d_preview_read_dirs(pv, df.as_mut_ptr(), tl.as_mut_ptr()), 0);
         assert!(tl == m.tiles && df.chunks(3).zip(&m.dirs).all(|(f, s)| (0..3).all(|a| f[a] == (s[a] as f64 / 127.0) as f32)));
         s3d_preview_free(pv);
-        assert_eq!(s3d_solve_texels(&mut v, n as u64, b.as_ptr() as *const f64, d.as_ptr() as *const f64, od.as_mut_ptr(), on.as_mut_ptr(), or.as_mut_ptr()), 0);
-        assert_eq!(s3d_solve_texels(&mut v, 1 << 40, b.as_ptr() as *const f64, d.as_ptr() as *const f64, od.as_mut_ptr(), on.as_mut_ptr(), or.as_mut_ptr()), 3);
-        assert_eq!(s3d_solve_texels(&mut v, 4, std::ptr::null(), d.as_ptr() as *const f64, od.as_mut_ptr(), on.as_mut_ptr(), or.as_mut_ptr()), 3);
+        assert_eq!(s3d_solve_texels(&mut v, n as u64, 0, std::ptr::null(), b.as_ptr() as *const f64, d.as_ptr() as *const f64, od.as_mut_ptr(), on.as_mut_ptr(), or.as_mut_ptr()), 0);
+        assert_eq!(s3d_solve_texels(&mut v, 1 << 40, 0, std::ptr::null(), b.as_ptr() as *const f64, d.as_ptr() as *const f64, od.as_mut_ptr(), on.as_mut_ptr(), or.as_mut_ptr()), 3);
+        assert_eq!(s3d_solve_texels(&mut v, 4, 0, std::ptr::null(), std::ptr::null(), d.as_ptr() as *const f64, od.as_mut_ptr(), on.as_mut_ptr(), or.as_mut_ptr()), 3);
     }
     let mut flat = [0f32; 4];
     let h = ground_sampler(&v, &mut flat).unwrap();

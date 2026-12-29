@@ -213,14 +213,14 @@ impl<'a> Slots<'a> {
     }
 }
 
-/// The keys of every texel's A and B of the half-resolution duplex (`-1`: none): `material << 10 | the slot of the normal at 2 * texel`. `aw`: the normal texture's width.
-fn texel_keys(mat: &[u32], hh: usize, hw: usize, normal: &[u8], aw: usize, c: &Consts<'_>) -> (Vec<i64>, Vec<i64>) {
+/// The keys of every texel's A and B of the half-resolution duplex (`-1`: none): `material << 10 | the slot of the normal at 2 * texel`. `at(y, x)`: that normal's rgba.
+fn texel_keys(mat: &[u32], hh: usize, hw: usize, at: impl Fn(usize, usize) -> [u8; 4], c: &Consts<'_>) -> (Vec<i64>, Vec<i64>) {
     let mut slots = Slots::new(c);
     // the key of each texel's A and B: material << 10 | the slot of the normal at 2 * texel for the material's projection type
     let n_at = |y: usize, x: usize| -> [f64; 3] {
-        let o = (2 * y * aw + 2 * x) * 4;
         // normal[..., 2::-1]: channels 2, 1, 0
-        [normal[o + 2] as f64 / 255.0 * 2.0 - 1.0, normal[o + 1] as f64 / 255.0 * 2.0 - 1.0, normal[o] as f64 / 255.0 * 2.0 - 1.0]
+        let n = at(y, x);
+        [n[2] as f64 / 255.0 * 2.0 - 1.0, n[1] as f64 / 255.0 * 2.0 - 1.0, n[0] as f64 / 255.0 * 2.0 - 1.0]
     };
     let mut ka = vec![-1i64; hh * hw];
     let mut kb = vec![-1i64; hh * hw];
@@ -265,9 +265,17 @@ fn cell_count(ka: &[i64], kb: &[i64], hw: usize, cy: usize, cx: usize) -> i32 {
     n
 }
 
+/// The rgba of the full-resolution normal texture at 2 * texel. `aw`: its width.
+fn at_twice(normal: &[u8], aw: usize) -> impl Fn(usize, usize) -> [u8; 4] + '_ {
+    move |y, x| {
+        let o = (2 * y * aw + 2 * x) * 4;
+        [normal[o], normal[o + 1], normal[o + 2], normal[o + 3]]
+    }
+}
+
 /// `count_cell_keys`: distinct candidate keys per duplex cell, `(hh - 1) * (hw - 1)` values.
 pub fn count_cell_keys(mat: &[u32], hh: usize, hw: usize, normal: &[u8], aw: usize, c: &Consts<'_>) -> Vec<u8> {
-    let (ka, kb) = texel_keys(mat, hh, hw, normal, aw, c);
+    let (ka, kb) = texel_keys(mat, hh, hw, at_twice(normal, aw), c);
     let mut out = Vec::with_capacity(hh.saturating_sub(1) * hw.saturating_sub(1));
     for cy in 0..hh.saturating_sub(1) {
         for cx in 0..hw.saturating_sub(1) {
@@ -279,7 +287,12 @@ pub fn count_cell_keys(mat: &[u32], hh: usize, hw: usize, normal: &[u8], aw: usi
 
 /// `limit_cell_keys` on the half-resolution duplex `mat` (hh x hw u32) and the full-resolution normal texture: at most 4 candidate keys per cell. Returns how many B entries it dropped.
 pub fn limit_cell_keys(mat: &mut [u32], hh: usize, hw: usize, normal: &[u8], aw: usize, c: &Consts<'_>) -> i64 {
-    let (ka, mut kb) = texel_keys(mat, hh, hw, normal, aw, c);
+    limit_cell_keys_at(mat, hh, hw, at_twice(normal, aw), c)
+}
+
+/// [`limit_cell_keys`] with the normals given per duplex texel (`at(y, x)`: rgba): the live patch, whose converter holds no such texture yet.
+pub fn limit_cell_keys_at(mat: &mut [u32], hh: usize, hw: usize, at: impl Fn(usize, usize) -> [u8; 4], c: &Consts<'_>) -> i64 {
+    let (ka, mut kb) = texel_keys(mat, hh, hw, at, c);
     let mut dropped = 0i64;
     if hh < 2 || hw < 2 {
         return 0;

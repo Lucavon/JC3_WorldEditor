@@ -8,7 +8,9 @@
 //
 // The game never edits a road here (ingame-gizmos.md §2.1: the editor is the source of truth): every gesture becomes an `rl_edit`
 // event; the editor turns it into its own commands (ShapeHandles: move_vertex / insert_vertex / extend_end / remove_vertex, one undo
-// step per release), drives the live road (RL-5 feed -> `rl set`) and answers with a new `rl handles` line.
+// step per release), drives the live road (RL-5 feed -> `rl set`) and answers with a new `rl handles` line. Until that answer the handles
+// show the gesture's own result (AfterGesture), and a line the editor wrote before it saw the gesture (`seen=`, Stale) changes nothing: a
+// point stays where the user let go of it, however long the editor or the link takes.
 //
 // Conventions as gizmo_math.h: world matrices row-major with row vectors (rows = right, up, Z, translation), the camera looks along -Z;
 // screen positions in pixels from the top-left, y down. Points are world positions (the editor converts from / to its layer frame).
@@ -33,6 +35,7 @@ namespace gz = jc3mod::gizmo;
 constexpr size_t kMaxRoads = 32;            // roads with handles at once: the selected road and the other roads shown around it (`passive=1`)
 constexpr size_t kMaxPoints = 4096;         // per road (an `rl handles` line stays far below the 64 KB link line)
 constexpr size_t kMaxTotalPoints = 16384;
+constexpr size_t kMaxVia = 8192;            // per road, the points between its points (`via=`)
 constexpr size_t kMaxId = 96, kMaxLabel = 64, kMaxWarn = 240;
 // Sizes in pixels at 1080p (times PxScale). The editor map draws 4 px squares, 5 px at a line's ends (ShapeHandles.draw) and picks
 // within 9 px of a point / 8 px of a line (VERTEX_PICK_PX, CURVE_PICK_PX); the game's are a bit bigger.
@@ -72,10 +75,17 @@ struct Warn {
     std::string text;
 };
 
+struct P3 {
+    float p[3] = {0, 0, 0};
+};
+
 struct Road {
     std::string id;     // the editor's entity id, echoed in every event
     std::string label;  // optional, shown in the hover hint
     std::vector<Point> pts;
+    // `via=`: the road between two of its points, where it is not the straight line (a road that follows the ground, over a sculpted rock): per
+    // segment the points on the way, for the line, the "+" and the hit tests. Empty, or one entry per segment.
+    std::vector<std::vector<P3>> via;
     bool closed = false;
     // `ground=1`: the road follows the ground (the editor's Terrain "follow"): the build and the live worker put its points on the terrain,
     // so a point has no height of its own and no height drag is offered (Alt does nothing; incident F1, rl6-handles.md §13).
@@ -103,6 +113,8 @@ enum class Target { kPixel, kPoint, kGhost, kInsert, kRemove };
 struct HRequest {
     HCmd cmd = HCmd::kGet;
     Road road;            // set
+    bool has_seen = false;
+    unsigned seen = 0;    // set: the last gesture (an event's "drag") whose result is in this line (Stale)
     std::string id;       // clear: one road (empty = all); drag: road=ID (empty = the first road)
     bool has_xy = false;  // hit X Y / drag X Y
     float x = 0, y = 0;
@@ -117,12 +129,14 @@ struct HRequest {
 };
 
 inline const char* HandlesUsage() {
-    return "usage: rl handles ROAD X Y Z X Y Z [...] [flags=F] [closed=0|1] [ground=0|1] [passive=0|1] [snap=M] [label=TEXT] | rl handles clear [ROAD] | "
+    return "usage: rl handles ROAD X Y Z X Y Z [...] [flags=F] [closed=0|1] [ground=0|1] [passive=0|1] [snap=M] [via=SEG:X,Y,Z,...;...] [seen=N] [label=TEXT] | "
+           "rl handles clear [ROAD] | "
            "rl handles warn ROAD [error|warning X Y Z TEXT] | rl handles get | "
            "rl handles hit [X Y [shift]] | rl handles drag point I DX DY | drag ghost start|end [DX DY] | drag insert SEG [DX DY] | "
            "drag remove I | drag X Y DX DY   (drag options: steps=N alt shift hold road=ID) | rl handles cancel   (ROAD = the editor's "
            "entity id; X Y Z world; F = one character per point: - plain, j junction, l locked, x problem; ground=1 = the road follows the "
-           "ground (no height drag); passive=1 = another road, shown only; snap=M = an end joins a passive road's point within M metres; drag / hit in client pixels)";
+           "ground (no height drag); passive=1 = another road, shown only; snap=M = an end joins a passive road's point within M metres; via = the road's own points between point SEG "
+           "and the next; seen = the last gesture whose result is in this line; drag / hit in client pixels)";
 }
 
 namespace detail {
@@ -149,6 +163,29 @@ inline std::string CleanLabel(const std::string& s) {
         o += (c >= 0x20 && c <= 0x7e && c != '"' && c != '\\') ? static_cast<char>(c) : '?';
     }
     return o;
+}
+
+// SEG:X,Y,Z,X,Y,Z;SEG:... for a road of `segments` segments.
+inline bool ParseVia(const std::string& s, size_t segments, std::vector<std::vector<P3>>* via) {
+    via->assign(segments, {});
+    size_t total = 0;
+    for (size_t i = 0; i < s.size();) {
+        const size_t e = std::min(s.find(';', i), s.size()), c = s.find(':', i);
+        float seg = 0;
+        if (c == std::string::npos || c > e || !Num(s.substr(i, c - i), &seg) || !(seg >= 0) || seg >= static_cast<float>(segments)) return false;
+        std::vector<P3>& out = (*via)[static_cast<size_t>(seg)];
+        size_t k = 0;
+        P3 q;
+        for (size_t j = c + 1; j < e;) {
+            const size_t m = std::min(s.find(',', j), e);
+            if (!Num(s.substr(j, m - j), &q.p[k])) return false;
+            if (++k == 3) out.push_back(q), k = 0, ++total;
+            j = m + 1;
+        }
+        if (k || total > kMaxVia) return false;
+        i = e + 1;
+    }
+    return true;
 }
 
 // The warning's text in the handles' capitals, printable ASCII only.
@@ -264,7 +301,7 @@ inline bool ParseHandles(const std::vector<std::string>& a, HRequest* r, std::st
         }
         return true;
     }
-    // set: ROAD X Y Z ... [flags=F] [closed=0|1] [ground=0|1] [label=TEXT...]
+    // set: ROAD X Y Z ... [flags=F] [closed=0|1] [ground=0|1] [via=...] [seen=N] [label=TEXT...]
     r->cmd = HCmd::kSet;
     if (!detail::GoodId(c)) return *err = "rl handles: bad road id '" + c + "' (1.." + std::to_string(kMaxId) + " printable characters, no quotes)", false;
     r->road.id = c;
@@ -281,9 +318,16 @@ inline bool ParseHandles(const std::vector<std::string>& a, HRequest* r, std::st
     r->road.pts.resize(n);
     for (size_t i = 0; i < n; ++i)
         for (int j = 0; j < 3; ++j) r->road.pts[i].p[j] = v[3 * i + j];
+    std::string via;
     for (; k < a.size(); ++k) {
         const std::string& w = a[k];
-        if (w.rfind("flags=", 0) == 0) {
+        if (w.rfind("via=", 0) == 0) {
+            via = w.substr(4);  // (read below: the number of segments needs closed=)
+        } else if (w.rfind("seen=", 0) == 0) {
+            float f = 0;
+            if (!detail::Num(w.substr(5), &f) || f < 0) return *err = "rl handles " + c + ": seen=N (the number of a gesture)", false;
+            r->has_seen = true, r->seen = static_cast<unsigned>(strtoul(w.c_str() + 5, nullptr, 10));
+        } else if (w.rfind("flags=", 0) == 0) {
             const std::string f = w.substr(6);
             if (f.size() != n) return *err = "rl handles " + c + ": flags= has " + std::to_string(f.size()) + " characters for " + std::to_string(n) + " points", false;
             for (size_t i = 0; i < n; ++i) {
@@ -305,10 +349,12 @@ inline bool ParseHandles(const std::vector<std::string>& a, HRequest* r, std::st
             r->road.label = detail::CleanLabel(l);
             break;
         } else {
-            return *err = "rl handles " + c + ": unknown option '" + w + "' (flags= closed= ground= passive= snap= label=)", false;
+            return *err = "rl handles " + c + ": unknown option '" + w + "' (flags= closed= ground= passive= snap= via= seen= label=)", false;
         }
     }
     if (r->road.closed && n < 3) return *err = "rl handles " + c + ": a closed line has 3 points or more", false;
+    if (!via.empty() && !detail::ParseVia(via, r->road.closed ? n : n - 1, &r->road.via))
+        return *err = "rl handles " + c + ": via=SEG:X,Y,Z,X,Y,Z;SEG:... (SEG = the point before; at most " + std::to_string(kMaxVia) + " points)", false;
     return true;
 }
 
@@ -376,6 +422,58 @@ inline float WorldParam(const SegPx& g, float s) {
 // Segment i of a road: points i -> i + 1 (a closed line also has n - 1 -> 0).
 inline size_t SegmentCount(const Road& r) { return r.pts.size() < 2 ? 0 : (r.closed ? r.pts.size() : r.pts.size() - 1); }
 
+inline float Dist3(const float a[3], const float b[3]) { return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); }
+
+// Segment i as the road runs: its first point, the points on the way (`via`), its second point.
+struct SegPath {
+    const Road& r;
+    const float* a;
+    const float* b;
+    const std::vector<P3>* via;
+    SegPath(const Road& road, size_t i) : r(road), a(road.pts[i].p), b(road.pts[(i + 1) % road.pts.size()].p), via(i < road.via.size() ? &road.via[i] : nullptr) {}
+    size_t Lines() const { return via ? via->size() + 1 : 1; }
+    const float* At(size_t k) const { return k == 0 ? a : (k >= Lines() ? b : (*via)[k - 1].p); }
+    float Length() const {
+        float l = 0;
+        for (size_t k = 0; k < Lines(); ++k) l += Dist3(At(k), At(k + 1));
+        return l;
+    }
+    // The point at the fraction t of the way (0..1); of a straight segment: between its points.
+    void Point(float t, float out[3]) const {
+        if (Lines() == 1) return Lerp3(a, b, t, out);
+        float left = Length() * t;
+        for (size_t k = 0; k < Lines(); ++k) {
+            const float l = Dist3(At(k), At(k + 1));
+            if (left <= l || k + 1 == Lines()) return Lerp3(At(k), At(k + 1), l > 1e-6f ? std::min(left / l, 1.0f) : 0.0f, out);
+            left -= l;
+        }
+    }
+    // Line k and its own fraction u -> the fraction of the whole way (Point's t).
+    float Fraction(size_t k, float u) const {
+        if (Lines() == 1) return u;
+        float before = 0;
+        for (size_t j = 0; j < k; ++j) before += Dist3(At(j), At(j + 1));
+        const float all = Length();
+        return all > 1e-6f ? (before + u * Dist3(At(k), At(k + 1))) / all : 0.0f;
+    }
+};
+
+// The place on segment i nearest to the pixel (x, y): *d = its distance in pixels, *t = Point's fraction, px = its pixel. False: not in view.
+inline bool NearestOnSegment(const Road& r, size_t i, const gz::View& v, float x, float y, float* d, float* t, float px[2]) {
+    const SegPath path(r, i);
+    bool any = false;
+    for (size_t k = 0; k < path.Lines(); ++k) {
+        SegPx g;
+        float s = 0;
+        if (!SegmentPx(v, path.At(k), path.At(k + 1), &g)) continue;
+        const float q = DistSeg(x, y, g.px, &s);
+        if (any && !(q < *d)) continue;
+        any = true, *d = q, *t = path.Fraction(k, WorldParam(g, s));
+        px[0] = g.px[0] + (g.px[2] - g.px[0]) * s, px[1] = g.px[1] + (g.px[3] - g.px[1]) * s;
+    }
+    return any;
+}
+
 struct MidPx {
     float x = 0, y = 0;
     bool on = false;
@@ -426,7 +524,7 @@ inline RoadLayout BuildLayout(const Road& r, const gz::View& v) {
         const size_t j = (i + 1) % r.pts.size();
         if (Locked(r.pts[i]) || Locked(r.pts[j])) continue;
         float m[3];
-        Lerp3(r.pts[i].p, r.pts[j].p, 0.5f, m);
+        SegPath(r, i).Point(0.5f, m);
         const Px c = ProjectPoint(v, m);
         if (!c.vis || c.x < 0 || c.y < 0 || c.x > v.w || c.y > v.h) continue;
         const auto close_to = [&](const Px& p) { return p.vis && std::hypot(c.x - p.x, c.y - p.y) < kMidClearPx * L.ps; };
@@ -444,7 +542,7 @@ struct Hit {
     int road = -1;          // index into the road list
     int index = -1;         // point: its index; segment: its first point
     bool at_start = false;  // ghost
-    float t = 0;            // segment: world parameter of the hit along index -> index + 1
+    float t = 0;            // segment: the fraction of the way from index to index + 1 (SegPath::Point)
     float px[2] = {0, 0};   // the handle's pixel (point, ghost, nearest pixel on the segment)
     float d = 1e30f;
     bool Valid() const { return kind != HitKind::kNone; }
@@ -503,17 +601,12 @@ inline Hit HitTestView(const std::vector<Road>& roads, const std::vector<RoadLay
     if (best.Valid() || !shift) return best;
     for (size_t r = 0; r < roads.size() && r < lay.size(); ++r) {
         const Road& road = roads[r];
-        const size_t n = road.pts.size();
         for (size_t i = 0; !road.passive && i < SegmentCount(road); ++i) {
-            SegPx g;
-            if (!SegmentPx(v, road.pts[i].p, road.pts[(i + 1) % n].p, &g)) continue;
-            float s = 0;
-            const float d = DistSeg(x, y, g.px, &s);
-            if (d <= kLinePickPx * lay[r].ps && d < best.d) {
+            float d = 0, t = 0, px[2] = {0, 0};
+            if (NearestOnSegment(road, i, v, x, y, &d, &t, px) && d <= kLinePickPx * lay[r].ps && d < best.d) {
                 best = Hit{};
-                best.kind = HitKind::kSegment, best.road = static_cast<int>(r), best.index = static_cast<int>(i), best.d = d;
-                best.t = WorldParam(g, s);
-                best.px[0] = g.px[0] + (g.px[2] - g.px[0]) * s, best.px[1] = g.px[1] + (g.px[3] - g.px[1]) * s;
+                best.kind = HitKind::kSegment, best.road = static_cast<int>(r), best.index = static_cast<int>(i), best.d = d, best.t = t;
+                best.px[0] = px[0], best.px[1] = px[1];
             }
         }
     }
@@ -544,13 +637,11 @@ inline JoinHit JoinAt(const std::vector<Road>& roads, const std::vector<RoadLayo
         for (size_t i = 0; !road.passive && i < SegmentCount(road); ++i) {
             const size_t j = (i + 1) % road.pts.size();
             const bool ji = road.pts[i].flag == kJunction, jj = road.pts[j].flag == kJunction;
-            SegPx g;
-            if ((!ji && !jj) || !SegmentPx(v, road.pts[i].p, road.pts[j].p, &g)) continue;
-            float s = 0;
-            const float d = DistSeg(x, y, g.px, &s);
+            float d = 0, t = 0, px[2] = {0, 0};
+            if ((!ji && !jj) || !NearestOnSegment(road, i, v, x, y, &d, &t, px)) continue;
             if (d <= kLinePickPx * lay[r].ps && d < best) {
                 best = d, out.road = static_cast<int>(r);
-                out.point = static_cast<int>(ji && jj ? (s < 0.5f ? i : j) : (ji ? i : j));
+                out.point = static_cast<int>(ji && jj ? (t < 0.5f ? i : j) : (ji ? i : j));
             }
         }
     }
@@ -582,7 +673,7 @@ struct Drag {
     bool at_start = false;  // extend
     unsigned seq = 0;       // the drag's number ("drag" in its events)
     float start[3] = {0, 0, 0}, pos[3] = {0, 0, 0};
-    float kept_y = 0;        // the height a terrain drag keeps
+    float kept_y = 0;        // the height a terrain drag keeps (a road that follows the ground: the ground's, from every terrain hit)
     float ground = NAN;      // terrain height under pos (the last terrain ray hit), NaN = unknown
     bool vertical = false;   // pos.y was set by a vertical (Alt) drag: the editor takes the height
     bool started = false;    // the cursor went past kDragPx (move), or the drag makes a point (insert / extend: from the press)
@@ -629,7 +720,7 @@ inline bool Begin(Drag* d, const Road& r, const Hit& h, const gz::View& v, float
             if (h.index >= static_cast<int>(SegmentCount(r))) return false;
             d->op = Op::kInsert;
             d->index = h.index + 1;
-            Lerp3(r.pts[h.index].p, r.pts[(h.index + 1) % n].p, std::clamp(h.t, 0.0f, 1.0f), d->start);
+            SegPath(r, static_cast<size_t>(h.index)).Point(std::clamp(h.t, 0.0f, 1.0f), d->start);
             d->started = d->pending = true;
             break;
         case HitKind::kGhost:
@@ -688,8 +779,6 @@ inline bool Motion(Drag* d, const gz::View& v, float x, float y, bool alt) {
     return true;
 }
 
-inline float Dist3(const float a[3], const float b[3]) { return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); }
-
 // How far the ray (o, dir: any length > 0) passes from p.
 inline float RayGap(const float p[3], const float o[3], const float dir[3]) {
     const float dd = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
@@ -721,7 +810,8 @@ inline const char* RayUseName(RayUse u) {
 }
 
 // A terrain ray through the cursor came back: hit = the terrain point hp; else the plane of the kept height (o, dir = the ray), when that
-// is near the cursor (PlaneNear).
+// is near the cursor (PlaneNear). The point of a road that follows the ground takes the ground's height with it: it stays under the cursor,
+// on a sculpted rock too (it kept the height it had before, and stood metres beside the cursor, under the rock).
 inline RayUse OnRay(Drag* d, bool hit, const float hp[3], const float o[3], const float dir[3]) {
     if (!d->active || d->vmode || d->op == Op::kRemove || !d->started) return RayUse::kIgnored;
     float q[3];
@@ -729,6 +819,7 @@ inline RayUse OnRay(Drag* d, bool hit, const float hp[3], const float o[3], cons
     RayUse use = RayUse::kHit;
     if (hit && std::isfinite(hp[0]) && std::isfinite(hp[1]) && std::isfinite(hp[2])) {
         d->pos[0] = hp[0], d->pos[2] = hp[2], d->ground = hp[1];
+        if (d->snap.ground) d->kept_y = hp[1];
     } else if (!PlaneAt(o, dir, d->kept_y, q)) {
         return RayUse::kNone;
     } else if (!PlaneNear(before, o, dir, q)) {
@@ -785,16 +876,29 @@ inline bool PickAccept(float dist, float radius) { return std::isfinite(dist) &&
 
 // --- drawing -------------------------------------------------------------------------------------------------------------------
 // The points as drawn: the press-time road with the drag applied (the moved point at the cursor's position, the inserted / added
-// point in its place). Not for remove (that is instant).
+// point in its place, the removed one gone unless the road would be none). The segments at that point are straight until the editor says how the
+// road runs there now.
 inline Road WithDrag(const Drag& d) {
     Road r = d.snap;
     Point np;
     memcpy(np.p, d.pos, sizeof np.p);
-    const int n = static_cast<int>(r.pts.size());
+    const int n = static_cast<int>(r.pts.size()), segs = static_cast<int>(SegmentCount(r));
+    const bool via = !r.via.empty();
+    const auto straight = [&](int seg) {
+        if (via && segs) r.via[static_cast<size_t>((seg + segs) % segs)].clear();
+    };
     if (d.op == Op::kMove && d.index >= 0 && d.index < n) {
         memcpy(r.pts[d.index].p, d.pos, sizeof d.pos);
+        if (r.closed || d.index > 0) straight(d.index - 1);
+        if (r.closed || d.index < n - 1) straight(d.index);
     } else if ((d.op == Op::kInsert || d.op == Op::kExtend) && d.index >= 0 && d.index <= n) {
+        if (d.op == Op::kInsert) straight(d.index - 1);
         r.pts.insert(r.pts.begin() + d.index, np);
+        if (via) r.via.insert(r.via.begin() + std::min(d.index, segs), std::vector<P3>());
+    } else if (d.op == Op::kRemove && d.index >= 0 && d.index < n && n > (r.closed ? 3 : 2)) {
+        straight(d.index - (r.closed || d.index > 0 ? 1 : 0));
+        r.pts.erase(r.pts.begin() + d.index);
+        if (via) r.via.erase(r.via.begin() + std::min(d.index, segs - 1));
     }
     return r;
 }
@@ -818,6 +922,22 @@ inline SnapHit SnapTarget(const std::vector<Road>& roads, const Drag& d) {
     }
     return out;
 }
+
+// The road when the gesture is done, until the editor's own line comes (a joined end lies on the point it joins).
+inline Road AfterGesture(const std::vector<Road>& roads, const Drag& d) {
+    Road r = WithDrag(d);
+    const SnapHit s = SnapTarget(roads, d);
+    if (s.road >= 0) {
+        Point& p = r.pts[static_cast<size_t>(d.index)];
+        memcpy(p.p, roads[static_cast<size_t>(s.road)].pts[static_cast<size_t>(s.point)].p, sizeof p.p);
+        p.flag = kJunction;
+    }
+    return r;
+}
+
+// A line the editor wrote before it saw the road's last gesture: `last` = that gesture's number (0: none is unanswered). A line without `seen=` (an older
+// editor) is always taken.
+inline bool Stale(bool has_seen, unsigned seen, unsigned last) { return last != 0 && has_seen && seen < last; }
 
 struct DrawStats {
     int roads = 0, points = 0, segments = 0, ghosts = 0, mids = 0, others = 0, other_points = 0, warns = 0;
@@ -866,10 +986,13 @@ inline void Hint(gz::Canvas& c, float x, float y, const char* s, const float col
 inline void DrawOther(gz::Canvas& c, const Road& r, const RoadLayout& L, const gz::View& v, float ps, float edge, DrawStats* st) {
     const auto off = [&](float a, float b, float hi) { return (a < 0 && b < 0) || (a > hi && b > hi); };
     for (size_t i = 0; i < SegmentCount(r); ++i) {
-        SegPx g;
-        if (!SegmentPx(v, r.pts[i].p, r.pts[(i + 1) % r.pts.size()].p, &g)) continue;
-        if ((g.d0 > kOtherRange && g.d1 > kOtherRange) || off(g.px[0], g.px[2], v.w) || off(g.px[1], g.px[3], v.h)) continue;
-        PenLine(c, g.px[0], g.px[1], g.px[2], g.px[3], 1.5f * ps, kOtherLine);
+        const SegPath path(r, i);
+        for (size_t k = 0; k < path.Lines(); ++k) {
+            SegPx g;
+            if (!SegmentPx(v, path.At(k), path.At(k + 1), &g)) continue;
+            if ((g.d0 > kOtherRange && g.d1 > kOtherRange) || off(g.px[0], g.px[2], v.w) || off(g.px[1], g.px[3], v.h)) continue;
+            PenLine(c, g.px[0], g.px[1], g.px[2], g.px[3], 1.5f * ps, kOtherLine);
+        }
     }
     for (size_t i = 0; i < L.pts.size(); ++i) {
         const Px& p = L.pts[i];
@@ -949,12 +1072,17 @@ inline DrawStats DrawHandles(gz::Canvas& c, const std::vector<Road>& roads, cons
         ++st.roads;
         // control polygon
         for (size_t i = 0; i < SegmentCount(r); ++i) {
-            SegPx g;
             const int j = static_cast<int>((i + 1) % r.pts.size());
-            if (!SegmentPx(v, r.pts[i].p, r.pts[j].p, &g)) continue;
             const bool hot = this_drag && (static_cast<int>(i) == drag->index || j == drag->index);
-            PenLine(c, g.px[0], g.px[1], g.px[2], g.px[3], (hot ? 2.5f : 2.0f) * ps, hot ? kLineHot : kLine);
-            ++st.segments;
+            const SegPath path(r, i);
+            bool any = false;
+            for (size_t k = 0; k < path.Lines(); ++k) {
+                SegPx g;
+                if (!SegmentPx(v, path.At(k), path.At(k + 1), &g)) continue;
+                PenLine(c, g.px[0], g.px[1], g.px[2], g.px[3], (hot ? 2.5f : 2.0f) * ps, hot ? kLineHot : kLine);
+                any = true;
+            }
+            st.segments += any;
         }
         // end ghosts (not while this road is dragged)
         for (int e = 0; e < 2 && !this_drag; ++e) {

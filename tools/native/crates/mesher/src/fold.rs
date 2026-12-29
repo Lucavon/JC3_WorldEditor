@@ -1,11 +1,11 @@
 //! `terrain_carve.fold_mesh`, `rim_keys` and `terrain_mesh_adaptive.open_edges`: the adaptive control mesh with the fold applied, and the check that the folded sheet has no holes.
 
 use crate::lattice::yraw;
+use jc3_core::hash::{FxMap as HashMap, FxSet as HashSet};
 use jc3_core::fold::{m as fold_m, normal as fold_normal, FoldLayer};
 use jc3_core::{clip_np, ControlMesh, ControlVertex, HeightSampler, KernelError};
 use jc3_surface::{vert_pos, xz_pack};
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
 
 fn refuse(m: String) -> KernelError {
     KernelError::Refused(m)
@@ -105,7 +105,7 @@ pub fn open_edges(cm: &ControlMesh, tol: f64, rim_extra: &[[f64; 3]]) -> usize {
     // vertices in 8 m X / Z buckets: an edge meets only the vertices within 0.05 m of it, so it reads the buckets its box (+ 0.05 m) covers
     const G: f64 = 8.0;
     let key = |x: f64, z: f64| ((x / G).floor() as i64, (z / G).floor() as i64);
-    let mut buckets: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
+    let mut buckets: HashMap<(i64, i64), Vec<u32>> = HashMap::default();
     for (k, q2) in p.iter().enumerate() {
         buckets.entry(key(q2[0], q2[2])).or_default().push(k as u32);
     }
@@ -118,6 +118,9 @@ pub fn open_edges(cm: &ControlMesh, tol: f64, rim_extra: &[[f64; 3]]) -> usize {
             let mut cuts: Vec<(f64, u32)> = Vec::new();
             let [a, b, c, d] = q.v;
             for (u, v) in [(a, c), (c, d), (d, a), (a, d), (d, b), (b, a)] {
+                // (always from the lower vertex: the two triangles of an edge must cut it alike, also at two vertices the same way along it, whose order the
+                // vertex number decides; walked from both ends such an edge read as two open ones)
+                let (u, v) = (u.min(v), u.max(v));
                 let (pa, pb) = (p[u as usize], p[v as usize]);
                 let ab = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]];
                 let l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
@@ -152,7 +155,7 @@ pub fn open_edges(cm: &ControlMesh, tol: f64, rim_extra: &[[f64; 3]]) -> usize {
             out
         })
         .collect();
-    let mut pieces: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut pieces: HashMap<(u32, u32), u32> = HashMap::default();
     for e in per_quad.into_iter().flatten() {
         *pieces.entry(e).or_insert(0) += 1;
     }

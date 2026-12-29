@@ -231,8 +231,7 @@ static func number_popup(shell: Shell, title: String, fields: Array, apply: Call
 	v.add_child(row)
 	pp.popup_hide.connect(pp.queue_free)
 	shell.add_child(pp)
-	var at := shell.get_viewport().get_mouse_position()
-	pp.position = Vector2i(at) + (shell.get_window().position if not shell.get_window().gui_embed_subwindows else Vector2i.ZERO)
+	pp.position = Vector2i(shell.get_screen_transform() * shell.get_local_mouse_position())
 	pp.popup()
 	return pp
 
@@ -292,7 +291,7 @@ static func choose_region_menu(ctx: EditorContext, shell: Shell) -> void:
 		m.queue_free())
 	m.popup_hide.connect(m.queue_free)
 	shell.add_child(m)
-	m.position = Vector2i(shell.get_viewport().get_mouse_position()) + shell.get_window().position
+	m.position = Vector2i(shell.get_screen_transform() * shell.get_local_mouse_position())
 	m.popup()
 
 

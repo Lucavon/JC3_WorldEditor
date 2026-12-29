@@ -13,6 +13,9 @@ namespace jc3mod::features::editor_link {
 //   client: [#ID ]<command>                    a harness command (docs/harness.md); the reply echoes "id":ID first
 //   client: watch pose HZ | watch off          the server pushes {"ev":"pose",...status fields...} HZ times a second
 //   client: bye                                closes
+// Replies come in the order of the commands, with one exception: a command with an #ID that waits for the sculpt kernel (`s3d load`, `s3d
+// ground_region` ...: seconds) runs beside the session, and until it is answered commands with an #ID that have nothing to do with the
+// ground (GroundLaneTakes) are answered at once, as are events and poses. A client that sends no ids sees the plain order.
 // The camera has an owner: the last session that sent a `cam` command other than `cam off`. When the owner disconnects,
 // on_camera_owner_lost runs (the game gets its camera back). Editor mode likewise: the session whose `editor on` succeeded
 // owns it until `editor off`; when that session disconnects, on_editor_owner_lost runs (gravity, visibility, god restored). Level design mode (`ld on` ... `ld off`) likewise
@@ -48,5 +51,7 @@ bool LooksLikeHttp(const std::string& line);
 bool CheckHello(const std::string& line, const std::string& token, std::string* name, bool* quiet);
 bool TakeId(std::string* line, long long* id);  // strips a leading "#ID " and returns the id
 std::string WithId(const std::string& json, long long id);
+// Whether a command line goes to the session's ground lane; busy = the lane has work (see above).
+bool GroundLaneTakes(const std::string& line, bool busy);
 
 }  // namespace jc3mod::features::editor_link

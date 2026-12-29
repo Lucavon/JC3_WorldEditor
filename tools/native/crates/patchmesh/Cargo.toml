@@ -12,8 +12,12 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 jc3-core.workspace = true
+rayon.workspace = true
 jc3-buffers = { path = "../buffers" }
 jc3-surface = { path = "../surface" }
+# the engine's limit of 4 materials per texel cell: the build's own function
+jc3-patch = { path = "../patch" }
+serde_json.workspace = true
 
 [dev-dependencies]
 # tests/live_eq_baked.rs: the one mesher + the sculpt kernel as the live preview feeds the converter

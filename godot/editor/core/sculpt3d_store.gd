@@ -22,7 +22,7 @@ const MAX_PATH_POINTS := 64
 const ADDS := 1  ## cell class bits (what the stroke did there): material added, material removed, the surface only reshaped
 const DIGS := 2
 const SHAPES := 4
-const ADD_TOOLS := ["add", "inflate", "fill"]
+const ADD_TOOLS := ["add", "extrude", "inflate", "fill"]
 const DIG_TOOLS := ["dig", "carve", "tunnel", "deflate", "crease"]
 const MAX_CELLS := 400000  ## a project this big draws its bounding boxes only (the cell set stays small)
 

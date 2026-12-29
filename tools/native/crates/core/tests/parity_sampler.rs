@@ -40,6 +40,7 @@ fn h_sampler_is_bit_equal() {
         let s = HeightSampler {
         folds: None,
         solid: None,
+        view: None,
             grid,
             x0: c.num("x0"),
             z0: c.num("z0"),

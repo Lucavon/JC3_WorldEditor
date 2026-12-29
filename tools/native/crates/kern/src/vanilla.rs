@@ -475,7 +475,7 @@ pub(crate) fn run(w: &Worker, a: &VFillIn, gap: f64, step_aim: Option<f64>) -> R
     }
     let layout = plan_adaptive(fcm, &polys, &w.params)?;
     let plan = Plan::from_layout(&layout);
-    let opts = MeshOpts { fans: w.fans, sphere_strict: true, relax: false };
+    let opts = MeshOpts { fans: w.fans, sphere_strict: true, relax: false, solid_share: false };
     // pass 1: the lattice quads as the build solves them (the band's texels are placeholders here: its edges have vanilla's spacing, not the guard's)
     let mut dummy: Given = vec![None; fnq];
     for k in fill.band.iter().map(|b| b.k).chain(fill.lattice.iter().map(|l| l.0)) {
@@ -1280,7 +1280,7 @@ pub(crate) fn run(w: &Worker, a: &VFillIn, gap: f64, step_aim: Option<f64>) -> R
     }
     let nhh = new_ah / 2;
     // materials of the fill: the old surface's nearest word, bare on the sculpt's new faces and under rock
-    let words = jc3_core::matwords::NearestWords::new(mat_xz, mat_word);
+    let words = jc3_core::matwords::NearestWords::new(mat_xz, &[], mat_word);
     let nearest = |x: f64, z: f64| words.nearest(x, z);
     let mut o_dup: Vec<u32> = duplex.to_vec();
     o_dup.resize(hw * nhh, a.bare);

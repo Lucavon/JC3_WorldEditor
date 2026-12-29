@@ -88,38 +88,28 @@ func origin() -> Vector2:
 static func load_occupied(game_dir: String, projects_dir: String, skip: String = "") -> Array:
 	var out: Array = []
 	var seen := {}
-	var pf := game_dir.path_join("special-mods/profiles/editor.json")
-	if FileAccess.file_exists(pf):
-		var prof = JSON.parse_string(FileAccess.get_file_as_string(pf))
-		for m in (prof.get("mods", []) if prof is Dictionary else []):
-			var cs: Array = []
-			for c in PlayFlow.mod_cells(game_dir.path_join("special-mods").path_join(str(m))):
-				var p := str(c).split("_")
-				if p.size() == 3:
-					cs.append(Vector2i(int(p[1]), int(p[2])))
-			if not cs.is_empty() and str(m) != skip:
-				out.append({"name": str(m), "kind": "installed", "cells": cs})
-				seen[str(m)] = true
+	for m: String in PlayFlow.profile_mods(game_dir):
+		var cs: Array = []
+		for c in PlayFlow.mod_cells(PlayFlow.mod_dir(m, game_dir)):
+			var p := str(c).split("_")
+			if p.size() == 3:
+				cs.append(Vector2i(int(p[1]), int(p[2])))
+		if not cs.is_empty() and m != skip:
+			out.append({"name": m, "kind": "installed", "cells": cs})
+			seen[m] = true
 	if projects_dir != "" and DirAccess.dir_exists_absolute(projects_dir):
 		for d: String in DirAccess.get_directories_at(projects_dir):
 			if not d.ends_with(".jc3proj"):
 				continue
-			var pj = JSON.parse_string(FileAccess.get_file_as_string(projects_dir.path_join(d).path_join("project.json")))
-			if not (pj is Dictionary):
-				continue
-			var nm := str(pj.get("name", d.get_basename()))
+			var path := projects_dir.path_join(d)
+			var nm := ProjectCatalog.name_of(path)
 			if seen.has(nm) or nm == skip:
 				continue
 			var cs: Array = []
-			for ld in pj.get("layers", []):
-				var lj = JSON.parse_string(FileAccess.get_file_as_string(projects_dir.path_join(d).path_join("layers").path_join(str(ld)).path_join("layer.json")))
-				if not (lj is Dictionary) or str(lj.get("kind", "")) != "island" or not bool(lj.get("enabled", true)):
-					continue
-				var o: Array = lj.get("origin", [0, 0])
-				var c0 := Vector2i(int((float(o[0]) - WORLD_MIN) / CELL), int((float(o[1]) - WORLD_MIN) / CELL))
-				var n = (lj.get("terrain", {}) as Dictionary).get("cells", [1, 1])
-				for ix in int(n[0]):
-					for iz in int(n[1]):
+			for i: Dictionary in ProjectCatalog.islands_of(path):
+				var c0 := Vector2i(((i["origin"] as Vector2) - Vector2(WORLD_MIN, WORLD_MIN)) / CELL)
+				for ix in (i["cells"] as Vector2i).x:
+					for iz in (i["cells"] as Vector2i).y:
 						cs.append(c0 + Vector2i(ix, iz))
 			if not cs.is_empty():
 				out.append({"name": nm, "kind": "project", "cells": cs})

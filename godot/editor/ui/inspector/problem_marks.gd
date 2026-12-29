@@ -36,11 +36,13 @@ static func block(problems: Array, actions: Actions, selection: Selection, extra
 	var tok := EditorTheme.severity_token(worst)
 	var pc := PanelContainer.new()
 	pc.name = "problem_block"
-	pc.add_theme_stylebox_override("panel", EditorTheme.box(EditorTheme.color(tok, 0.12), EditorTheme.color(tok), EditorTheme.RADIUS, 8.0, 6.0))
+	pc.add_theme_stylebox_override("panel", EditorTheme.box(EditorTheme.color(tok, 0.12 if worst != "info" else 0.0), EditorTheme.color(tok), EditorTheme.RADIUS, 8.0, 6.0))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	pc.add_child(v)
 	for p: Dictionary in problems:
+		if str(p["text"]) == "":
+			continue  # another way out of the problem above: its button only
 		var l := Label.new()
 		l.name = "problem_text"
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

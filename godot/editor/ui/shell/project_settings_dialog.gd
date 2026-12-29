@@ -18,7 +18,7 @@ func setup(p_ctx: EditorContext) -> void:
 	name = "project_settings"
 	title = "Project settings"
 	ok_button_text = "Close"
-	min_size = Vector2i(480, 360)
+	min_size = EditorTheme.dialog_px(Vector2i(480, 360), get_tree().root if is_inside_tree() else null)  # (in the tree already: screen pixels)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(SIZE.x - 32, SIZE.y - 96)
@@ -50,7 +50,7 @@ func open() -> void:
 		_box.add_child(p)
 		p.setup(ctx.doc, src)
 		layer_panels[id] = p
-	popup_centered(SIZE)
+	popup_centered(EditorTheme.dialog_px(SIZE, get_tree().root if is_inside_tree() else null))
 
 
 func _section(text: String, note: String) -> void:

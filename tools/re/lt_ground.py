@@ -48,7 +48,7 @@ KEEP = object()     # an override that keeps the build's own value (LiveGround.r
 
 def with_overrides(argv, overrides):
     """argv with --jobs 1, no cache / report / only, and each option of `overrides` ({"--paint": path | None, "--sites": path | None,
-    "--heightmap": path}) put in place of the build's: a path replaces its value, None drops the option. An option not in `overrides` keeps
+    "--heightmap": path, "--sculpt3d": path | None}) put in place of the build's: a path replaces its value, None drops the option. An option not in `overrides` keeps
     the build's value."""
     drop = {"--jobs", "--cache", "--report", "--only"} | set(overrides)
     out, it = [], iter(argv)
@@ -58,7 +58,7 @@ def with_overrides(argv, overrides):
             continue
         out.append(a)
     out += ["--jobs", "1"]
-    for k in ("--paint", "--sites", "--heightmap"):
+    for k in ("--paint", "--sites", "--heightmap", "--sculpt3d"):
         if overrides.get(k):
             out += [k, overrides[k]]
     return out
@@ -117,6 +117,9 @@ def _sig(path):
     return (path, st.st_mtime_ns, st.st_size)
 
 
+_ACTIVE = [None]    # the LiveGround whose constants terrain_gen holds now
+
+
 class LiveGround:
     """One build's run of the pass that makes `lod` (LOD 9: the ground material and the small plants; 10: the LOD 10-12 pass, the trees),
     re-made when the build's argv or an override file (paint spec, live sites, pinned heightmap) changes."""
@@ -127,16 +130,17 @@ class LiveGround:
         self._key = None
         self.a = self.H = None
         self.argv = None
+        self.tiles = None                                     # (lt_bake: the live node blocks laid over a mapped heightmap)
 
-    def ready(self, paint=KEEP, sites=KEEP, heightmap=KEEP):
+    def ready(self, paint=KEEP, sites=KEEP, heightmap=KEEP, sculpt3d=KEEP):
         """The run with the build's argv and these overrides: a path, None (no such input) or KEEP (the build's own). The prepared run is
         kept while the argv, the override files and the build's own input files it keeps (heightmap, sites, paint: a rebuild replaces
         them under the same argv) are the same (path, mtime, size)."""
         argv = pass_argv(self.build_dir, self.lod)
         if argv is None:
             raise RuntimeError("%s has no saved terrain pass (work/terrain/gen_*.args.json): build once with this version" % self.build_dir)
-        ov = {k: v for k, v in (("--paint", paint), ("--sites", sites), ("--heightmap", heightmap)) if v is not KEEP}
-        own = [(k, argv[argv.index(k) + 1]) for k in ("--heightmap", "--sites", "--paint") if k in argv and k not in ov]
+        ov = {k: v for k, v in (("--paint", paint), ("--sites", sites), ("--heightmap", heightmap), ("--sculpt3d", sculpt3d)) if v is not KEEP}
+        own = [(k, argv[argv.index(k) + 1]) for k in ("--heightmap", "--sites", "--paint", "--sculpt3d") if k in argv and k not in ov]
         key = (tuple(argv), tuple(sorted((k, _sig(v)) for k, v in ov.items())),
                tuple((k, _sig(v) if v and os.path.exists(v) else None) for k, v in own))
         if key != self._key:
@@ -146,9 +150,23 @@ class LiveGround:
             w = run_world(argv)
             if w != worldlayout.env():                         # the build's layout (a 65 km world): as the builder ran the pass
                 worldlayout.from_env(w)
+            tg._STEEP.clear(), tg._SPLIT.clear()               # (kept per id(H): a new field may get a freed one's id)
             self.a, _opts, self.H = tg.prepare(with_overrides(argv, ov))
-            self._key = key
+            self._mats = list(tg.MATS), dict(tg.MAT_ALBEDO)
+            self._key, _ACTIVE[0] = key, self
         self.argv = argv
+        return self.use()
+
+    def use(self):
+        """Give terrain_gen this run's constants back (style, materials, mesh mode are module state) when another run was prepared or used since:
+        the LOD 9 pass is adaptive with the layer's plants, the LOD 10-12 pass uniform with its tree density."""
+        if _ACTIVE[0] is not self:
+            import terrain_gen as tg
+            tg.apply_style(self.a["style"])
+            tg.MATS[:], albedo = self._mats[0], self._mats[1]    # (with the painted looks' own materials: terrain_paint.Paint adds them)
+            tg.MAT_ALBEDO.clear(), tg.MAT_ALBEDO.update(albedo)
+            tg.MESH.update(self.a["mesh"])
+            _ACTIVE[0] = self
         return self
 
     def release(self):
@@ -160,6 +178,8 @@ class LiveGround:
         if self.H is not None and isinstance(getattr(self.H, "hm", None), hm_window.Flipped):
             held.append(os.path.abspath(self.H.hm.path))
         self.a = self.H = self._key = None
+        if _ACTIVE[0] is self:
+            _ACTIVE[0] = None
         native_patch.release()
         return held
 

@@ -400,7 +400,7 @@ func on_chain_finished(jobs: Array, ok: bool) -> void:
 		log_pane.show_checks([], tail)
 		return
 	if _last_kind == "uninstall":
-		log_pane.set_banner("Removed the other island(s) from the game profile", "ok")
+		log_pane.set_banner("Removed %s from the game" % ", ".join(_ctx.get("names", [])), "ok")
 		var nxt := bp._after_chain
 		bp._after_chain = Callable()
 		if nxt.is_valid():
@@ -420,8 +420,8 @@ func on_chain_finished(jobs: Array, ok: bool) -> void:
 			log_pane.set_banner("Install OK: restart the game (or F9 / F10 reload) to see it", "ok")
 		"new", "copy", "convert":
 			bp.request_open(str(_ctx["new_path"]))
-		"package":
-			bp.menu_ctl.package_finished()
+		"package", "duplicate":
+			bp.menu_ctl.job_finished(_last_kind)
 		"play":
 			if _ctx.get("mode", "") == "live":
 				var plan: Dictionary = _ctx.get("plan", {})

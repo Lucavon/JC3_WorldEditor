@@ -75,7 +75,7 @@ func _ready() -> void:
 	_close_dialog.custom_action.connect(func(_a: StringName) -> void: get_tree().quit())
 	add_child(_close_dialog)
 	if save_path == "" and DisplayServer.get_name() != "headless":
-		build_play.show_start.call_deferred()  # no project to open: a start screen (New / Open / Recent)
+		build_play.show_start.call_deferred()  # no project to open: the project list
 		if wanted != "" and not JC3ProjLoader.format_status(wanted).is_empty():
 			build_play.request_open.call_deferred(wanted)  # UP-5: the last project is in another format (after an update): offer to convert it
 		elif refused != "":
@@ -123,7 +123,7 @@ func _build_ui() -> void:
 	status = shell.status
 	cursor_label = shell.cursor_label
 	if DisplayServer.get_name() != "headless":
-		get_window().min_size = Shell.MIN_WINDOW  # UI-1a: below this the layout is not supported (plan §8)
+		get_window().min_size = EditorTheme.dialog_px(Shell.MIN_WINDOW, get_window())  # UI-1a: below this the layout is not supported (plan §8)
 	SectionRules.register_all(ctx.validator)  # R3-a: the Inspector sections' checks (settlement chaos, population ...) as rules
 	EventTargets.register(ctx.validator)  # R3-i: a vanilla event target in an event list is a warning
 	InspectorWidgets.register("event_list", "res://ui/inspector/event_list_widget.gd")  # R3-i: event chips + picker
@@ -701,19 +701,8 @@ func _save() -> void:
 	var err := loader.save_project(doc, save_path)
 	if err == OK:
 		ctx.messages.post(Messages.INFO, "Saved %s" % save_path)
-		_save_thumb()
 	else:
 		ctx.messages.post(Messages.ERROR, "Save failed: %s" % (loader.why if loader.why != "" else error_string(err)))
-
-
-## UI-12: the map as saved becomes the project's picture on the start screen (windowed only: headless has no pixels).
-func _save_thumb() -> void:
-	if DisplayServer.get_name() == "headless" or map == null or not map.is_visible_in_tree():
-		return
-	var img := get_viewport().get_texture().get_image()
-	var r := Rect2i(map.get_global_rect())
-	if img != null and Rect2i(Vector2i.ZERO, img.get_size()).encloses(r) and r.size.x > 16 and r.size.y > 16:
-		RecentProjects.save_thumb(save_path, img.get_region(r))
 
 
 ## UI-12: the "Your new island" card over the map of a project with nothing on it yet (once per project).

@@ -164,7 +164,7 @@ fn check_atlas(c: &Case, aw: usize, qinfo: &[jc3_core::QuadInfoRaw], disp: &[u16
 
 fn mesh_case(c: &Case, h: &HeightSampler<'_>, tally: &mut Tally, via: Via) -> Vec<String> {
     let cm = mesh_of(c);
-    let opts = MeshOpts { fans: c.num("fans") != 0.0, sphere_strict: c.num("sphere_strict") != 0.0, relax: c.num("relax") != 0.0 };
+    let opts = MeshOpts { fans: c.num("fans") != 0.0, sphere_strict: c.num("sphere_strict") != 0.0, relax: c.num("relax") != 0.0, solid_share: true };
     let mut tiles: Vec<u64> = Vec::new();
     let t0 = Instant::now();
     let res = run_mesh(via, h, &cm, &opts, &mut |v: &TileView<'_>| tiles.push(tile_digest(v.xw, v.zw, v.y, v.n)));

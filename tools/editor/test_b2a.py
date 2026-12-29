@@ -306,7 +306,7 @@ class VanillaFidelity(unittest.TestCase):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_water_maps(self):
-        tw.bake_water(self.g, self.plan, self.tmp, (), self.log.append)
+        tw.bake_water(self.g, self.plan, self.tmp, (), self.log.append, sheltered=False)          # (the depth function; steep shores are calmed on purpose)
         vimg = tgm.bc1_decode(open(tgm.WATER_TEX_BASE, "rb").read())
         mine = tgm.bc1_decode(open(os.path.join(self.tmp, "textures", "water", "water_mod.ddsc"), "rb").read())
         self.assertLess(float(np.median(np.abs(mine[..., 0] - vimg[..., 0]))), 2.0)            # R: the WaveWorks scale
@@ -357,6 +357,37 @@ class Areas(unittest.TestCase):
             self.assertGreater(float(rg[10, 10, 0]), 200.0)
         finally:
             wl.configure()
+
+
+class LiveRect(unittest.TestCase):
+    @unittest.skipUnless(HAVE_VANILLA, "vanilla extracts missing")
+    def test_a_part_made_again_is_the_whole_bakes(self):
+        """lt_maps.py: after an edit only the 4 km squares round it are made again; mips 0..5, the CPU maps and the cull mask equal a whole bake's."""
+        wl.configure(16384, (-8192, -8192), (-8192, -8192, 16384))
+        tmp = tempfile.mkdtemp(prefix="b2a_rect_")
+        try:
+            plan, table = tw.Plan(), tw.water_depth_table()
+            y, x = np.mgrid[0:plan.grid_n, 0:plan.grid_n].astype(np.float32)
+            before = (SEA - 50 + 45 * np.sin(x / 90) * np.cos(y / 70)).astype(np.float32)
+            after = np.maximum(before, np.where((np.abs(x - 700) < 90) & (np.abs(y - 1000) < 3), SEA + 3, -1e9)).astype(np.float32)     # a bar near a square's edge
+            area = {"name": "a", "poly": [[-3000, -500], [-1000, -500], [-1000, 900], [-3000, 900]], "waves": 0.1, "swell": 0.7, "blend": 200}
+            made = []
+            for name, g in (("old", before), ("new", after)):
+                d = os.path.join(tmp, name)
+                tw.bake_water(g, plan, d, (area,), lambda s: None)
+                tw.bake_cull(tw.lowest_by_cell(g, plan), plan, d, log=lambda s: None)
+                made.append(tgm.read_water(lambda rel, d=d: os.path.join(d, rel)))
+            old, new = made
+            self.assertNotEqual(bytes(old[0]), bytes(new[0]))
+            for rect in ((128, 128, 128, 128), (128, 256, 128, 128), (0, 128, 128, 128), (0, 256, 128, 128), (256, 128, 128, 128), (256, 256, 128, 128)):
+                tw.water_rect(after, plan, old, rect, table, (area,), (plan.ox, plan.oz))
+            end = 0x80 + sum((512 >> m) ** 2 // 2 for m in range(6))
+            self.assertEqual(bytes(old[0][:end]), bytes(new[0][:end]))
+            for k in (1, 2, 3):
+                self.assertTrue(np.array_equal(old[k], new[k]), k)
+        finally:
+            wl.configure()
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class Window(unittest.TestCase):

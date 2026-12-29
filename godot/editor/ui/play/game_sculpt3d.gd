@@ -10,6 +10,8 @@ extends Node
 
 const RADIUS_DEF := {"min": LiveSculpt3d.RADIUS_MIN, "max": LiveSculpt3d.RADIUS_MAX, "hard_min": LiveSculpt3d.RADIUS_HARD_MIN, "unit": "m",
 	"limit": "the game's brush wheel goes from 0.5 to 64 m (it warns past that)"}
+const PAINT_RADIUS_DEF := {"min": 2.0, "max": 128.0, "hard_min": 1.0, "unit": "m",
+	"limit": "the game's Paint brush goes from 2 to 128 m by the wheel (the paint has one value every 2 m)"}
 const STRENGTH_DEF := {"min": 0.02, "max": LiveSculpt3d.STRENGTH_MAX, "hard_min": LiveSculpt3d.STRENGTH_HARD_MIN, "percent": true,
 	"limit": "the game's brush is made for 2 to 100 % (it warns past that)"}
 
@@ -81,7 +83,7 @@ func _bind_actions() -> void:
 			"checked": func() -> bool: return svc.tool == id, "keywords": ["3d sculpt", "tool"]})
 	shell.bind_action("game.sculpt3d_inverse", func() -> void: svc.set_inverse(not svc.inv), {"label": "Inverse", "checked": func() -> bool: return svc.inv,
 		"keywords": ["3d sculpt", "ctrl", "opposite"],
-		"tooltip": "Flips the tool, like holding Ctrl in the game: extrude ⇄ dig, inflate ⇄ deflate, pinch → crease, tunnel ⇄ fill (a bore of rock)"})
+		"tooltip": "Flips the tool, like holding Ctrl in the game: extrude ⇄ dig, inflate ⇄ deflate, pinch → crease, tunnel ⇄ fill (a bore of rock), paint ⇄ erase"})
 	for f: Array in LiveSculpt3d.FALLOFFS:
 		var fid: String = f[0]
 		shell.bind_action("game.sculpt3d_falloff." + fid, func() -> void: svc.set_falloff(fid), {"label": f[1], "checked": func() -> bool: return svc.falloff == fid,
@@ -135,9 +137,11 @@ func _build_popover() -> void:
 	pop.add_control("Tool", tool_combo)
 	radius_slider = _slider("Radius", RADIUS_DEF, 0.5, true, func(v: float) -> void: svc.set_radius(v),
 		"Brush radius in the game (the mouse wheel there changes it too). Type any value")
-	strength_slider = _slider("Strength", STRENGTH_DEF, 0.01, false, func(v: float) -> void: svc.set_strength(v), "How much one stroke moves the surface")
+	strength_slider = _slider("Strength", STRENGTH_DEF, 0.01, false, func(v: float) -> void: svc.set_strength(v),
+		"How much one stroke moves the surface (Paint: how much of the layer one pass lays on)")
 	pop.add_choice("Falloff", LiveSculpt3d.FALLOFFS.map(func(f: Array) -> String: return "game.sculpt3d_falloff." + f[0]))
 	pop.add_switch("game.sculpt3d_inverse")
+	pop.add_line(func() -> String: return paint_line(), func() -> String: return "dim")
 	pop.add_separator()
 	pop.add_action("sculpt3d.clear_region")
 	pop.add_action("sculpt3d.bake_now")
@@ -157,6 +161,11 @@ func _slider(label: String, def: Dictionary, step: float, exp: bool, cb: Callabl
 	s.value_changed.connect(cb)
 	pop.add_control(label, s)
 	return s
+
+
+## With the Paint tool, for the popover: what it paints ("" with the other tools: no line).
+func paint_line() -> String:
+	return "Paints: %s (pick another in the game's list or in Paint mode)" % svc.paint.target_name() if svc.tool == LiveSculpt3d.PAINT else ""
 
 
 ## What the project holds, for the popover: "5 strokes in the project (saved)".
@@ -212,6 +221,10 @@ func _on_changed() -> void:
 		tool_combo.set_item_metadata(tool_combo.item_count - 1, svc.tool)
 		at = tool_combo.item_count - 1
 	tool_combo.select(at)
+	var def: Dictionary = PAINT_RADIUS_DEF if svc.tool == LiveSculpt3d.PAINT else RADIUS_DEF
+	radius_slider.limits = def
+	radius_slider.min_value = float(def["min"])
+	radius_slider.max_value = float(def["max"])
 	radius_slider.set_value_no_signal(svc.radius)
 	strength_slider.set_value_no_signal(svc.strength)
 	var items: Array = []

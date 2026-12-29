@@ -7,7 +7,7 @@ use crate::ground::Ground;
 use crate::volume::Volume;
 use jc3_core::sampler::{Base, Grid, HeightSampler};
 use jc3_core::KernelError;
-use jc3_mesher::{lod10_children_mesh, patch_mesh, Diagonal, Directions, MeshParams, Patch};
+use jc3_mesher::{far_mesh, patch_mesh, Diagonal, Directions, MeshParams, Patch};
 use jc3_surface::vert_pos;
 
 /// The mesher's knobs; the defaults are the build's (`terrain_gen.MESH`: budget 2048, tolerance 4 m, vertical directions;
@@ -75,6 +75,7 @@ pub fn ground_sampler<'a>(vol: &'a Volume, flat: &'a mut [f32; 4]) -> Result<Hei
         maps_z: 0.0,
         folds: None,
         solid: Some(vol),
+        view: None,
     })
 }
 
@@ -99,13 +100,14 @@ pub fn patch_preview(vol: &Volume, lod: u8, px: i32, pz: i32, ox: f64, oz: f64, 
         return Err(KernelError::BadInput("preview: slope tangents not finite".into()));
     }
     let params = MeshParams::new(o.budget, o.tol, Diagonal::Best, dirs, o.tan_from, o.tan_to);
+    vol.ready_searches();
     // on the volume's own pool (`set_threads`: the game caps the kernel's threads), not rayon's global one
     let cm = if lod == 10 {
-        // LOD 10 = the bake's kind 3 (tools/re/native_patch.py `_rungs` / `_pack`): the four LOD 9 children with budget / 4 (at least 256), rim
-        // directions as vertical, the ring = the LOD 10 pass's grid. Refused (ring, no sculpt quad) = the bake keeps the grid: no live LOD 10.
+        // LOD 10 = the bake's kind 3 (tools/re/native_patch.py `_rungs` / `_pack`): rim directions as vertical, the ring = the LOD 10 pass's grid. No sculpt in
+        // it = the bake's grid: no live LOD 10.
         let d10 = if dirs == Directions::Rim { Directions::Vertical } else { dirs };
-        let p10 = MeshParams::new((o.budget / 4).max(256), o.tol, Diagonal::Best, d10, o.tan_from, o.tan_to);
-        vol.run(|| lod10_children_mesh(&h, &Patch::new(lod, px, pz, ox, oz), &p10, vol.lod10_grid))?
+        let p10 = MeshParams::new(o.budget, o.tol, Diagonal::Best, d10, o.tan_from, o.tan_to);
+        vol.run(|| far_mesh(&h, &Patch::new(lod, px, pz, ox, oz), &p10, vol.lod10_grid))?.ok_or_else(|| KernelError::Refused(format!("patch 10_{px}_{pz}: no sculpt quad")))?
     } else {
         vol.run(|| patch_mesh(&h, &Patch::new(lod, px, pz, ox, oz), &params))?
     };

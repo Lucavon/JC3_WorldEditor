@@ -111,10 +111,17 @@ class Lines:
             self.boxes[k] = (D.min(0), D.max(0))
         return self.boxes[k]
 
-    def forget(self, k):
-        """Curve k changed (the caller set cvs / nets to the new network): its line and box are made again when next asked for."""
-        self.done.pop(k, None)
-        self.boxes.pop(k, None)
+    def follow(self, cvs, nets, changed):
+        """The Lines of the edited network (cvs, nets): what is made of the curves of this one that did not change (names not in `changed`) is kept,
+        whatever their place in the list."""
+        out, was = Lines(cvs, nets), {cv.get("name"): k for k, cv in enumerate(self.cvs)}
+        for k, cv in enumerate(cvs):
+            o = was.get(cv.get("name"))
+            if o is not None and cv.get("name") not in changed:
+                for a, b in ((self.done, out.done), (self.boxes, out.boxes)):
+                    if o in a:
+                        b[k] = a[o]
+        return out
 
     def __getitem__(self, k):
         if k not in self.done:
@@ -196,6 +203,18 @@ def check_terrain(hm, cv, D, name, keep=None, others=(), spans=None):
         warn.append("road %s: %.0f %% of the samples have ground %.2f..%.2f m off the spline inside the mesh (sheet / car "
                     "clearance)" % (name, 100 * soft.mean(), FLAT_WARN, FLAT_ERR))
     return err, warn
+
+
+def check_beds(cv, name):
+    """GROUND: warnings where a road on sculpted ground (its `beds`) has less of it under its strip than it needs."""
+    out = []
+    for bed in cv.get("beds") or []:
+        for x, z, have in bed["narrow"]:
+            what = ("the sculpted rock is %.0f m wide, the road needs %.0f m: extrude it wider there or move the road (the build adds a ledge at its edge)"
+                    % (have, bed["need"]) if have > 0 else
+                    "the road hangs in the air over the sculpted rock: the rock under it is too steep or has a gap; fill it or move the road")
+            out.append("road %s at (%.0f, %.0f): %s. Details: rule GROUND" % (name, x, z, what))
+    return out
 
 
 def corridor_index(sites):
@@ -401,7 +420,7 @@ def affected(cvs, nets, changes, px, reach=0.0, prev=None, lines=None):
     prev: {name: [errors, warnings]} of the last answers (the settle): a road without them is checked, and when the curves' order changed the
     roads with an error are (the hint names the first line in that order). None (the live worker: every road has answers there, and the order
     does not change live): an order change checks every road. lines: a Lines of this network the caller keeps (its road boxes stay made;
-    the live worker calls Lines.forget for a changed curve), None = made here."""
+    the live worker's Lines.follow drops a changed curve's), None = made here."""
     changed = set(changes["curves"])
     nodes = np.array(changes.get("nodes") or [], float).reshape(-1, 4)
     joints = np.array(changes.get("junctions") or [], float).reshape(-1, 2)
@@ -445,7 +464,10 @@ def check_network(hm, sites, cvs, nets, classes, spans=None, material=None, only
                 keep &= ~bridge_stretch(cv, D)     # C4: the deck, its end caps and their approaches (no road rules there)
             if T.has_bores(cv):
                 keep &= ~T.in_bore(cv, D)          # RD-11: a bore's floor is the 3D sculpt's (the ground over it stays), not the heightmap's (also a follow road's caves)
+            if cv.get("beds"):
+                keep &= ~T.on_sculpt(cv, D)        # (nor is the bed planed into sculpted ground)
             e, w = check_terrain(hm, cv, D, name, keep, Others(lines, i), spans)
+            w += check_beds(cv, name)
             own = list(e)
             errors += e
             warnings += w

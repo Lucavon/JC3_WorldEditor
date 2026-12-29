@@ -2,13 +2,23 @@
 #
 #   + pattern    take these files          - pattern    but not these (a "-" always wins over a "+")
 #   ! pattern    take these files even where a "-" matches
+#   > FROM/ TO/  what lies in FROM/ goes to TO/ (the patterns are matched against the TO/ path)
 #
 # Same pattern rules as manifest.txt. Only tracked files (and new files git does not ignore) can match, so the PDBs, extracted game
-# data, build outputs and the user's own projects never come along. The public repository holds our code (the DLL, the kernels, the
+# data and build outputs never come along; the user's own projects are kept out below. The public repository holds our code (the DLL, the kernels, the
 # tools, the editor, the installer and the release tooling), its tests and the example projects; no research notes, no handbook
 # (it shows the game's art), nothing read from the game's files beyond the name lists the release already ships (installer plan P2).
 
 + *
+
+# projects: only the example and the projects the tests use, by name; the user's own projects are in this repository too
+> projects-old/ projects/
+- projects/*
+! projects/_examples/*
+! projects/hm_island.jc3proj/*
+! projects/tb_town.jc3proj/*
+! projects/tb_loop.jc3proj/*
+! projects/tb_race.jc3proj/*
 
 # notes, research and reports: private
 - docs/*

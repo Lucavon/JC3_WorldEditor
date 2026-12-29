@@ -8,6 +8,8 @@ extends VBoxContainer
 
 ## The spec changed (a slider released, a preset picked, New seed).
 signal spec_changed(spec: Dictionary)
+## error_text() changed: a value the shape cannot use was typed, or put right (the New island dialog greys Create meanwhile).
+signal error_changed
 
 const NAMES := {"hill": "Hill", "island": "Mountain island", "ridge": "Ridge", "volcano": "Volcano", "plateau": "Plateau",
 	"atoll": "Atoll", "archipelago": "Archipelago", "flat_sea": "Flat at sea", "flat_land": "Flat land"}
@@ -31,6 +33,9 @@ var _sliders: GridContainer
 var _preview: TextureRect
 var _about: Label
 var _status: Label
+var _bad: Dictionary = {}  ## parameter -> why the value typed in its box cannot be used (the box keeps it, marked; the spec keeps the last good one)
+var _note := ""  ## what was done with the last typed number when it was not taken as typed ("6.26 became 6")
+var _refused := ""  ## why the generator refused the spec of the last preview ("" = it was drawn)
 var _thread: Thread
 var _meta_thread: Thread  ## the one that loads the preset list (only the section that started it)
 var _pending := false
@@ -154,6 +159,31 @@ func spec() -> Dictionary:
 	return _spec.duplicate(true)
 
 
+## "" when the shape can be built as it stands, else what is wrong and where.
+func error_text() -> String:
+	for k: String in _bad:
+		return "%s: %s" % [LABELS.get(k, k), _bad[k]]
+	return _refused
+
+
+func _set_bad(k: String, why: String) -> void:
+	if why == str(_bad.get(k, "")):
+		return
+	if why == "":
+		_bad.erase(k)
+	else:
+		_bad[k] = why
+	_show_status()
+	error_changed.emit()
+
+
+## The line under the sliders: what is wrong, else the note on the last typed number.
+func _show_status() -> void:
+	var err := error_text()
+	_status.text = err if err != "" else _note
+	_status.add_theme_color_override("font_color", EditorTheme.color("error" if err != "" else "warn"))
+
+
 func set_cells(c: Vector2i) -> void:
 	if c != cells:
 		cells = c
@@ -193,15 +223,24 @@ func _load_meta() -> void:
 		var out: Array = []
 		var dir := BuildRunner.workspace().path_join("build/cache/shapes/thumbs")
 		OS.execute(BuildRunner.python(), [BuildRunner.workspace().path_join("tools/editor/heightsrc.py"), "presets", "--out", dir], out, true)
-		var r = JSON.parse_string("".join(PackedStringArray(out)).strip_edges().get_slice("\n", 0))
-		ShapeSection._meta_done.call_deferred(r, t))
+		ShapeSection._meta_done.call_deferred(_answer(out), t))
 
 
-static func _meta_done(r, t: Thread) -> void:
+## The JSON line of a heightsrc.py run ({} = none): OS.execute mixes in what Python wrote to stderr (warnings).
+static func _answer(out: Array) -> Dictionary:
+	for line: String in "".join(PackedStringArray(out)).split("\n"):
+		if line.begins_with("{"):
+			var r = JSON.parse_string(line)
+			if r is Dictionary:
+				return r
+	return {}
+
+
+static func _meta_done(r: Dictionary, t: Thread) -> void:
 	if t.is_started():
 		t.wait_to_finish()
 	_meta_loading = false
-	if r is Dictionary and r.get("ok", false):
+	if r.get("ok", false):
 		_meta = r["presets"]
 	for s in _meta_waiters:
 		if is_instance_valid(s):
@@ -273,6 +312,10 @@ func _on_preset(i: int) -> void:
 func _rebuild_sliders() -> void:
 	for c in _sliders.get_children():
 		c.queue_free()
+	if not _bad.is_empty():  # the boxes are made anew from the spec
+		_bad.clear()
+		_show_status()
+		error_changed.emit()
 	var p := str(_spec.get("preset", ""))
 	if not _meta.has(p):
 		return
@@ -289,7 +332,9 @@ func _rebuild_sliders() -> void:
 		var s := HSlider.new()
 		s.min_value = float(d[1])
 		s.max_value = float(d[2])
-		s.step = 1.0 if d[0] is int or k in ["peak", "angle", "depth", "shelf", "crater_depth", "lagoon"] else 0.01
+		var rules: Dictionary = d[4] if d.size() > 4 and d[4] is Dictionary else {}
+		var is_int := bool(rules.get("whole", false))  # (not `d[0] is int`: JSON.parse_string makes every number a float)
+		s.step = 1.0 if is_int or k in ["peak", "angle", "depth", "shelf", "crater_depth", "lagoon"] else 0.01
 		s.custom_minimum_size.x = _slider_w
 		s.tooltip_text = str(d[3])
 		s.set_value_no_signal(float(_spec.get(k, d[0])))
@@ -298,16 +343,22 @@ func _rebuild_sliders() -> void:
 		v.select_all_on_focus = true
 		v.flat = true
 		var key := k
-		var is_int: bool = d[0] is int
-		var range_def := {"min": float(d[1]), "max": float(d[2]), "limit": "the build takes it, but the shape was not made for it"}
+		var range_def := {"min": float(d[1]), "max": float(d[2]), "unit": str(UNITS.get(k, "")).strip_edges()}
+		for h: String in ["hard_min", "hard_max"]:
+			if rules.has(h):
+				range_def[h] = float(rules[h])
 		var mark := func(x: float) -> void:
 			v.text = _fmt(key, x)
+			range_def["limit"] = str(rules.get("limit", "")) if NumberLimits.impossible(range_def, x) else "it is built, but the shape was not made for it"
 			var n := NumberLimits.note(range_def, x)
-			v.modulate = EditorTheme.color("warn").lightened(0.3) if n["level"] != "" else Color.WHITE
+			v.modulate = Color.WHITE if n["level"] == "" else EditorTheme.color("error" if n["level"] == "error" else "warn").lightened(0.3)
 			v.tooltip_text = str(n["text"]) if n["level"] != "" else "Click to type any value"
+			_set_bad(key, str(n["text"]) if n["level"] == "error" else "")
 		mark.call(float(_spec.get(k, d[0])))
 		s.value_changed.connect(func(x: float) -> void:
+			_note = ""
 			mark.call(x)
+			_show_status()
 			_spec[key] = int(x) if is_int else x
 			_kick())
 		var typed := func(_t: Variant = null) -> void:
@@ -316,11 +367,15 @@ func _rebuild_sliders() -> void:
 				mark.call(float(_spec.get(key, d[0])))
 				return
 			var x := float(t)
-			if is_equal_approx(x, float(_spec.get(key, d[0]))):
-				mark.call(x)
-				return
-			s.set_value_no_signal(x)
+			_note = ""
+			if is_int and x != roundf(x):
+				x = roundf(x)
+				_note = "%s takes whole numbers only: %s became %d." % [l.text, t, int(x)]
 			mark.call(x)
+			_show_status()
+			if _bad.has(key) or is_equal_approx(x, float(_spec.get(key, d[0]))):
+				return  # an impossible value stays in its box, marked: it never reaches the spec
+			s.set_value_no_signal(x)
 			_spec[key] = int(x) if is_int else x
 			_kick()
 			_commit()
@@ -366,6 +421,7 @@ func _render_preview() -> void:
 			_pending = true
 			return
 		_thread.wait_to_finish()
+	_preview.modulate.a = 0.6 if _refused == "" else 0.35  # the picture still is the shape before this one
 	var sp := spec_arg(_spec)
 	var c := cells
 	var out_path := BuildRunner.workspace().path_join("build/cache/shapes/preview_%d.npy" % get_instance_id())
@@ -374,14 +430,20 @@ func _render_preview() -> void:
 		var out: Array = []
 		OS.execute(BuildRunner.python(), [BuildRunner.workspace().path_join("tools/editor/heightsrc.py"), "preview", sp, "--out",
 			out_path, "--cells", "%d,%d" % [c.x, c.y], "--n", str(PREVIEW_N)], out, true)
-		var hf := HeightField.load_npy(out_path)
-		var img := heights_image(hf.data, hf.cols, hf.rows) if hf != null else null
-		_preview_done.call_deferred(img))
+		var r := _answer(out)
+		var why := "" if r.get("ok", false) else str(r.get("error", "The preview could not be drawn"))
+		var hf := HeightField.load_npy(out_path) if why == "" else null  # (after a refusal the file still holds the picture before it)
+		_preview_done.call_deferred(heights_image(hf.data, hf.cols, hf.rows) if hf != null else null, why))
 
 
-func _preview_done(img: Image) -> void:
+func _preview_done(img: Image, why: String = "") -> void:
 	if img != null:
 		_preview.texture = ImageTexture.create_from_image(img)
+	_preview.modulate.a = 1.0 if why == "" else 0.35  # the old picture is not this shape
+	if why != _refused:
+		_refused = why
+		_show_status()
+		error_changed.emit()
 	if _pending:
 		_pending = false
 		_render_preview()

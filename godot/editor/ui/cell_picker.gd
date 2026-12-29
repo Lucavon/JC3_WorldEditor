@@ -42,7 +42,8 @@ static func open_for(editor) -> CellPicker:
 	(editor as Node).get_tree().root.add_child(d)
 	d.picked.connect(func(o: Vector2) -> void:
 		editor._emit(o))  # the row's widget (cell_picker_widget.gd) keeps the model's representation
-	d.popup_centered(NewProjectDialog.fit_size((editor as Node).get_tree().root.size))
+	var root := (editor as Node).get_tree().root
+	d.popup_centered(EditorTheme.dialog_px(NewProjectDialog.fit_size(root.size), root))
 	return d
 
 

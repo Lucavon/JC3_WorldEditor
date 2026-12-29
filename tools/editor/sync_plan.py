@@ -7,7 +7,7 @@ objects.json) it lists
                               locenable 0, reload terrain (+ world vegx 4), world horizon / ghf / roads / vegx 1 / terrx
                "after_finish" after `build.py finish-live` (a file left the dropzone and vanilla's copy must come back:
                               the reload must read the archives, not our old file)
-  restart    paths whose change the running game cannot pick up (regions, rails, water maps, PDA, changed models at the
+  restart    paths whose change the running game cannot pick up (regions, rails, PDA, changed models at the
              same path, untested kinds), with the reason; the live install still writes them, they apply at the next start
   deferred   paths the new build no longer has: `install --live` leaves them in the dropzone until `finish-live`
              (after the "reload" phase: a removed file may belong to a location that is still loaded)
@@ -57,7 +57,9 @@ RULES = [
      "revolution progress tasks are read at login (G4): a new settlement's progress is saved only after the next start"),
     (r"^global/(rails\.blo|railroadgraph\.roadgraphc|routes\.routec)$", "restart",
      "rails / trains: restart until a live rail reload is tested (L1 §3)"),
-    (r"^terrain/(water_[^/]*|nv_water_cull_mask)\.rawc$", "restart", "ocean wave / water CPU maps: no live reload (hot-reload.md)"),
+    (r"^terrain/(water_(nvwaveworks|gerstner)_mod|nv_water_cull_mask)\.rawc$", "dll", "world water"),       # the ocean's wave maps, all four at once
+    (r"^textures/water/water_mod\.ddsc$", "dll", "world water"),
+    (r"^terrain/water_[^/]*\.rawc$", "restart", "water map: the game reads it once at its start"),
     (r"^textures/water/", "restart", "water texture: the resource cache keeps the first loaded copy (hot-reload.md)"),
     (r"^textures/ui/", "later", "the in-game map (PDA) shows the change after the next game start (tile loader untraced, "
                                 "hot-reload.md)"),
@@ -88,9 +90,11 @@ RULES = [
 CMD_ORDER = ["reload terrain", "world vegx 4", "world horizon", "world ghf", "world roads", "world vegx 1", "world terrx"]
 # kind "dll": a `world` command only a newer DLL has, behind its own ini gate (D4). Planned only when the running game answers
 # `world <cmd> status` (game_link.dll_answers; tests set DLL_PROBE), else a restart with this reason.
-DLL_ORDER = ["world lights"]                     # after CMD_ORDER
+DLL_ORDER = ["world water", "world lights"]      # after CMD_ORDER
 DLL_RESTART = {"world lights": "distant light dots: the list is read once at engine start, and the running game's DLL has no "
-                               "`world lights` or it is off ([world_reload] lights=0; O6_distant_lod.md §6)"}
+                               "`world lights` or it is off ([world_reload] lights=0; O6_distant_lod.md §6)",
+               "world water": "ocean waves: the game reads its wave maps once at its start, and the running game's mod has no `world water` or it is "
+                              "off ([live_terrain] apply=0)"}
 DLL_PROBE = None
 
 
@@ -276,14 +280,18 @@ def dropzone():
     return mergeinstall.layout().dropzone
 
 
-def plan(old, new, out_dir=None, live=None):
+def plan(old, new, out_dir=None, live=None, patches_kept=False, stand_ins=()):
     """The sync plan of installing build `new` over `old` (paths: see the module docstring). out_dir: where to write the
     `world locadd` file(s) (default <new build>/work/plan). live: {path: sha1} of files whose content the running game already
     holds from a live path (RL-7: the road graph the game loaded from the live worker's `roads_graph`; R2a: a roads location file
     the game shows with the pieces sent live, the worker's `roads_held`: its location gets a reload command of its own). Their reload command
     stays, with "unless": [{"file": the dropzone path, "sha1"}] (action "unless live"): `game_link.py sync` skips it when the
     installed file has those bytes. The install decides them, not the build: a profile that merges road graphs (the editor's,
-    Europe's) installs the merge of the build's file with the other projects' (review #2), so the build's own sha1 says nothing."""
+    Europe's) installs the merge of the build's file with the other projects' (review #2), so the build's own sha1 says nothing.
+    Terrain patches in `live` (the finished patches the game shows, LiveBake) are no merges: one whose new file has those bytes is not
+    re-streamed at all. patches_kept: the game holds finished patches for areas it has not loaded; it forgets them (`s3d bake clear`) before
+    anything streams in from the new files. stand_ins: titles of the live locations that hold new roads until the real ones exist (LiveRoads;
+    their objects have the ids of the built ones and are tagged with the title): they go before anything else."""
     A, B = Side(old), Side(new)
     out_dir = out_dir or os.path.join(B.dir, "work", "plan")
     keys = sorted(set(A.files) | set(B.files))
@@ -355,6 +363,9 @@ def plan(old, new, out_dir=None, live=None):
                 need_restart(rel, "road graph reload frees the graphs and train routes that live trains still use (crashed the game, "
                                   "2026-10-28): the running DLL does not keep them ([world_reload] roads_keep_old): restart")
                 continue
+            if PATCH_RX.match(rel) and ch != "removed" and (live or {}).get(rel, "").lower() == B.files[c["key"]]["sha1"]:
+                c["action"] = "shown live"
+                continue
             cmds.setdefault(detail, []).append(rel)
             if live and B.files.get(c["key"]) is not None and live.get(rel):
                 # RL-7: the game loaded these bytes live; the reload is skipped after the install when it wrote the same (no second
@@ -414,6 +425,9 @@ def plan(old, new, out_dir=None, live=None):
             locenable[t] = [p for p in doc["deferred"] if p.lower().startswith(t.lower() + ".")]
     # ---- commands, in order
     C = doc["commands"]
+    for t in stand_ins:
+        C.append({"cmd": "lo rm tag=%s handover" % t, "phase": "reload", "why": [], "what": "new roads shown live: the new files hold them", "optional": True})
+        C.append({"cmd": "world locenable %s 0" % t, "phase": "reload", "why": [], "what": "the live location they stood in", "optional": True})
     for line in settle_lines:                        # SL: records first (a reloaded chaos prop then finds its record)
         C.append({"cmd": line, "phase": "reload", "why": ["global/revolution.revolutionc"], "what": "settlement / border record (settle_live)"})
     titles_all = [t for t in list(reload_titles) + list(global_titles) + list(after_titles) + list(locenable)]
@@ -457,6 +471,10 @@ def plan(old, new, out_dir=None, live=None):
                   "why": sorted(p for t in part for p in (reload_titles.get(t) or global_titles.get(t)))})
     for t in sorted(held):
         C.append({"cmd": "reload locations " + t, "phase": "reload", "wait": True, "why": sorted(reload_titles[t]), "unless": held[t]})
+    gone = sorted(road_oids(A) - road_oids(B))
+    for i in range(0, len(gone), ROADS_PER_LINE):    # after the reloads: other roads may stand in their place, whose asphalt is made first
+        C.append({"cmd": "rl gone " + " ".join(gone[i:i + ROADS_PER_LINE]), "phase": "reload", "why": [], "optional": True,
+                  "what": "roads that left the build: their asphalt goes (the engine would leave it drawn)"})
     over = sorted({(t, u) for t in titles + sorted(held) for u in titles_all + [_title(p) for p in B.rels.values() if _title(p)]
                    if u and u != t and t.lower() in u.lower()})
     for t, u in over:
@@ -467,6 +485,11 @@ def plan(old, new, out_dir=None, live=None):
     nl = navreload_lines([r for r, _ in navtiles], dll_cache) if navtiles else []
     if navtiles and not nl:
         doc["manual"] += [{"path": r, "how": d} for r, d in navtiles]
+    n_live = sum(c.get("action") == "shown live" for c in changed)
+    if n_live:
+        doc["notes"].append("%d terrain patch%s: the running game shows the new file already" % (n_live, "" if n_live == 1 else "es"))
+    if patches_kept:
+        C.append({"cmd": "s3d bake clear", "phase": "reload", "why": [], "what": "finished terrain patches kept for areas not loaded: the new files hold them"})
     for k in CMD_ORDER + DLL_ORDER:
         if k in cmds:
             if k == "reload terrain":
@@ -631,6 +654,14 @@ def _entities(A, B, doc):
         doc["entities"]["note"] = "the old side has no objects.json: every entity counts as added"
 
 
+ROADS_PER_LINE = 256               # `rl gone` takes this many
+
+
+def road_oids(side):
+    """The object ids of a build's road pieces (objects.json, RL-6)."""
+    return {o["oid"] for e in ((_objects(side) or {}).get("entities") or {}).values() for o in e.get("objects") or [] if o.get("class") == "CRoadObject"}
+
+
 def _objects(side):
     d = side.read("objects.json")
     return json.loads(d.decode("utf-8")) if d else None
@@ -671,7 +702,8 @@ def summary(doc):
 def jsonl(doc):
     """The doc's line proposal (L1 §3): one {"cmd": ...} per command, then {"restart": [...]}, {"deferred": [...]}."""
     lines = [json.dumps({"cmd": c["cmd"], "phase": c["phase"], **({"wait": True} if c.get("wait") else {}),
-                         **({"unless": c["unless"]} if c.get("unless") else {})}) for c in doc["commands"]]
+                         **({"unless": c["unless"]} if c.get("unless") else {}), **({"optional": True} if c.get("optional") else {})})
+             for c in doc["commands"]]
     if doc["restart"]:
         lines.append(json.dumps({"restart": sorted({r["path"] for r in doc["restart"]})}))
     if doc["deferred"]:

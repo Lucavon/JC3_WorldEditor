@@ -413,8 +413,8 @@ func _build_menus() -> void:
 func _on_state() -> void:
 	var on := connected()
 	shell.set_live(on)
-	if not on and shell.centre_view() == "game":  # S3D-V: only the Game view needs the game (the 3D view stays)
-		shell.show_centre("map")
+	if not on:  # S3D-V: only the Game view needs the game (the 3D view stays)
+		shell.leave_centre("game")
 	live_btn.text = "Live · %d on" % live_count()
 	game_view.set_hint("click = pick · %s = map" % ctx.shortcuts.first_key("view.game_view"))
 	_problems()

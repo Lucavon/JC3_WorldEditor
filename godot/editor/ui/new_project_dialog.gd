@@ -9,8 +9,8 @@ extends ConfirmationDialog
 
 signal create_requested(path: String, project_name: String, cell: Vector2i, cells: Vector2i, veg: String)
 
+const MIN_SIZE := Vector2i(900, 560)  ## at 100 % (EditorTheme.dialog_px)
 const CELL_KM := 4.0
-const VEG_ITEMS := [["normal", "normal (the default)"], ["none", "none (bare ground, no trees or grass)"], ["sparse", "sparse"], ["dense", "dense"]]
 
 var projects_dir := ""
 var name_edit: LineEdit
@@ -29,7 +29,7 @@ var _syncing := false
 func _init() -> void:
 	title = "New island"
 	ok_button_text = "Create"
-	min_size = Vector2i(900, 560)  # UI-12: two columns that fit a 1280 x 720 window without scrolling
+	min_size = MIN_SIZE  # UI-12: two columns that fit a 1280 x 720 window without scrolling
 	wrap_controls = false  # the dialog keeps the size given to popup(); long wrapped labels must not grow it
 	var cols := HBoxContainer.new()
 	cols.name = "Columns"
@@ -101,17 +101,22 @@ func _init() -> void:
 	var vr := HBoxContainer.new()
 	r.add_child(vr)
 	var vl := Label.new()
-	vl.text = "Vegetation"
+	vl.text = "Grows by itself"
 	vr.add_child(vl)
 	veg_pick = OptionButton.new()
-	for it: Array in VEG_ITEMS:
-		veg_pick.add_item(it[1])
-	veg_pick.tooltip_text = "How much grows on the island. Can be changed later in the island layer's properties (Vegetation)."
+	var veg_def := Schemas.prop_def("layer", "vegetation.preset")  # the same words as in the island's properties
+	for o: Dictionary in veg_def.get("options", [{"value": "normal", "label": "normal"}]):
+		veg_pick.add_item(str(o["label"]))
+		veg_pick.set_item_metadata(veg_pick.item_count - 1, o["value"])
+		if o["value"] == veg_def.get("default", "normal"):
+			veg_pick.select(veg_pick.item_count - 1)
+	veg_pick.tooltip_text = "How much grows on the island without you painting it. What you paint always grows. You can change it later in the island's properties."
 	veg_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vr.add_child(veg_pick)
 	shape_section = ShapeSection.new()
 	shape_section.name = "Shape"
 	shape_section.compact()
+	shape_section.error_changed.connect(_update)
 	r.add_child(shape_section)
 	confirmed.connect(_on_confirmed)
 	picker.set_selection(Vector2i(1, 6), Vector2i(1, 1))
@@ -135,7 +140,9 @@ func open(p_projects_dir: String) -> void:
 	if free.x >= 0:
 		picker.set_selection(free, picker.cells)
 	_update()
-	popup_centered(fit_size(get_tree().root.size if is_inside_tree() else Vector2i(1920, 1080)))  # SH1b / BR2
+	var root := get_tree().root if is_inside_tree() else null
+	min_size = EditorTheme.dialog_px(MIN_SIZE, root)
+	popup_centered(EditorTheme.dialog_px(fit_size(root.size if root != null else Vector2i(1920, 1080)), root))  # SH1b / BR2
 	name_edit.grab_focus()
 
 
@@ -163,7 +170,7 @@ static func first_free_cell(p: WorldPicker, n: Vector2i) -> Vector2i:
 ## The dialog's size in a window of `win` px: the window minus a margin, at most 1200 x 760, never below min_size (UI-12: the
 ## content fits 1240 x 680, so a 1280 x 720 window shows it all without scrolling).
 static func fit_size(win: Vector2i) -> Vector2i:
-	return Vector2i(clampi(win.x - 40, 900, 1200), clampi(win.y - 40, 560, 760))
+	return Vector2i(clampi(win.x - 40, MIN_SIZE.x, 1200), clampi(win.y - 40, MIN_SIZE.y, 760))
 
 
 ## Whole 4 km cells for a size in km (rounded up, at least one, at most the picker's limit).
@@ -221,7 +228,7 @@ func shape() -> Dictionary:
 
 
 func veg_value() -> String:
-	return VEG_ITEMS[veg_pick.selected][0]
+	return veg_pick.get_selected_metadata()
 
 
 ## Refreshes the path, the cell summary, the overlap warning and the Create button.
@@ -245,11 +252,15 @@ func _update() -> void:
 	picker.warn = (ov["known"] and float(ov["land_km2"]) >= 0.05) or not others.is_empty()
 	picker.queue_redraw()
 	var err := name_error(nm, projects_dir) if projects_dir != "" else ""
+	var bad := shape_section.error_text()  # a value the shape cannot use: Create would only fail
+	if bad != "":
+		DialogReason.set_ok(self, bad)
+		return
 	DialogReason.set_ok(self, "" if err == "" else ("Type a name for the project." if nm == "" else err), nm == "")
 
 
 func _on_confirmed() -> void:
 	var nm := name_edit.text.strip_edges()
-	if name_error(nm, projects_dir) != "":
+	if name_error(nm, projects_dir) != "" or shape_section.error_text() != "":
 		return
 	create_requested.emit(projects_dir.path_join(nm + ".jc3proj"), nm, picker.cell, picker.cells, veg_value() if veg_value() != "normal" else "")

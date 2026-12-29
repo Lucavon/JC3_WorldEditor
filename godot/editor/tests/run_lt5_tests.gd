@@ -19,6 +19,7 @@ var wk
 var ctx: EditorContext
 var origin := Vector2(-12288, 4096)  # the test project's island: tile (0, 0) = LOD 9 patch (8, 40)
 var refuse_unloaded := false
+var sculpted := false  # the worker has no quick payload: the ground was sculpted in 3D since the build
 var refuse_gate := false
 
 
@@ -103,6 +104,8 @@ func test_paint() -> void:
 	wk = LT4.StubWorker.new()
 	lt.worker = wk
 	wk.responder = func(req: Dictionary) -> Dictionary:
+		if req["op"] == "paint" and sculpted:
+			return {"ok": true, "patches": [], "skipped": [{"x": 8, "z": 40, "skipped": "sculpted in 3D since the build: the finished patch brings its material"}], "ms": 1.0}
 		if req["op"] == "paint":
 			var ps: Array = []
 			if not (req["patches"] as Array).is_empty():
@@ -189,6 +192,21 @@ func test_paint() -> void:
 	await step(150)
 	check(wk.ops("paint").size() == before + 1, "no retry after 30 s: one paint request, ever (%d)" % (wk.ops("paint").size() - before))
 	check(stub.count("world vegx 4") == vg1, "and no vegetation reload for a patch that is not built (%d new)" % (stub.count("world vegx 4") - vg1))
+	cmd = sc.end_stroke()
+	if cmd != null:
+		ctx.doc.execute(cmd)
+
+	print("  ground sculpted in 3D since the build: no quick payload, the finished patches and the settle bring the paint")
+	sculpted = true
+	lt.settle_pending = false
+	before = wk.ops("paint").size()
+	sc.begin_stroke({}, w)
+	sc.dab(w + Vector2(-30, 0), brush)
+	await step(150)
+	check(await until(func() -> bool: return wk.ops("paint").size() == before + 1 and lt.state() == "applied"), "the round is over: " + lt.chip_text())
+	check(lt.settle_pending, "the settle is pending for it")
+	check(lt.chip_text() == "Live terrain: ground on" and lt.chip_tooltip().contains("finished terrain"), "the chip does not say no change: " + lt.chip_text())
+	sculpted = false
 	cmd = sc.end_stroke()
 	if cmd != null:
 		ctx.doc.execute(cmd)

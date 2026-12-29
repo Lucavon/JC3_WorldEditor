@@ -141,6 +141,8 @@ pub struct HeightSampler<'a> {
     pub folds: Option<&'a FoldLayer<'a>>,
     /// S3D: a sculpted solid (`solid::Solid`): `height` is then its column top where it changed anything, `base_height` the ground under it.
     pub solid: Option<&'a dyn Solid>,
+    /// Some(world, f): this sampler is `world` read 1 : f ([`HeightSampler::shrunk`]); every other field but `solid` is unused.
+    pub view: Option<(&'a HeightSampler<'a>, f64)>,
 }
 
 impl Ground for HeightSampler<'_> {
@@ -155,6 +157,17 @@ impl Ground for HeightSampler<'_> {
 pub fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
     let t = clip_np((x - e0) / (e1 - e0), 0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+impl<'a> HeightSampler<'a> {
+    /// The same world 1 : `f` (a power of two, so no value is rounded): the height at (x, z) is the world's at (x f, z f) over `f`. The folds' column top is part
+    /// of its ground (what the far LODs' grids draw of a cliff). `solid`: the world's, shrunk by the same (`solid::Shrunk`).
+    pub fn shrunk<'b>(&'b self, f: f64, solid: Option<&'b dyn Solid>) -> HeightSampler<'b>
+    where
+        'a: 'b,
+    {
+        HeightSampler { folds: None, solid, view: Some((self, f)), ..*self }
+    }
 }
 
 impl HeightSampler<'_> {
@@ -182,6 +195,9 @@ impl HeightSampler<'_> {
     /// `HeightmapIsland.seabed`.
     #[inline(always)]
     pub fn seabed(&self, x: f64, z: f64) -> f64 {
+        if let Some((h, f)) = self.view {
+            return h.seabed_far(x * f, z * f) / f;
+        }
         match self.base {
             Base::Seabed | Base::Sculpted(_) => self.vanilla_bed(x, z),
             Base::Vanilla { grid, rows, cols } => {
@@ -193,6 +209,17 @@ impl HeightSampler<'_> {
                 }
             }
         }
+    }
+
+    /// What a shrunk view asks its world (out of line: the views are the rare case).
+    #[inline(never)]
+    fn seabed_far(&self, x: f64, z: f64) -> f64 {
+        self.seabed(x, z)
+    }
+
+    #[inline(never)]
+    fn sheet_far(&self, x: f64, z: f64) -> f64 {
+        self.sheet_height(x, z)
     }
 
     /// `Island.__call__`.
@@ -245,6 +272,9 @@ impl HeightSampler<'_> {
     /// `HeightmapIsland.__call__` (`Island.__call__` for the procedural island): the ground without the folds.
     #[inline(always)]
     pub fn base_height(&self, x: f64, z: f64) -> f64 {
+        if let Some((h, f)) = self.view {
+            return h.sheet_far(x * f, z * f) / f;
+        }
         if let Grid::Island(ref p) = self.grid {
             return self.island_height(p, x, z);
         }

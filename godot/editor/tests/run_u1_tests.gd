@@ -409,7 +409,8 @@ func test_dialog_scene() -> void:
 	dlg.picker.selection_changed.emit(false)
 	var got := []
 	dlg.create_requested.connect(func(path: String, n: String, c: Vector2i, cs: Vector2i, v: String) -> void: got.append([path, n, c, cs, v]))
-	dlg.veg_pick.select(1)
+	check(dlg.veg_value() == "normal", "normal is preselected")
+	dlg.veg_pick.select(0)
 	dlg._on_confirmed()
 	check(got.size() == 1 and got[0][1] == "isle_two" and got[0][2] == Vector2i(0, 7) and got[0][3] == Vector2i(1, 1) and got[0][4] == "none", "create_requested carries name, cell, cells, preset")
 	dlg.free()
@@ -479,7 +480,7 @@ func test_flow() -> void:
 		check(bp.entity_of("prop x: bad value near " + nm + " (check)") == some and bp.entity_of("nothing here") == "", "an error line naming an entity finds it: " + nm)
 		bp.select_and_frame(some)
 		check(bp.map.selected == some and bp.map.center == bp.doc.world_pos(some), "clicking it selects and frames the entity")
-	check(not BuildPlay._whole_word("xisland_church_y", "island_church") and BuildPlay._whole_word("a island_church: b", "island_church"), "whole words only")
+	check(not BuildReport._whole_word("xisland_church_y", "island_church") and BuildReport._whole_word("a island_church: b", "island_church"), "whole words only")
 	check(bp.my_cells() == ["12_01_05"], "cells of the island: " + str(bp.my_cells()))
 	# a fixture game folder (the real special-mods profile changes whenever something is installed)
 	var fx := _tmp().path_join("conflict_game")

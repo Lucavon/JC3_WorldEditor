@@ -83,6 +83,8 @@ var warmed: Dictionary = {}  ## WL: Vector2i patch -> true (asked the worker to 
 var _warm_busy := false
 var _warm_more: Array = []  # RL-5: patches another feed asked to prepare first (warm_more)
 
+var bake: LiveBake  ## the finished patches (LiveBake.setup sets it): made once the edits pause, in place of what the quick rounds show; null = none (tests)
+
 var _base: Dictionary = {}  # store key -> {Vector2i: PackedFloat32Array}: the sculpt when the game's files were built
 var _watched: Dictionary = {}  # store key -> TileStore
 var _due := 0
@@ -113,6 +115,8 @@ var paint_sent := 0  ## paint requests sent to the worker
 var _paint_watched: Dictionary = {}  # store key "<layer>/paint/<id>" -> TileStore
 var _paint_base: Dictionary = {}  # store key -> {Vector2i: PackedByteArray}: the paint when the game's files were built
 var _paint_tiles: Dictionary = {}  # store key -> {Vector2i: true}: tiles to write into the mirror before the next paint request
+var _paint_near: Array = []  # [island layer, LOD 9 patch] under the Paint brush whose material map is not made yet (warm_paint); [] = none
+var _paint_warmed := {}  # LOD 9 patch -> true: made since the last sync / change of the layers
 var _round_paint := ""  # "" = a sculpt round; else the island layer of the paint round in flight
 var _bus_doc: Document
 
@@ -190,6 +194,16 @@ func _warm_tick() -> void:
 		return
 	if worker != null and worker.has_method("busy") and worker.busy():
 		return
+	if not _paint_near.is_empty():  # what the brush is over goes first
+		var req := _paint_req(_paint_near[0], [], [_paint_near[1]])
+		_paint_warmed[_paint_near[1]] = true
+		_paint_near = []
+		if not req.is_empty():
+			req["warm"] = true
+			ensure_worker()
+			_warm_busy = true
+			worker.request(req, func(_r: Dictionary) -> void: _warm_busy = false)
+			return
 	var p := Vector2i(-1, -1)
 	while not _warm_more.is_empty() and p.x < 0:  # RL-5: the patches along the selected road first
 		var q: Vector2i = _warm_more.pop_front()
@@ -203,6 +217,17 @@ func _warm_tick() -> void:
 	ensure_worker()
 	_warm_busy = true
 	worker.request({"op": "warm", "patches": [[p.x, p.y]]}, func(_r: Dictionary) -> void: _warm_busy = false)
+
+
+## The Paint brush is over the world rect `rect` of island layer `layer` (map or game, no stroke yet): a patch's first stroke needs its whole
+## material map (seconds), later ones only what they touch, so the map is made now.
+func warm_paint(layer: String, rect: Rect2) -> void:
+	if not enabled or not _link_up() or ctx == null or ctx.doc == null:
+		return
+	for p: Vector2i in tiles_of(rect, WorldBounds.of_doc(ctx.doc).rect.position):
+		if not _paint_warmed.has(p) and FileAccess.file_exists(patch_file(p)):
+			_paint_near = [layer, p]
+			return
 
 
 ## RL-5: patches (Vector2i) to prepare before the ones round the player (the ones along a selected road); built ones only, each once per sync.
@@ -237,7 +262,7 @@ func _settle_tick(now: int) -> void:
 	if not enabled or not _link_up():
 		return
 	var feed := feed_busy.is_valid() and bool(feed_busy.call())  # (R3: a live feed is sending or holds an edit it has not sent: the near vegetation waits for its chain, so a `veg set` comes before the `vegx`)
-	var quiet := not _busy and dirty.is_empty() and paint_dirty.is_empty() and not feed
+	var quiet := not _busy and dirty.is_empty() and paint_dirty.is_empty() and not feed and not (bake != null and bake.busy())  # (the finished patches first: they bring their own plants, and the settle then changes nothing on screen)
 	if _veg_due > 0 and quiet and now >= _veg_due:
 		_veg_due = 0
 		var vegx := vegx_line()
@@ -262,6 +287,22 @@ func want_vegx(rects: Array = []) -> void:
 	else:
 		_veg_rects.append_array(rects)
 	_veg_due = _now() + VEG_IDLE_MS
+
+
+## The near vegetation of these world rects is made (the game does it with the finished patches it takes): nothing wanted inside them any more.
+func veg_done(rects: Array) -> void:
+	_veg_rects = _veg_rects.filter(func(r: Array) -> bool:
+		for b: Array in rects:
+			if minf(r[0], r[2]) >= b[0] and minf(r[1], r[3]) >= b[1] and maxf(r[0], r[2]) <= b[2] and maxf(r[1], r[3]) <= b[3]:
+				return false
+		return true)
+	if _veg_rects.is_empty() and not _veg_all:
+		_veg_due = 0
+
+
+## Nothing of the live feeds is waiting or on its way: what the game shows is the project as it is now (as the quick rounds can show it).
+func is_quiet() -> bool:
+	return not _busy and dirty.is_empty() and paint_dirty.is_empty() and not (feed_busy.is_valid() and bool(feed_busy.call()))
 
 
 ## `world vegx 4` with the wanted rects merged (touching ones into one), or alone for the whole landscape.
@@ -664,10 +705,15 @@ func _new_agg(now: int) -> Dictionary:
 	return {"t0": _first_ms if _first_ms > 0 else now, "ok": [], "waiting": [], "fail": [], "dll_ms": 0.0, "calc_ms": 0.0}
 
 
+## The folders the game loads terrain patches from (vanilla's archives after them).
+func roots() -> Array:
+	return [dropzone if dropzone != "" else Paths.game_dir().path_join("dropzone")]
+
+
 func ensure_worker() -> void:
 	if worker == null:
 		var w := LiveTerrainWorker.new()
-		w.roots = [dropzone if dropzone != "" else Paths.game_dir().path_join("dropzone")]
+		w.roots = roots()
 		if ctx != null and ctx.doc != null:  # WL: a 65 km world has 128 LOD 9 patches a side; the worker dropped every patch past 63
 			w.extra_args = ["--grid", str(roundi(WorldBounds.of_doc(ctx.doc).rect.size.x / PATCH_M))]
 		worker = w
@@ -719,7 +765,12 @@ func _send_delta(now: int) -> void:
 	_stroke += 1
 	sent += 1
 	_agg = _new_agg(now)
-	worker.request({"op": "delta", "stroke": _stroke, "out": out_path(), "mode": "set", "tiles": tiles}, _on_calc)
+	var req := {"op": "delta", "stroke": _stroke, "out": out_path(), "mode": "set", "tiles": tiles}
+	var bdir := EditorContext.build_dir_of(ctx.doc.meta.get("project", {}))
+	if bdir != "":  # (the worker takes the layer's own bake of the sculpt from it: seabed, shore, pads, road beds as the build makes them)
+		req["build"] = bdir
+		req["layer"] = Placement.live_island(ctx.doc)
+	worker.request(req, _on_calc)
 	changed.emit()
 
 
@@ -744,12 +795,27 @@ func _send_paint(now: int) -> void:
 
 
 func _send_paint_req(layer: String, rects: Array, patches: Array) -> void:
-	var src := _mirror_paint(layer)
-	var e: Entity = ctx.doc.get_entity(layer) if ctx != null and ctx.doc != null else null
-	if e == null:
+	var req := _paint_req(layer, rects, patches)
+	if req.is_empty():
 		_first_ms = 0
 		changed.emit()
 		return
+	ensure_worker()
+	_busy = true
+	_round_paint = layer
+	_stroke += 1
+	paint_sent += 1
+	req["stroke"] = _stroke
+	worker.request(req, _on_calc)
+	changed.emit()
+
+
+## The worker's `paint` request ({} = the layer is gone): the layer's paint as it is now, for world rects and LOD 9 patches.
+func _paint_req(layer: String, rects: Array, patches: Array) -> Dictionary:
+	var e: Entity = ctx.doc.get_entity(layer) if ctx != null and ctx.doc != null else null
+	if e == null:
+		return {}
+	var src := _mirror_paint(layer)
 	var layers: Array = []
 	for id: String in ctx.doc.children_of(layer):
 		var pe: Entity = ctx.doc.get_entity(id)
@@ -760,14 +826,8 @@ func _send_paint_req(layer: String, rects: Array, patches: Array) -> void:
 	var plist: Array = []
 	for p: Vector2i in patches:
 		plist.append([p.x, p.y])
-	ensure_worker()
-	_busy = true
-	_round_paint = layer
-	_stroke += 1
-	paint_sent += 1
-	worker.request({"op": "paint", "stroke": _stroke, "out": out_path(), "build": EditorContext.build_dir_of(ctx.doc.meta.get("project", {})),
-		"layer_dir": src, "origin": [o.x, o.y], "cells": [int(c.x), int(c.y)], "layers": layers, "rects": rects, "patches": plist}, _on_calc)
-	changed.emit()
+	return {"op": "paint", "out": out_path(), "build": EditorContext.build_dir_of(ctx.doc.meta.get("project", {})),
+		"layer_dir": src, "origin": [o.x, o.y], "cells": [int(c.x), int(c.y)], "layers": layers, "rects": rects, "patches": plist}
 
 
 ## Writes the paint tiles of `layer` that changed since the last request into the mirror folder the worker reads (a tile that is gone or
@@ -862,9 +922,12 @@ func _on_calc(reply: Dictionary, key := "patches") -> void:
 		_after()
 		return
 	if reply.get("settle") != null and not _round_once:  # rl-lag #9: the road beds of this stroke's tiles could not be composed: plain sculpt, the settle brings the rest
-		note = "road beds under this stroke wait for the settle: %s" % str(reply["settle"])
+		note = "the exact ground of this stroke waits for the settle: %s" % str(reply["settle"])
 		mark_settle()
+	if reply.get("full", false):  # (a layer came, went or got other limits: every map starts anew)
+		_paint_warmed.clear()
 	var patches: Array = reply.get(key, [])
+	_agg["painted"] = _round_paint != "" and not (patches.is_empty() and (reply.get("skipped", []) as Array).is_empty())
 	_send_regions(reply.get("s3d_regions", []), _send_payloads.bind(patches))
 
 
@@ -1050,16 +1113,20 @@ func _finish() -> void:
 		kind = "refused"
 	elif wait_n > 0 and ok_n == 0:
 		kind = "unloaded"
-	if ok_n + wait_n > 0:  # (a patch the game keeps pending is accepted: its files and the kept entry need the settle like an applied one)
+	var painted := bool(_agg.get("painted", false))  # (paint on ground sculpted since the build has no quick payload, and plants change where the material does not: the finished patches bring both)
+	if ok_n + wait_n > 0 or painted:  # (a patch the game keeps pending is accepted: its files and the kept entry need the settle like an applied one)
 		settle_pending = true
 		forget_on_sync("lt persist clear")
 		_last_edit = _now()
 		if _agg["paint"] and ok_n > 0:
 			want_vegx(patch_rects(_agg["ok"]))  # (the changed area only; a patch that waits has no vegetation loaded to re-sample yet)
+		if bake != null:
+			bake.want()
 	SessionLog.trace("terrain", "round over: %s, %d patch(es) applied, %d kept by the game until its area loads, %d refused%s" % [kind, ok_n, wait_n, final_fail.size(),
 		"" if final_fail.is_empty() else ", first refusal: " + str((final_fail[0] as Array)[2]).left(140)])
 	last = {"kind": kind, "patches": ok_n, "waiting": wait_n, "refused": final_fail,
-		"dll_ms": float(_agg["dll_ms"]), "calc_ms": float(_agg["calc_ms"]), "total_ms": _now() - int(_agg["t0"]), "paint": bool(_agg["paint"])}
+		"dll_ms": float(_agg["dll_ms"]), "calc_ms": float(_agg["calc_ms"]), "total_ms": _now() - int(_agg["t0"]), "paint": bool(_agg["paint"]),
+		"painted": painted}
 	_first_ms = 0
 	if kind == "refused" and _dll_off != "":
 		if hook_old():  # a mod older than this editor: the ONE message of the whole live link (the Game link problem), not a Live terrain one
@@ -1147,6 +1214,8 @@ func _new_session() -> void:
 	if worker != null:
 		worker.request({"op": "s3d_held", "held": []}, Callable())
 	set_sculpt_ground({})  # (a new game: LiveSculpt3d sets it once the game's kernel has its ground)
+	if bake != null:
+		bake.new_session()
 	mark_all_differing()
 
 
@@ -1215,6 +1284,8 @@ func after_sync() -> void:
 	why = ""
 	note = ""
 	warmed.clear()  # WL: the files changed: the worker re-reads them, so prepare them again
+	_paint_warmed.clear()
+	_paint_near = []
 	_warm_more.clear()
 	if _link_up():
 		for cmd: String in _forget_on_sync:  # (before what was edited since goes live again below: those applies register new entries)
@@ -1279,6 +1350,8 @@ func chip_text() -> String:
 		"applied":
 			var n := int(last["patches"])
 			var w := int(last.get("waiting", 0))
+			if n == 0 and last.get("painted", false):
+				return "Live terrain: ground follows..." if bake != null and bake.busy() else "Live terrain: ground on"
 			if n == 0:
 				return "Live terrain: no change"
 			return "Live terrain: %s %d patch%s, %s ms%s" % ["ground on" if last.get("paint", false) else "applied", n, "" if n == 1 else "es",
@@ -1323,8 +1396,11 @@ func chip_tooltip() -> String:
 		"settling":
 			lines.append("A settle is building the files in the background. An edit now makes that build out of date: it is cancelled at once, your edit goes live, and the settle builds again %d s after you stop editing." % (SETTLE_IDLE_MS / 1000))
 		"applied":
-			lines.append("Applied %d patch(es): worker %s ms, game %s ms, edit to screen %s ms." % [int(last["patches"]), _ms(float(last["calc_ms"])),
-				_ms(float(last["dll_ms"])), _ms(float(last["total_ms"]))])
+			if int(last["patches"]) == 0 and last.get("painted", false):
+				lines.append("Painted ground that was sculpted in 3D reaches the game with the finished terrain, a few seconds after you stop painting.")
+			else:
+				lines.append("Applied %d patch(es): worker %s ms, game %s ms, edit to screen %s ms." % [int(last["patches"]), _ms(float(last["calc_ms"])),
+					_ms(float(last["dll_ms"])), _ms(float(last["total_ms"]))])
 			if int(last.get("waiting", 0)) > 0:
 				lines.append("%d more patch(es) are not built in the game yet: it keeps the edit and applies it by itself when the area loads." % int(last["waiting"]))
 		_:

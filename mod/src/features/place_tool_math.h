@@ -93,7 +93,8 @@ struct Entry {
     float box[6] = {};
     int tw = 0, th = 0;
     std::vector<uint8_t> rgba;  // tw * th * 4
-    std::string kind = "prop";  // prop | prefab (a user prefab: key = "prefab:<id>") | cat (a category row: key = "cat:<category>")
+    std::string kind = "prop";  // prop | prefab (a user prefab: key = "prefab:<id>") | cat (a category row: key = "cat:<category>") | road (a road
+                                // type: key = "road:<preset>"; every click is a point of a new road)
     std::string png;            // the editor's full-size preview PNG (same PC): the high-resolution panel decodes it itself; empty = none
 };
 
@@ -217,6 +218,44 @@ inline void OriginForHit(const Entry& e, const Euler& o, const float hit[3], flo
     Rot3Rows(o, r);
     const float lift = e.has_box ? std::max(-50.0f, std::min(50.0f, -e.box[1])) : 0.0f;
     for (int i = 0; i < 3; ++i) out[i] = hit[i] + r[3 + i] * lift;
+}
+
+// --- the line of a road being drawn (the editor owns it: `place line X Y Z X Y Z ...`) ------------------------------------------------
+constexpr float kLineClose = 4.0f;  // m, as the editor's GameRoadDraw: a click this close to the first point closes the loop (LiveRoads.GAME_SNAP_M),
+constexpr float kLineEnd = 1.0f;    // one this close to the last point ends the line (SAME_POINT_M)
+struct LinePoint {
+    float p[3];
+};
+
+// The numbers of `words` from index `from` on as points. False (out untouched) when one is no finite number or they are no whole points.
+inline bool ParseLine(const std::vector<std::string>& words, size_t from, std::vector<LinePoint>* out) {
+    if (words.size() < from || (words.size() - from) % 3 != 0) return false;
+    std::vector<LinePoint> v((words.size() - from) / 3);
+    for (size_t i = from; i < words.size(); ++i) {
+        char* e;
+        const float f = strtof(words[i].c_str(), &e);
+        if (e == words[i].c_str() || *e || !std::isfinite(f)) return false;
+        v[(i - from) / 3].p[(i - from) % 3] = f;
+    }
+    *out = std::move(v);
+    return true;
+}
+
+inline float FlatDist(const float a[3], const float b[3]) { return std::hypot(a[0] - b[0], a[2] - b[2]); }
+
+// What a click at `at` does to the line (the ghost's label): the first point, the next one, the loop closed, or the end.
+inline const char* LineClick(const std::vector<LinePoint>& line, const float at[3]) {
+    if (line.empty()) return "click the first point";
+    if (line.size() >= 2 && FlatDist(line.back().p, at) <= kLineEnd) return "click to finish";
+    if (line.size() >= 3 && FlatDist(line.front().p, at) <= kLineClose) return "click to close the loop";
+    return "click the next point";
+}
+
+// Length seen from above, on to `at`.
+inline float LineLength(const std::vector<LinePoint>& line, const float at[3]) {
+    float s = 0;
+    for (size_t i = 1; i < line.size(); ++i) s += FlatDist(line[i - 1].p, line[i].p);
+    return line.empty() ? 0.0f : s + FlatDist(line.back().p, at);
 }
 
 inline float Wrap360(float a) {

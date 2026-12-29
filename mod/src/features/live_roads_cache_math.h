@@ -20,8 +20,13 @@
 // the drape alternates between the two paths: the zigzag strip of Z1. The DLL keeps per id what each end was sampled along (EndPrint)
 // and puts a node whose end changed back to the ctor's state; the engine samples it again along the new end and regenerates the road,
 // as it does for a road it meets for the first time.
+// The same samples go stale when the ground under an end that did NOT move changes: a road set live on sculpted rock is sampled on the rock as it is, up to
+// 1.5 m over or under the curve; a moment later the finished patch with the road's planed bed takes the rock's place, and the asphalt keeps its old bumps.
+// EndGround watches the ground under the ends of the roads edited live and has such a node sampled again as well.
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #include "features/live_terrain_math.h"
 
@@ -89,5 +94,53 @@ inline int ChangedEnds(const Prints* old, const Prints& now) {
     if (!old || !old->valid || !now.valid) return 0;
     return (old->start != now.start ? kStart : 0) | (old->end != now.end ? kEnd : 0);
 }
+
+// --- the ground under an end ---
+constexpr int kAlong = 5, kAcross = 3, kGroundRays = kAlong * kAcross;
+constexpr float kRayUp = 1.5f, kRayLength = 3.0f;  // the engine's own ray per sample: from this far over the curve, this far down (0x14238893c, 0x1422fe1d4)
+constexpr float kGroundEps = 0.02f;                // m: ground that moved less does not show
+
+// Where the rays under one end start: along its segment, on the middle and at both edges. Only for PrintsOf(r).valid.
+inline void GroundPoints(const RoadView& r, bool end, float out[kGroundRays][3]) {
+    const float* a = r.points + static_cast<size_t>(end ? r.n - 3 : 1) * 4;
+    const float* b = a + 4;
+    const float dx = b[0] - a[0], dz = b[2] - a[2], len = std::sqrt(dx * dx + dz * dz), k = len > 0 ? r.radius / len : 0;
+    for (int i = 0; i < kAlong; ++i)
+        for (int j = 0; j < kAcross; ++j) {
+            const float t = static_cast<float>(i) / (kAlong - 1), side = static_cast<float>(j - kAcross / 2) * k;
+            float* o = out[i * kAcross + j];
+            o[0] = a[0] + dx * t - dz * side, o[1] = a[1] + (b[1] - a[1]) * t + kRayUp, o[2] = a[2] + dz * t + dx * side;
+        }
+}
+
+struct EndGround {
+    uint32_t bodies = 0;  // the collision under the end when last seen (live_terrain::CollisionPrint; 0: not loaded)
+    bool fresh = false;   // it changed; the rays wait for the physics step that takes the new bodies in
+    bool has = false;
+    float y[kGroundRays] = {};  // the heights found last, NaN = no ground within the ray
+
+    // Once per physics step: is the ground to be looked at now?
+    bool Look(uint32_t now) {
+        if (now != bodies) {
+            bodies = now, fresh = now != 0;
+            return false;
+        }
+        const bool look = fresh;
+        fresh = false;
+        return look;
+    }
+    // The heights there now; true = other ones than the end's samples were taken on.
+    bool Take(const float now[kGroundRays]) {
+        bool moved = false;
+        for (int i = 0; i < kGroundRays; ++i) {
+            const bool was = y[i] == y[i], is = now[i] == now[i];
+            moved |= was != is || (was && std::fabs(y[i] - now[i]) > kGroundEps);
+        }
+        moved = moved && has;
+        has = true;
+        memcpy(y, now, sizeof y);
+        return moved;
+    }
+};
 
 }  // namespace jc3mod::live_roads_cache_math

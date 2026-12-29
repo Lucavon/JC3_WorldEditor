@@ -61,9 +61,9 @@ const MAP := {
 static func kind_icon(kind: String) -> String:
 	return "k_" + kind if MAP.has("k_" + kind) else "k_entity"
 
-static var _cache: Dictionary = {}  # "id|px|rgba|scale" -> Texture2D
+static var _cache: Dictionary = {}  # "id|px|rgba" -> [ImageTexture, id, px, colour]
 static var _svg: Dictionary = {}  # file -> SVG text
-static var scale := 1.0  ## the Interface scale (EditorTheme.apply sets it); icons are rasterised at px * scale
+static var scale := 1.0  ## the main window's Interface scale (EditorTheme sets it with set_scale); icons are rasterised at px * scale
 
 
 static func has(id: String) -> bool:
@@ -74,15 +74,31 @@ static func has(id: String) -> bool:
 ## error, so a typo is seen at once.
 static func icon(id: String, px: int = SIZE, tint: Color = Color(0, 0, 0, 0)) -> Texture2D:
 	var col: Color = EditorTheme.color("text") if tint.a == 0.0 else tint
-	var key := "%s|%d|%s|%.2f" % [id, px, col.to_html(true), scale]
-	if _cache.has(key):
-		return _cache[key]
-	var tex := _rasterise(id, px, col)
-	_cache[key] = tex
+	var key := "%s|%d|%s" % [id, px, col.to_html(true)]
+	if not _cache.has(key):
+		_cache[key] = [_put(ImageTexture.new(), id, px, col), id, px, col]
+	return _cache[key][0]
+
+
+## The Interface scale changed (the preference, or the window is on another monitor): every icon in use is drawn again at the new size into
+## the texture its control already has.
+static func set_scale(p_scale: float) -> void:
+	if is_equal_approx(p_scale, scale):
+		return
+	scale = p_scale
+	for e: Array in _cache.values():
+		_put(e[0], e[1], e[2], e[3])
+
+
+## Draws the icon into `tex`, which keeps its logical size `px`.
+static func _put(tex: ImageTexture, id: String, px: int, col: Color) -> ImageTexture:
+	tex.set_image(rasterise(id, px, col))
+	tex.set_size_override(Vector2i(px, px))
 	return tex
 
 
-static func _rasterise(id: String, px: int, col: Color) -> Texture2D:
+## The icon's picture at the scale in force.
+static func rasterise(id: String, px: int, col: Color) -> Image:
 	var text := svg_text(id)
 	var img := Image.new()
 	var ok := false
@@ -94,9 +110,7 @@ static func _rasterise(id: String, px: int, col: Color) -> Texture2D:
 		push_error("EditorIcons: no icon '%s'" % id)
 		img = Image.create(px, px, false, Image.FORMAT_RGBA8)
 		img.fill(Color(1, 0, 1))
-	var tex := ImageTexture.create_from_image(img)
-	tex.set_size_override(Vector2i(px, px))
-	return tex
+	return img
 
 
 ## The SVG source of an icon ("" when the id or its file is missing).
@@ -110,7 +124,7 @@ static func svg_text(id: String) -> String:
 	return _svg[file]
 
 
-## Drops every rasterised icon (the Interface scale changed); controls ask again.
+## Drops every rasterised icon; controls ask again.
 static func clear_cache() -> void:
 	_cache.clear()
 

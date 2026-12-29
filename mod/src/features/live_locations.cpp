@@ -29,6 +29,7 @@
 #include "features/game_jobs.h"
 #include "features/editor_link_server.h"
 #include "features/live_locations_math.h"
+#include "features/live_roads.h"
 #include "features/live_terrain_math.h"
 #include "features/pick_math.h"
 #include "log.h"
@@ -808,6 +809,7 @@ const char* RStateName(RState s) { return s == RState::kLive ? "live" : s == RSt
 
 struct Reg {
     int id = 0, req = 0;
+    int root = -1;  // `each`: the one root of the bundle this entry is (-1 = all of them)
     std::string title, tag, error;
     uintptr_t info = 0, loc = 0;  // the CLocation the current objects were pushed into
     bool has_pose = false, inst = false, scoped = false;
@@ -859,7 +861,7 @@ void DropReg(std::map<int, Reg>::iterator it, const char* why) {
     g_regs.erase(it);
 }
 
-// The root keys a registered add will have (FixProperties with `ud` when inst), read from the loaded entity.
+// The root keys a registered add will have (FixProperties with `ud` when inst), read from the loaded entity, in the bundle's order.
 std::vector<uint64_t> RootKeys(uintptr_t ldr, bool inst, uint16_t ud) {
     std::vector<uint64_t> keys;
     uintptr_t ubase = 0, unode = 0;
@@ -929,15 +931,18 @@ std::string EraseTop(uintptr_t px, std::string* title_out, std::string* cls_out,
 
 struct Created {
     int pushed = 0;
-    unsigned roots = 0;
+    unsigned roots = 0;           // in the bundle
+    std::vector<unsigned> index;  // the root of each of keys / pns
     std::string list, problems, dup;
     std::vector<uint64_t> keys;
     std::vector<uintptr_t> pns;
 };
 
 // The §3.3 sequence for every root of loader `l` into `loc` (info `info`, title `title`): FixProperties(ud) first when `fix`,
-// the duplicate-key check (or, with `replace`, removal of the live objects holding the bundle's ids), create, init, push.
-Created CreateInto(Loader& l, uintptr_t info, uintptr_t loc, const std::string& title, const float* pose, bool fix, uint16_t ud, bool replace) {
+// the duplicate-key check (or, with `replace`, removal of the live objects holding the bundle's ids), create, init, push. only >= 0: that
+// root alone (a registry entry of `each`).
+Created CreateInto(Loader& l, uintptr_t info, uintptr_t loc, const std::string& title, const float* pose, bool fix, uint16_t ud, bool replace,
+                   int only = -1) {
     Created out;
     auto problem = [&out](const std::string& s) { out.problems += std::string(out.problems.empty() ? "" : ",") + game_jobs::Quote(s); };
     uintptr_t ubase = 0, unode = 0;
@@ -947,10 +952,14 @@ Created CreateInto(Loader& l, uintptr_t info, uintptr_t loc, const std::string& 
     out.roots = root->children;
     if (!root->children) return problem("the bundle's .epe has no objects"), out;
     if (root->children > 256) return problem("the bundle's .epe has more than 256 roots"), out;
+    if (only >= static_cast<int>(root->children)) return problem("the bundle has no root " + std::to_string(only)), out;
+    const auto wanted = [only](unsigned i) { return only < 0 || i == static_cast<unsigned>(only); };
     if (fix && !CallFixProperties(ubase, unode, ud)) return problem("FixProperties faulted"), out;
     // duplicate keys: SetProperties would silently take the map entry of a live object (LO doc §5)
     std::vector<uint64_t> ids;
-    for (unsigned i = 0; i < root->children; ++i) lm::CollectIds(base, lm::Child(base, root, i), &ids);
+    for (unsigned i = 0; i < root->children; ++i) {
+        if (wanted(i)) lm::CollectIds(base, lm::Child(base, root, i), &ids);
+    }
     const MapView m = Map();
     if (!m.ok()) return problem("object map not readable"), out;
     std::vector<uintptr_t> hits;
@@ -1006,6 +1015,7 @@ Created CreateInto(Loader& l, uintptr_t info, uintptr_t loc, const std::string& 
     };
     std::vector<Made> made;
     for (unsigned i = 0; i < root->children; ++i) {
+        if (!wanted(i)) continue;
         const lm::Node* n = lm::Child(base, root, i);
         uint32_t cls = 0;
         if (const uint8_t* v = lm::FindProp(base, n, lm::kClassHashProp)) {
@@ -1064,6 +1074,7 @@ Created CreateInto(Loader& l, uintptr_t info, uintptr_t loc, const std::string& 
         ++out.pushed;
         out.keys.push_back(a.key);
         out.pns.push_back(a.pn);
+        out.index.push_back(mk.index);
         std::vector<uintptr_t> tree;
         Tree(a.px, 0, &tree);
         EnterCriticalSection(reinterpret_cast<CRITICAL_SECTION*>(m.lock));
@@ -1100,9 +1111,43 @@ std::string RegJson(const Reg& r) {
     return o + "}";
 }
 
+// Registry entries `pred` selects: their live objects erased (rm) or only forgotten. Returns the count. `gone`: gets the keys of the erased ones.
+template <class Pred>
+int DropRegs(Pred pred, bool erase_objects, const char* why, std::string* detail, std::vector<uint64_t>* gone = nullptr) {
+    int n = 0;
+    for (auto it = g_regs.begin(); it != g_regs.end();) {
+        if (!pred(it->second)) {
+            ++it;
+            continue;
+        }
+        if (erase_objects) {
+            for (const uint64_t k : it->second.keys) live_roads::ForgetKept(k);
+            if (gone) gone->insert(gone->end(), it->second.keys.begin(), it->second.keys.end());
+            for (const uintptr_t pn : it->second.pns) {
+                if (!Alive(pn)) continue;
+                for (auto& kv : g_loaders) {
+                    for (const Added& a : kv.second.added) {
+                        if (a.pn != pn || a.removed) continue;
+                        std::string t, cls;
+                        bool ours = false;
+                        uintptr_t pn_gone = 0;
+                        long long left = 0;
+                        const std::string e = EraseTop(a.px, &t, &cls, &ours, &pn_gone, &left);
+                        if (!e.empty() && detail) *detail += std::string(detail->empty() ? "" : "; ") + Key16(a.key) + " " + e;
+                        break;
+                    }
+                }
+            }
+        }
+        DropReg(it++, why);
+        ++n;
+    }
+    return n;
+}
+
 // Job: `lo add`. With `keep` a location that is not loaded (or still loading) only registers the add (created when it is loaded;
 // the reply says "pending" and gives the keys the objects will have).
-std::string AddJob(int req, const std::string& want, bool has_pose, const std::vector<float>& pose, bool inst, bool keep, bool replace,
+std::string AddJob(int req, const std::string& want, bool has_pose, const std::vector<float>& pose, bool inst, bool keep, bool replace, bool each,
                    const std::string& tag, bool gc) {
     std::lock_guard<std::mutex> lk(g_lo);
     auto it = g_loaders.find(req);
@@ -1119,47 +1164,69 @@ std::string AddJob(int req, const std::string& want, bool has_pose, const std::v
     if (!err.empty() && !pend) return Error(err);
     uint16_t ud = 0;
     if (inst && !CallNextUserData(&ud)) return Error("GetNextUniqueObjectUserData faulted");
+    if (replace) {  // the older entries of these ids go: only the new objects come back with their location; so do their kept road edits
+        const std::vector<uint64_t> ids = RootKeys(l.ldr, false, 0);
+        DropRegs([&ids](const Reg& r) { return std::any_of(r.keys.begin(), r.keys.end(), [&ids](uint64_t k) { return std::find(ids.begin(), ids.end(), k) != ids.end(); }); },
+                 false, "lo add replace", nullptr);
+        for (const uint64_t k : ids) live_roads::ForgetKept(k);
+        if (pend) {  // (into a location that is not loaded: CreateInto does not run now, the live objects of these ids go here)
+            const MapView m = Map();
+            for (const uint64_t k : ids) {
+                if (!m.ok()) break;
+                EnterCriticalSection(reinterpret_cast<CRITICAL_SECTION*>(m.lock));
+                const uintptr_t px = MapLookup(m, k);
+                LeaveCriticalSection(reinterpret_cast<CRITICAL_SECTION*>(m.lock));
+                std::string t, cls;
+                bool ours = false;
+                uintptr_t pn = 0;
+                long long left = 0;
+                const std::string why = px > 1 ? EraseTop(TopOf(px), &t, &cls, &ours, &pn, &left) : "";
+                if (!why.empty()) return Error("lo add replace: " + Key16(k) + " " + why);
+            }
+        }
+    }
+    // One entry for the bundle, or (`each`) one per root: keys / pns / roots run in the same order. Returns their JSON.
+    const auto keep_entries = [&](const std::string& in, const std::vector<uint64_t>& keys, const std::vector<uintptr_t>& pns, const std::vector<unsigned>& roots) {
+        std::string js;
+        for (size_t i = 0; i < (each ? keys.size() : 1); ++i) {
+            Reg r;
+            r.id = g_next_reg++;
+            r.req = req;
+            r.title = in;
+            r.tag = tag;
+            r.has_pose = has_pose;
+            if (has_pose) memcpy(r.pose, pose.data(), sizeof r.pose);
+            r.inst = inst;
+            r.ud = ud;
+            r.scoped = inst;
+            r.keys = each ? std::vector<uint64_t>{keys[i]} : keys;
+            if (each) r.root = static_cast<int>(roots[i]);
+            if (!pend) {
+                r.info = info;
+                r.loc = loc;
+                r.pns = each ? std::vector<uintptr_t>{pns[i]} : pns;
+                r.state = RState::kLive;
+            }
+            js += std::string(js.empty() ? "" : ",") + RegJson(r);
+            g_regs[r.id] = r;
+        }
+        return each ? "\"regs\":[" + js + "]" : "\"reg\":" + js;
+    };
     if (pend) {
-        Reg r;
-        r.id = g_next_reg++;
-        r.req = req;
-        r.title = want;
-        r.tag = tag;
-        r.has_pose = has_pose;
-        if (has_pose) memcpy(r.pose, pose.data(), sizeof r.pose);
-        r.inst = inst;
-        r.ud = ud;
-        r.scoped = inst;
-        r.keys = RootKeys(l.ldr, inst, ud);
-        r.state = RState::kAway;
+        const std::vector<uint64_t> keys = RootKeys(l.ldr, inst, ud);
+        std::vector<unsigned> roots(keys.size());
+        for (size_t i = 0; i < roots.size(); ++i) roots[i] = static_cast<unsigned>(i);
         l.used = true;
-        const std::string j = RegJson(r);
-        g_regs[r.id] = r;
+        const std::string j = keep_entries(want, keys, {}, roots);
         LOG("live_locations: lo add %d -> '%s' registered (%s): created when it is loaded", req, want.c_str(), err.c_str());
-        return "{\"ok\":true,\"pending\":true,\"req\":" + std::to_string(req) + ",\"ud\":" + std::to_string(ud) + ",\"keys\":" + KeysJson(r.keys) +
-               ",\"why\":" + game_jobs::Quote(err) + ",\"reg\":" + j + "}";
+        return "{\"ok\":true,\"pending\":true,\"req\":" + std::to_string(req) + ",\"ud\":" + std::to_string(ud) + ",\"keys\":" + KeysJson(keys) +
+               ",\"why\":" + game_jobs::Quote(err) + "," + j + "}";
     }
     const Created c = CreateInto(l, info, loc, title, has_pose ? pose.data() : nullptr, inst, ud, replace);
     LOG("live_locations: lo add %d -> '%s': %d of %u root(s)%s", req, title.c_str(), c.pushed, c.roots, inst ? " (instance)" : "");
     std::string regj;
     if (c.pushed && keep) {
-        Reg r;
-        r.id = g_next_reg++;
-        r.req = req;
-        r.title = title;
-        r.tag = tag;
-        r.info = info;
-        r.loc = loc;
-        r.has_pose = has_pose;
-        if (has_pose) memcpy(r.pose, pose.data(), sizeof r.pose);
-        r.inst = inst;
-        r.ud = ud;
-        r.scoped = inst;
-        r.keys = c.keys;
-        r.pns = c.pns;
-        r.state = RState::kLive;
-        regj = RegJson(r);
-        g_regs[r.id] = r;
+        regj = keep_entries(title, c.keys, c.pns, c.index);
     } else if (inst) {
         CallFreeUserData(ud);  // not kept: the objects hold the word themselves (SetObjectIDAndAlias)
     }
@@ -1167,54 +1234,24 @@ std::string AddJob(int req, const std::string& want, bool has_pose, const std::v
     snprintf(b, sizeof b, "{\"ok\":%s,\"req\":%d,\"roots\":%u,\"added\":%d,\"ud\":%u,\"container\":%lld,\"loc\":", c.pushed && c.problems.empty() ? "true" : "false",
              req, c.roots, c.pushed, ud, VecCount(loc + kLocObjects, 16));
     std::string o = b + game_jobs::Quote(title) + ",\"objects\":[" + c.list + "]";
-    if (!regj.empty()) o += ",\"reg\":" + regj;
+    if (!regj.empty()) o += "," + regj;
     if (!c.dup.empty()) o += ",\"in_use\":[" + c.dup + "]";
     if (!c.problems.empty()) o += ",\"error\":" + game_jobs::Quote(c.pushed ? "partly added" : "nothing added") + ",\"problems\":[" + c.problems + "]";
     return o + "}";
 }
 
-// Registry entries `pred` selects: their live objects erased (rm) or only forgotten. Returns the count.
-template <class Pred>
-int DropRegs(Pred pred, bool erase_objects, const char* why, std::string* detail) {
-    int n = 0;
-    for (auto it = g_regs.begin(); it != g_regs.end();) {
-        if (!pred(it->second)) {
-            ++it;
-            continue;
-        }
-        if (erase_objects) {
-            for (const uintptr_t pn : it->second.pns) {
-                if (!Alive(pn)) continue;
-                for (auto& kv : g_loaders) {
-                    for (const Added& a : kv.second.added) {
-                        if (a.pn != pn || a.removed) continue;
-                        std::string t, cls;
-                        bool ours = false;
-                        uintptr_t gone = 0;
-                        long long left = 0;
-                        const std::string e = EraseTop(a.px, &t, &cls, &ours, &gone, &left);
-                        if (!e.empty() && detail) *detail += std::string(detail->empty() ? "" : "; ") + Key16(a.key) + " " + e;
-                        break;
-                    }
-                }
-            }
-        }
-        DropReg(it++, why);
-        ++n;
-    }
-    return n;
-}
-
-std::string RmJob(uint64_t key, const std::string& tag) {
+// `gone`: gets the keys of what was taken away (or is only registered: its location is not loaded).
+std::string RmJob(uint64_t key, const std::string& tag, std::vector<uint64_t>* gone) {
     std::lock_guard<std::mutex> lk(g_lo);
     if (!tag.empty()) {
         std::string detail;
-        const int n = DropRegs([&tag](const Reg& r) { return r.tag == tag; }, true, "lo rm tag", &detail);
+        const int n = DropRegs([&tag](const Reg& r) { return r.tag == tag; }, true, "lo rm tag", &detail, gone);
         if (!n) return Error("no registry entry with tag " + tag);
         return "{\"ok\":" + std::string(detail.empty() ? "true" : "false") + ",\"tag\":" + game_jobs::Quote(tag) + ",\"dropped\":" + std::to_string(n) +
                (detail.empty() ? "" : ",\"error\":" + game_jobs::Quote(detail)) + "}";
     }
     const std::string ks = Key16(key);
+    live_roads::ForgetKept(key);  // (a road piece: its kept curve goes with it)
     const int forgotten = DropRegs([key](const Reg& r) { return std::find(r.keys.begin(), r.keys.end(), key) != r.keys.end(); }, false, "lo rm", nullptr);
     const MapView m = Map();
     if (!m.ok()) return Error("object map not readable");
@@ -1222,6 +1259,7 @@ std::string RmJob(uint64_t key, const std::string& tag) {
     const uintptr_t px = MapLookup(m, key);
     LeaveCriticalSection(reinterpret_cast<CRITICAL_SECTION*>(m.lock));
     if (px <= 1) {
+        if (forgotten) gone->push_back(key);
         if (forgotten) return "{\"ok\":true,\"oid_raw\":\"" + ks + "\",\"alive\":false,\"forgotten\":" + std::to_string(forgotten) + "}";
         return Error("no live object with key " + ks);
     }
@@ -1231,6 +1269,7 @@ std::string RmJob(uint64_t key, const std::string& tag) {
     long long left = 0;
     const std::string why = EraseTop(px, &title, &cls, &ours, &pn, &left);
     if (!why.empty()) return Error(ks + " " + why);
+    gone->push_back(key);
     LOG("live_locations: lo rm %s ('%s', %s)", ks.c_str(), title.c_str(), cls.c_str());
     const uintptr_t info = R<uintptr_t>(px + kGoOwner);
     char o[360];
@@ -1238,6 +1277,25 @@ std::string RmJob(uint64_t key, const std::string& tag) {
              Hex(pm::Oid48FromKey(key), 12).c_str(), ks.c_str(), left, ours ? "true" : "false", ours ? (Alive(pn) ? "true" : "false") : "null", forgotten,
              R<uint32_t>(info + kInfoAsyncDel));
     return o + game_jobs::Quote(cls) + ",\"loc\":" + game_jobs::Quote(title) + "}";
+}
+
+// `lo rm KEY KEY ...`: all of them in one job (the pieces of a road go in one frame); {"ok" (every one), "removed", "results": one reply per KEY}.
+std::string RmKeysJob(const std::vector<uint64_t>& keys, const std::string& tag, bool handover) {
+    std::vector<uint64_t> gone;
+    if (keys.size() <= 1) {
+        const std::string r = RmJob(keys.empty() ? 0 : keys[0], tag, &gone);
+        if (!handover) live_roads::RoadsGone(gone);
+        return r;
+    }
+    std::string list;
+    size_t done = 0;
+    for (const uint64_t k : keys) {
+        const std::string r = RmJob(k, "", &gone);
+        done += r.rfind("{\"ok\":true", 0) == 0;
+        list += (list.empty() ? "" : ",") + r;
+    }
+    live_roads::RoadsGone(gone);
+    return "{\"ok\":" + std::string(done == keys.size() ? "true" : "false") + ",\"removed\":" + std::to_string(done) + ",\"results\":[" + list + "]}";
 }
 
 // `lo forget all | KEY | LOCATION | tag=TEXT`: registry entries dropped, their objects stay (until their location unloads).
@@ -1263,7 +1321,9 @@ std::string ForgetJob(const std::string& what) {
 std::string ClearJob() {
     std::lock_guard<std::mutex> lk(g_lo);
     std::string detail;
-    const int n = DropRegs([](const Reg&) { return true; }, true, "lo clear", &detail);
+    std::vector<uint64_t> gone;
+    const int n = DropRegs([](const Reg&) { return true; }, true, "lo clear", &detail, &gone);
+    live_roads::RoadsGone(gone);
     return "{\"ok\":true,\"dropped\":" + std::to_string(n) + (detail.empty() ? "" : ",\"warning\":" + game_jobs::Quote(detail)) + "}";
 }
 
@@ -1475,7 +1535,7 @@ void Tick() {
             r.error = "its loader is gone";
             continue;
         }
-        const Created c = CreateInto(lit->second, at->second.first, at->second.second, r.title, r.has_pose ? r.pose : nullptr, r.inst, r.ud, false);
+        const Created c = CreateInto(lit->second, at->second.first, at->second.second, r.title, r.has_pose ? r.pose : nullptr, r.inst, r.ud, false, r.root);
         if (!c.pushed) {
             r.state = RState::kFailed;  // not retried every frame: `lo list` shows why
             r.error = c.problems.empty() ? "nothing added" : c.problems;
@@ -1602,11 +1662,11 @@ std::string HandleLo(const std::vector<std::string>& a) {
         return DriveDelete(c.req, 5000);
     case lm::Command::kAdd: {
         const std::string loc = c.location, tag = c.tag;
-        const bool has_pose = c.has_pose, inst = c.inst, keep = c.keep, replace = c.replace;
+        const bool has_pose = c.has_pose, inst = c.inst, keep = c.keep, replace = c.replace, each = c.each;
         const std::vector<float> pose(c.pose, c.pose + 16);
         auto add = [&](int req, bool gc) {
             return game_jobs::Run(game_jobs::kLocationUnload, "lo add",
-                                  [=] { return AddJob(req, loc, has_pose, pose, inst, keep, replace, tag, gc); }, 3000);
+                                  [=] { return AddJob(req, loc, has_pose, pose, inst, keep, replace, each, tag, gc); }, 3000);
         };
         if (c.req) return add(c.req, false);
         // a loaded loader of the path is reused; one that the tick deleted meanwhile ("no loader") is loaded again
@@ -1620,9 +1680,10 @@ std::string HandleLo(const std::vector<std::string>& a) {
         return add(req, true);
     }
     case lm::Command::kRm: {
-        const uint64_t key = c.key;
+        const std::vector<uint64_t> keys = c.keys;
         const std::string tag = c.tag;
-        return game_jobs::Run(game_jobs::kLocationUnload, "lo rm", [key, tag] { return RmJob(key, tag); }, 3000);
+        const bool handover = c.handover;
+        return game_jobs::Run(game_jobs::kLocationUnload, "lo rm", [keys, tag, handover] { return RmKeysJob(keys, tag, handover); }, 3000);
     }
     case lm::Command::kForget: {
         const std::string what = c.what;
@@ -1637,6 +1698,16 @@ std::string HandleLo(const std::vector<std::string>& a) {
     default:
         return Error(lm::Usage());
     }
+}
+
+bool Streaming() {
+    const uintptr_t ctx = R<uintptr_t>(ExeAddress(kLocationSystem));
+    if (!ctx) return false;
+    for (const uintptr_t info : LoadedInfos(ctx)) {
+        const uintptr_t loc = R<uintptr_t>(info + kInfoLocation);
+        if ((R<uint8_t>(info + kInfoFlags) & 0x0c) || (loc && R<int>(loc + kLocState, 4) != 4)) return true;  // (queued for load 0x04 / unload 0x08)
+    }
+    return false;
 }
 
 void OnReloadFlagged(const char* title) {

@@ -12,6 +12,8 @@ extends RefCounted
 signal changed
 
 var shortcuts: Shortcuts
+## (id) -> "" or why no action of this kind runs now, whatever the action itself says: the shell's, while a page covers the map (Shell.add_page).
+var gate := Callable()
 var _defs: Dictionary = {}  # id -> {label, tooltip, icon, handler, available, checked, keywords, from_keys}
 
 
@@ -85,10 +87,18 @@ func key(id: String) -> String:
 	return shortcuts.first_key(id) if shortcuts != null else ""
 
 
+## The gate's reason ("" = it lets the action through).
+func gated(id: String) -> String:
+	return str(gate.call(id)) if gate.is_valid() else ""
+
+
 ## {ok: bool, reason: String}. No available() = always fine; no handler = not available.
 func available(id: String) -> Dictionary:
 	if not has_handler(id):
 		return {"ok": false, "reason": "Not available in this window"}
+	var shut := gated(id)
+	if shut != "":
+		return {"ok": false, "reason": shut}
 	var cb: Callable = _defs[id]["available"]
 	if not cb.is_valid():
 		return {"ok": true, "reason": ""}

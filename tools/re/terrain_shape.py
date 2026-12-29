@@ -18,6 +18,7 @@ those units (before the coast noise).
 """
 import hashlib
 import json
+import math
 import os
 import sys
 
@@ -48,16 +49,16 @@ COMMON = {
     "depth": (500.0, 10.0, 1100.0, "depth of the open sea towards the extent border, m"),
 }
 PRESETS = {
-    "island": ({}, "one mountain island with ridges and a ragged coast (the hm_island style; was heightmap_synth.py)"),
+    "island": ({}, "one mountain island with ridges and a ragged coast"),
     "ridge": ({"elongation": 3.0, "peak": 500.0, "angle": 30.0}, "a long mountain range"),
     "volcano": ({"peak": 700.0, "coast_noise": 0.5, "ruggedness": 0.6, "crater": 0.12, "crater_depth": 100.0},
                 "a cone with a crater"),
     "plateau": ({"peak": 250.0, "ruggedness": 0.5, "cliff": 0.08}, "a flat top behind steep cliffs and a narrow beach"),
     "atoll": ({"peak": 6.0, "size": 0.7, "ring": 0.14, "lagoon": 10.0, "ruggedness": 0.3}, "a low ring reef round a lagoon"),
     "archipelago": ({"peak": 350.0, "count": 5, "spread": 0.7}, "several islands"),
-    "flat_sea": ({"depth": 30.0, "peak": 0.0}, "the sea floor at `depth`: start from nothing and sculpt"),
-    "flat_land": ({"peak": 20.0, "ruggedness": 0.3}, "a level plain `peak` m above the sea with a beach"),
-    "hill": ({"peak": 70.0, "size": 0.42, "depth": 60.0}, "a smooth round hill (the old new-project default)"),
+    "flat_sea": ({"depth": 30.0, "peak": 0.0}, "sea floor only: start from nothing and sculpt"),
+    "flat_land": ({"peak": 20.0, "ruggedness": 0.3}, "a level plain with a beach"),
+    "hill": ({"peak": 70.0, "size": 0.42, "depth": 60.0}, "a smooth round hill"),
 }
 EXTRA = {
     "crater": (0.12, 0.0, 0.5, "crater radius as a share of the island's"),
@@ -70,7 +71,39 @@ EXTRA = {
 }
 
 
+# What cannot exist, parameter: (lowest, highest, why); None = no such end. Everything else may lie outside the min / max above: those are
+# the range a preset was made for, past them the shape is built as asked and the editor says so (the editor's rule for every number).
+_NEG = "it cannot be negative"
+_DEEP = "the game's terrain ends 1,152 m below the sea"
+HARD = {
+    "size": (0.001, None, "an island needs a size above 0"),
+    "peak": (0.0, LIMITS[1], "the game's terrain goes from the sea up to 3,200 m"),
+    "coast_noise": (0.0, None, _NEG),
+    "ruggedness": (0.0, None, _NEG),
+    "elongation": (0.0, None, _NEG),
+    "shelf": (0.0, -LIMITS[0], _DEEP),
+    "depth": (0.0, -LIMITS[0], _DEEP),
+    "seed": (0, 2 ** 31 - 1, "a seed is a whole number from 0 to 2,147,483,647"),
+    "crater": (0.0, 1.0, "a crater cannot be wider than its island"),
+    "crater_depth": (0.0, None, _NEG),
+    "cliff": (0.001, None, "a cliff needs a width above 0"),
+    "ring": (0.001, None, "a reef needs a width above 0"),
+    "lagoon": (0.0, -LIMITS[0], _DEEP),
+    "count": (1, None, "there has to be at least one island"),
+    "spread": (0.0, None, _NEG),
+}
+WHOLE = ("seed", "count")
+
+
 # ---------------------------------------------------------------- spec
+
+def rules(k):
+    """What the editor needs to know about parameter k besides its range: {whole, hard_min?, hard_max?, limit?} (limit: why nothing lies past them)."""
+    lo, hi, why = HARD.get(k, (None, None, None))
+    out = {"whole": k in WHOLE}
+    out.update({n: v for n, v in (("hard_min", lo), ("hard_max", hi), ("limit", why)) if v is not None})
+    return out
+
 
 def params(preset):
     """{name: (default, min, max, meaning)} of a preset (common + its own)."""
@@ -83,7 +116,7 @@ def params(preset):
 
 
 def check(spec):
-    """Errors (strings) of a shape spec; [] = valid."""
+    """Errors (strings) of a shape spec; [] = it can be built. A number outside its parameter's min / max is no error (HARD says what is)."""
     if not isinstance(spec, dict):
         return ["terrain.shape must be an object {preset, seed, ...}"]
     p = spec.get("preset")
@@ -95,10 +128,14 @@ def check(spec):
             continue
         if k not in ps:
             err.append("terrain.shape.%s: not a parameter of %s (%s)" % (k, p, ", ".join(ps)))
-        elif isinstance(v, bool) or not isinstance(v, (int, float)) or not ps[k][1] <= v <= ps[k][2]:
-            err.append("terrain.shape.%s = %r: a number %g .. %g (%s)" % (k, v, ps[k][1], ps[k][2], ps[k][3]))
-        elif isinstance(ps[k][0], int) and not isinstance(v, int):
-            err.append("terrain.shape.%s = %r: a whole number" % (k, v))
+        elif isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            err.append("terrain.shape.%s = %r: not a number (usually %g .. %g: %s)" % (k, v, ps[k][1], ps[k][2], ps[k][3]))
+        elif k in WHOLE and v != int(v):
+            err.append("terrain.shape.%s = %r: a whole number (%s)" % (k, v, ps[k][3]))
+        else:
+            lo, hi, why = HARD.get(k, (None, None, None))
+            if (lo is not None and v < lo) or (hi is not None and v > hi):
+                err.append("terrain.shape.%s = %r: %s (%s)" % (k, v, why, ps[k][3]))
     return err
 
 
@@ -109,6 +146,7 @@ def full(spec):
         raise ValueError("; ".join(e))
     out = {"preset": spec["preset"]}
     out.update({k: spec.get(k, v[0]) for k, v in params(spec["preset"]).items()})
+    out.update({k: int(out[k]) for k in WHOLE if k in out})          # JSON written by the editor may say 5.0
     return out
 
 

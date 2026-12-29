@@ -20,7 +20,7 @@ func setup(p_ctx: EditorContext, p_panel: Node) -> void:
 	ctx = p_ctx
 	panel = p_panel
 	name = "heightmap_dialog"
-	min_size = Vector2i(560, 280)
+	min_size = EditorTheme.dialog_px(Vector2i(560, 280), get_tree().root if is_inside_tree() else null)  # (in the tree already: screen pixels)
 	var v := VBoxContainer.new()
 	add_child(v)
 	note = Label.new()
@@ -37,7 +37,7 @@ func setup(p_ctx: EditorContext, p_panel: Node) -> void:
 	row.add_child(path_edit)
 	var b := Button.new()
 	b.text = "Browse..."
-	b.pressed.connect(func() -> void: browse.popup_centered(Vector2i(760, 480)))
+	b.pressed.connect(func() -> void: browse.popup_centered(EditorTheme.dialog_px(Vector2i(760, 480), get_tree().root)))
 	row.add_child(b)
 	v.add_child(row)
 	var r2 := HBoxContainer.new()

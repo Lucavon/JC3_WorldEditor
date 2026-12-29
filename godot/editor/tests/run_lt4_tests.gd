@@ -27,6 +27,8 @@ class Stub:
 	var peers: Array = []
 	var lines: Array = []  # every command line received (without the #id)
 	var responder := Callable()  # (cmd line) -> reply dictionary (without id)
+	var slow := ""  # commands that begin with this get no answer until answer_slow() (the game is still at it)
+	var waiting: Array = []  # [peer, id, cmd]
 
 	func start() -> bool:
 		if server.listen(0, "127.0.0.1") != OK:
@@ -60,11 +62,22 @@ class Stub:
 		var id := int(line.substr(1, sp - 1))
 		var cmd := line.substr(sp + 1)
 		lines.append(cmd)
+		if slow != "" and cmd.begins_with(slow):
+			waiting.append([p["peer"], id, cmd])
+			return
 		var reply := {"ok": true}
 		if responder.is_valid():
 			reply = responder.call(cmd)
 		reply["id"] = id
 		_send(p["peer"], reply)
+
+	func answer_slow(reply: Dictionary) -> void:
+		slow = ""
+		for w: Array in waiting:
+			var r := reply.duplicate()
+			r["id"] = w[1]
+			_send(w[0], r)
+		waiting.clear()
 
 	func count(prefix: String) -> int:
 		return lines.filter(func(l: String) -> bool: return l.begins_with(prefix)).size()
@@ -534,6 +547,7 @@ func test_cycle() -> void:
 	ctx.link.has_player = false
 
 	await test_sculpt_region(outd, w, brush)
+	await test_bake()
 
 	print("  link lost")
 	ctx.link.disconnect_link()
@@ -637,6 +651,232 @@ func test_sculpt_region(outd: String, w: Vector2, brush: Brush) -> void:
 	wk.responder = old_wk
 
 
+## The finished patches (core/live_bake.gd): after a stroke the bake process's patches go into the game, the live worker goes on from them, the settle waits
+## for them, and its plan leaves them alone.
+func test_bake() -> void:
+	print("Finished patches (LiveBake)")
+	var outd := _tmp().path_join("out")
+	var bk := LiveBake.new()
+	bk.set_process(false)
+	root.add_child(bk)
+	bk.setup(lt)
+	var bw := StubWorker.new()
+	bk.worker = bw
+	var logs := [0]
+	bk.log_file = func(_layer: String) -> String:
+		logs[0] += 1
+		return ""
+	var baked: Array = []  # what the game holds: [lod, x, z, sha1]
+	var live: Array = []
+	var skip: Array = []
+	var sun: Array = []  # the terrain shadow maps it holds ([] = an older mod does not say)
+	var loaded := [false]  # a mod that names the patches it has loaded
+	var put: Array = []  # the bake process's slices of the new build
+	var old_wk := wk.responder
+	var id := [0]
+	wk.responder = func(req: Dictionary) -> Dictionary:
+		if req["op"] == "bake_inputs":
+			id[0] += 1
+			return {"ok": true, "inputs": {"id": id[0], "hash": "h", "dir": "BUILD", "boxes": [], "all": [], "keys": "k.json"}, "settle": null}
+		return old_wk.call(req)
+	stub.responder = func(cmd: String) -> Dictionary:
+		if cmd == "lt loaded":
+			return {"ok": true, "patches": [[9, 8, 40], [9, 3, 3], [9, 4, 3]]} if loaded[0] else {"ok": false, "error": "usage: lt list"}
+		if cmd == "s3d bake list":
+			return {"ok": true, "baked": baked.duplicate(), "live": live.duplicate(), "seq": 41, "horizon": sun.duplicate()}
+		if cmd.begins_with("s3d bake ") and cmd != "s3d bake clear":
+			return {"ok": true, "state": "done", "skipped": skip.duplicate()}
+		if cmd.begins_with("lt apply "):
+			return {"ok": true, "applied": ["positions"], "ms": 1.7}
+		return {"ok": true}
+	var sea := ["w1", ""]  # the id of the wave maps of the live ground, why there are none
+	var slices := [[[9, 8, 40, "aa"], [9, 9, 40, "bb"]], [[10, 4, 20, "cc"]]]
+	var at := [0]
+	bw.responder = func(req: Dictionary) -> Dictionary:
+		if req["op"] == "held":
+			return {"ok": true, "live": {"terrain/jc3/patches/patch_09_08_40.streampatch": "aa"}, "slices": put.duplicate(true)}
+		if req["op"] == "water":
+			return {"ok": true, "dir": "OUT/water_%s" % sea[0] if str(req["shown"]) != sea[0] else null, "id": sea[0], "why": sea[1]}
+		if req["op"] == "horizon":
+			var now := "h%s" % "_".join((req["slices"] as Array).map(func(k: int) -> String: return str(k)))
+			return {"ok": true, "dir": "OUT/%s" % now if str(req["shown"]) != now else null, "id": now, "why": ""}
+		if req["op"] != "bake":
+			return {"ok": true}
+		var ps: Array = slices[at[0]] if at[0] < slices.size() else []
+		at[0] += 1
+		var path := outd.path_join("bake_%d.bin" % at[0])
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string("LTB1")
+		f.close()
+		var veg = null
+		if at[0] == 2:
+			veg = outd.path_join("veg 2.json")
+			FileAccess.open(veg, FileAccess.WRITE).close()
+		return {"ok": true, "container": path if not ps.is_empty() else null, "veg": veg, "left": maxi(0, slices.size() - at[0]), "refused": [],
+			"patches": ps.map(func(p: Array) -> Dictionary: return {"lod": p[0], "x": p[1], "z": p[2], "sha1": p[3], "inputs": "i", "path": "%s.streampatch" % p[3]})}
+	var pump := func(cond: Callable) -> bool:
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 5000:
+			stub.pump()
+			ctx.link.poll()
+			lt.tick(now_ms)
+			bk.tick(now_ms)
+			if cond.call():
+				return true
+			await process_frame
+		return false
+	var brush := Brush.new()
+	brush.radius = 32.0
+	brush.strength = 1.0
+	var w := origin + Vector2(256, 256)
+	await pump.call(func() -> bool: return not lt.is_busy())
+	now_ms += 1000
+	var stroke := func() -> void:
+		h.begin_stroke({}, w)
+		h.dab(w, brush)
+		end_stroke()
+		now_ms += 120
+	await stroke.call()
+	check(await pump.call(func() -> bool: return lt.state() == "applied" and not lt.is_busy()), "the quick round first")
+	check(bw.ops("bake").is_empty() and bk.busy(), "inside the pause nothing is made yet, but it is wanted (the settle waits)")
+	var n0 := stub.lines.size()
+	now_ms += LiveBake.IDLE_MS
+	check(await pump.call(func() -> bool: return not bk.busy()), "the edits paused: the finished patches are made")
+	var sent := stub.lines.slice(n0).filter(func(l: String) -> bool: return l.begins_with("s3d bake"))
+	check(sent.size() == 3 and sent[0] == "s3d bake list" and sent[1] == "s3d bake seq=41 " + outd.path_join("bake_1.bin") and sent[2] == "s3d bake seq=41 %s veg=%s" % [outd.path_join("bake_2.bin"), outd.path_join("veg 2.json")],
+		"the game is asked what it shows, then gets each slice with the number of its last edit: %s" % str(sent))
+	check(logs[0] == 1 and wk.ops("bake_inputs").size() == 1 and str(wk.ops("bake_inputs")[0]["layer"]) == "ent_island", "the live worker hands over the live state once per cycle")
+	check(bw.ops("bake").size() == 2 and (bw.ops("bake")[1]["shown"] as Array).size() == 2, "the second slice knows what the game took: %s" % str(bw.ops("bake")[1]["shown"]).left(200))
+	check(wk.ops("baked").size() == 2 and int(wk.ops("baked")[0]["id"]) == 1 and (wk.ops("baked")[0]["patches"] as Array).size() == 2, "the quick rounds go on from the finished patches")
+	check(stub.lines.slice(n0).count("world water OUT/water_w1") == 1 and bk.maps.get("water") == "w1", "the sea gets the wave maps of the new ground: %s" % str(stub.lines.slice(n0)).left(300))
+	check(bk.entries.size() == 3 and bk.swapped == 3 and not FileAccess.file_exists(outd.path_join("bake_1.bin")), "three finished patches, the files are removed")
+
+	print("  an edit made meanwhile")
+	baked.assign([[9, 8, 40, "aa"], [9, 9, 40, "bb"], [10, 4, 20, "cc"]])
+	slices.assign([[[9, 8, 40, "dd"], [9, 9, 40, "ee"]], [[10, 4, 20, "ff"]]])
+	at[0] = 0
+	skip.append([9, 8, 40])
+	await stroke.call()
+	await pump.call(func() -> bool: return lt.state() == "applied" and not lt.is_busy())
+	now_ms += LiveBake.IDLE_MS
+	await pump.call(func() -> bool: return at[0] == 1 and wk.ops("baked").size() == 3)
+	check((wk.ops("baked")[2]["patches"] as Array).size() == 1 and str(bk.entries[Vector3i(9, 8, 40)]["sha1"]) == "aa" and str(bk.entries[Vector3i(9, 9, 40)]["sha1"]) == "ee",
+		"a patch the game skips (edited since) is not taken for finished")
+	check(bk.busy(), "...and another cycle is wanted for it")
+	skip.clear()
+	baked.assign([[9, 9, 40, "ee"], [10, 4, 20, "cc"]])
+	now_ms += LiveBake.IDLE_MS
+	check(await pump.call(func() -> bool: return not bk.busy()), "the next cycle takes the rest")
+	check((bw.ops("bake")[-1]["shown"] as Array).size() == 2, "only patches the game still shows as this editor's count: %s" % str(bw.ops("bake")[-1]["shown"]).left(200))
+
+	check(stub.lines.count("world water OUT/water_w1") == 1, "the same waves are not sent again")
+
+	print("  waves")
+	var waves := func() -> Array:
+		n0 = stub.lines.size()
+		at[0] = slices.size()
+		bk.want()
+		now_ms += LiveBake.IDLE_MS
+		await pump.call(func() -> bool: return not bk.busy())
+		return stub.lines.slice(n0).filter(func(l: String) -> bool: return l.begins_with("world water"))
+	sea[0] = "w2"
+	check(await waves.call() == ["world water OUT/water_w2"], "an edit that changes them sends them")
+	sea.assign(["", "the installed build has no water_mod.ddsc"])
+	check(await waves.call() == [] and bw.ops("bake").size() > 0, "a build without wave maps: they wait for the build")
+	var asks := bw.ops("water").size()
+	await waves.call()
+	check(bw.ops("water").size() == asks, "...and are not asked for again")
+	sea.assign(["w3", ""])
+
+	print("  terrain shadow maps")
+	var shade := func() -> Array:
+		n0 = stub.lines.size()
+		await waves.call()
+		return stub.lines.slice(n0).filter(func(l: String) -> bool: return l.begins_with("world horizon"))
+	check(bw.ops("horizon").is_empty(), "a mod that does not say which ones it holds: none are made")
+	sun.assign([7, 8])
+	check(await shade.call() == ["world horizon OUT/h7_8"] and (bw.ops("horizon")[-1]["slices"] as Array) == [7, 8], "the two the game holds are made and sent, though the waves wait for the build")
+	check(await shade.call() == [] and bk.maps.get("horizon") == "h7_8", "the same ones are not sent again")
+	sun.assign([8, 9])
+	check(await shade.call() == ["world horizon OUT/h8_9"], "the clock moved on: the new ones")
+
+	print("  the settle")
+	var asked := [0]
+	bk.ask_held("BUILD", func() -> void: asked[0] += 1)
+	await pump.call(func() -> bool: return asked[0] == 1)
+	var args := bk.plan_args(_tmp().path_join("held_build"))
+	check(asked[0] == 1 and args.size() == 2 and args[0] == "--live-files" and FileAccess.get_file_as_string(args[1]).contains("patch_09_08_40"), "the plan learns which new files the game shows already: %s" % str(args))
+	check(not (bw.ops("held")[-1] as Dictionary).has("loaded"), "a mod that does not say what it has loaded: the rest reloads")
+	loaded[0] = true
+	for i in 2:
+		put.append({"container": outd.path_join("new_%d.bin" % i), "veg": null, "patches": [{"lod": 9, "x": 3 + i, "z": 3, "sha1": "n%d" % i, "inputs": "",
+			"path": "B/%d.streampatch" % i, "file": "terrain/jc3/patches/patch_09_%02d_03.streampatch" % (3 + i)}]})
+	skip.assign([[9, 4, 3]])
+	n0 = stub.lines.size()
+	var first := [-1, Callable()]
+	bk.before_new = func(go: Callable) -> void: first.assign([stub.lines.slice(n0).filter(func(l: String) -> bool: return "new_" in l).size(), go])
+	bk.ask_held("BUILD", func() -> void: asked[0] += 10)
+	await pump.call(func() -> bool: return first[0] >= 0)
+	for i in 5:
+		await pump.call(func() -> bool: return true)
+	check(first[0] == 0 and asked[0] == 1 and stub.lines.slice(n0).filter(func(l: String) -> bool: return "new_" in l).is_empty(), "what must leave the game before the new ground leaves first, and the ground waits for it")
+	bk.before_new = Callable()
+	n0 = stub.lines.size()
+	bk.ask_held("BUILD", func() -> void: asked[0] += 1)
+	await pump.call(func() -> bool: return asked[0] == 2)
+	skip.clear()
+	args = bk.plan_args(_tmp().path_join("held_build"))
+	var said := FileAccess.get_file_as_string(args[1])
+	check((bw.ops("held")[-1]["loaded"] as Array).size() == 3 and stub.lines.slice(n0).filter(func(l: String) -> bool: return "new_" in l).size() == 2, "the build's other new patches go in before the sync: %s" % str(stub.lines.slice(n0)))
+	check("patch_09_08_40" in said and "patch_09_03_03" in said and not "patch_09_04_03" in said, "...and are held too, but for one the game did not take: %s" % said)
+	put.clear()
+	loaded[0] = false
+	var rel := [false]
+	bk.release(func(ok: bool, _why := "") -> void: rel[0] = ok)
+	await pump.call(func() -> bool: return rel[0])
+	check(rel[0] and bw.ops("release").size() == 1, "a build waits until the process let go of its files")
+	lt.begin_settle()
+	bk.want()
+	now_ms += 1000
+	var n_bakes := bw.ops("bake").size()
+	for i in 5:
+		await pump.call(func() -> bool: return true)
+	check(bw.ops("bake").size() == n_bakes and not bk.busy(), "while a build runs nothing is made")
+	n0 = stub.lines.size()
+	lt.end_settle(true)
+	await pump.call(func() -> bool: return stub.lines.slice(n0).has("s3d bake clear"))
+	check(stub.lines.slice(n0).has("s3d bake clear") and bk.entries.is_empty() and bk.plan_args("x").is_empty(), "after the sync the files are the baseline: the game forgets its kept finished patches")
+
+	check(not bk.maps.has("water"), "what waves the game shows is not known after a build: the next edit sends them")
+	check(await waves.call() == ["world water OUT/water_w3"], "...so they are right again whatever the build brought")
+
+	print("  refusals, an old mod")
+	var got: Array = []
+	bk.refused.connect(func(p: Array) -> void: got.append_array(p))
+	now_ms += 1000
+	await pump.call(func() -> bool: return not bk.busy() and not lt.is_busy())
+	bw.responder = func(_req: Dictionary) -> Dictionary:
+		return {"ok": true, "container": null, "veg": null, "left": 0, "patches": [], "refused": [{"lod": 9, "x": 8, "z": 40, "box": [0, 0, 512, 512], "why": "quads after coarsening"}]}
+	bk.want()
+	now_ms += LiveBake.IDLE_MS
+	await pump.call(func() -> bool: return not bk.busy())
+	check(got.size() == 1, "a shape the writer refuses is reported")
+	stub.responder = func(cmd: String) -> Dictionary:
+		if cmd.begins_with("s3d bake"):
+			return {"ok": false, "error": "unknown command"}
+		return {"ok": true, "applied": ["positions"], "ms": 1.0} if cmd.begins_with("lt apply ") else {"ok": true}
+	n0 = stub.lines.size()
+	for i in 2:
+		await stroke.call()
+		await pump.call(func() -> bool: return lt.state() == "applied" and not lt.is_busy())
+		now_ms += LiveBake.IDLE_MS
+		await pump.call(func() -> bool: return not bk.busy())
+	check(stub.lines.slice(n0).count("s3d bake list") == 1 and not bk.busy(), "a mod without finished patches is asked once: the quick rounds and the settle as before")
+	lt.bake = null
+	bk.queue_free()
+	wk.responder = old_wk
+
+
 func end_stroke() -> void:
 	h.end_stroke()
 
@@ -664,10 +904,13 @@ func test_worker_process() -> void:
 	w.request({"op": "delta", "stroke": 1, "out": _tmp().path_join("worker_out"), "mode": "set", "tiles": [{"x": 8, "z": 40, "cur": bump, "base": bump}]},
 		func(r: Dictionary) -> void: got.append(r))
 	var t0 := Time.get_ticks_msec()
+	var idle := 0
 	while got.size() < 2 and Time.get_ticks_msec() - t0 < 30000:
 		w.poll()
+		idle += 1 if got.size() < 2 and not w.busy() else 0
 		await process_frame
 	check(got.size() == 2, "the thread answered both requests without blocking this one")
+	check(idle == 0 and not w.busy(), "busy until the last answer, also while the process has the request (%d frames said idle)" % idle)
 	if got.size() == 2:
 		check(got[0].get("ok", false) and got[0]["roots"] == [empty] and w.starts == 1, "info: the process started once, with our --root")
 		check(got[1].get("ok", false) and (got[1]["patches"] as Array).is_empty(), "cur == base: a zero delta, nothing to send: %s" % str(got[1]).left(120))

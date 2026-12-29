@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 #include "features/crater_math.h"
@@ -75,5 +76,19 @@ struct PatchObjects {
     std::string why;
 };
 PatchObjects FindPatchObjects(void* patch_system, int lod, int x, int z);
+// sculpt3d_live put a finished patch (`s3d bake`) in place of LOD 9 patch (x, z): the arrays kept of its height edits and the revert copy belong to
+// the data that went. Patch-system thread, patch job idle.
+void PatchReplaced(int x, int z);
+// The CRC-32 of the positions the file of LOD 9 patch (x, z) has, when its loaded data (`data`) holds a height edit; false = it does not. Patch-system
+// thread, patch job idle.
+bool FilePositions(int x, int z, const uint8_t* data, uint32_t* crc);
+// The terrain collision the LOD 9 patch under world (x, z) has now, as a number: another one after every change of it (a finished patch, a sculpt, a height
+// edit, a crater, a new load), 0 = none is loaded. New bodies are in the physics world from its next step on. Game thread.
+uint32_t CollisionPrint(float x, float z);
+// The order of live edits per patch (`lt apply`, the sculpt tool's meshes): a finished patch made from the state at EditSeq() N must not go over an
+// edit stamped later. Any thread.
+uint64_t EditSeq();
+void StampEdit(int lod, int x, int z);
+bool EditedSince(int lod, int x, int z, uint64_t seq);
 
 }  // namespace jc3mod::features::live_terrain

@@ -172,12 +172,13 @@ class Build:
                                          # step starts from this base, assemble() merges their rows (no chain: docs/sync-speed.md)
         self.shared = {}                 # values one step's plan() derives for later steps (see the step modules' accessors)
         self.parts = {}                  # step -> the stamp parts of the run in progress (inputs, files, tools), for its fn() (RL-8: the heightmap step's own record)
-        self.ran = []
+        self.ran, self.planned = [], set()
         self.pool, self.futs = ThreadPoolExecutor(STEP_WORKERS), []
 
     def later(self, *a, **kw):
         """step(), but concurrently: for the leaf steps (terrain, maps, pda, navmesh, landmarks) nothing else reads their output
         before assemble(). Called when the step's inputs exist; join() waits for all and re-raises the first failure."""
+        self.__dict__.setdefault("planned", set()).add(a[0])
         self.futs.append(self.pool.submit(self.step, *a, **kw))
 
     def join(self):
@@ -240,6 +241,7 @@ class Build:
         heightmap once per change, not once per step). stamp.json keeps the parts, so the next run can say what changed. `cut`: import edges
         the closure does not follow (the terrain step passes the generator's own, terrain_gen.DIGEST_CUTS)."""
         from . import STEPS
+        self.__dict__.setdefault("planned", set()).add(name)      # (steps/__init__.py plan_all: the others are dropped)
         pk = {"step": name, "i": STEPS.index(name) + 1 if name in STEPS else 0, "n": len(STEPS)}
         os.makedirs(self.d(name), exist_ok=True)
         ij = json.dumps(inputs, sort_keys=True)
@@ -291,6 +293,14 @@ class Build:
         json.dump({"stamp": stamp, "seconds": round(time.time() - t0, 1), "parts": parts}, open(sp, "w"))
         self.ran.append(name)
         progress("end", seconds=round(time.time() - t0, 1), **pk)
+
+    def drop(self, name):
+        """The step is not planned: what an earlier build of the project left of it goes (not under --only for other steps, nor in a restamp)."""
+        if self.restamp is not None or (self.only and name not in self.only) or not os.path.isdir(self.d(name)):
+            return
+        if os.path.exists(self.d(name, "stamp.json")):
+            print("%s: nothing left to build, its last output goes" % name, flush=True)
+        shutil.rmtree(self.d(name))
 
     def _restamp(self, name, sp, doc, stamp, parts):
         """Build.restamp: the step is not run. If its stamp differs and the step is named, the stamp is rewritten (the caller has proved the output

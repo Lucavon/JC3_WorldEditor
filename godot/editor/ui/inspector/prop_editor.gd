@@ -85,7 +85,7 @@ func _init(p_def: Dictionary, p_tool_style: bool = false, p_compact: bool = fals
 					_add_slider()
 		"vec2":
 			for i in 2:
-				_add_spin(false, "xz"[i])
+				_add_spin(false, (def.get("parts", ["x", "z"]) as Array)[i])  # (a range says from / to)
 		"vec3":
 			for i in 3:
 				_add_spin(false, "xyz"[i])

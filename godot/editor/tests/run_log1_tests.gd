@@ -60,7 +60,7 @@ func test_advice() -> void:
 	check(BuildRunner.strip_advice("26 template-leak lint fields left (advice only: python tools/editor/leak_check.py)") == "26 template-leak lint fields left", "the parenthesis with a command goes")
 	check(BuildRunner.strip_advice("run: python tools/editor/new_project.py ground x") == "" and BuildRunner.strip_advice("hint: python tools/x.py") == "", "a line that is only a command goes")
 	check(BuildRunner.strip_advice("road X: too steep (docs/roads.md 6b)") == "road X: too steep (docs/roads.md 6b)", "ordinary parentheses stay")
-	check(BuildPlay.lint_note(26) == "26 fields use template values (details in the Full log)" and not BuildPlay.lint_note(3).contains("python"), "the lint line in words")
+	check(BuildReport.lint_note(26) == "26 fields use template values (details in the Full log)" and not BuildReport.lint_note(3).contains("python"), "the lint line in words")
 
 
 func test_headlines() -> void:

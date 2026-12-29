@@ -5,12 +5,13 @@ extends PropertySource
 ## Plain data only (no UI classes, core rule 1.1). Tests point `path` at a temp file.
 
 const DEFAULT_PATH := "user://editor_prefs.cfg"
-const SCALES := [0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0]
+const AUTO := 0.0  ## Interface scale "Auto": each window follows the Windows scale of the monitor it is on (EditorTheme.wanted_scale)
+const SCALES := [AUTO, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0]  ## the options, in the order of the list
 
 const DEFS := [
-	{"name": "interface_scale", "type": "enum", "label": "Interface scale", "default": 1.0, "group": "Interface",
-	 "tooltip": "Size of all text, icons and controls (100 % = 14 px text). For large screens or bigger text.",
-	 "options": [{"value": 0.75, "label": "75 %"}, {"value": 0.9, "label": "90 %"}, {"value": 1.0, "label": "100 %"},
+	{"name": "interface_scale", "type": "enum", "label": "Interface scale", "default": AUTO, "group": "Interface",
+	 "tooltip": "Size of all text, icons and controls (100 % = 14 px text). Auto uses the scale set in Windows for the monitor the window is on, and changes when you move the window to another monitor. A fixed value is the same on every monitor.",
+	 "options": [{"value": AUTO, "label": "Auto (this monitor's Windows scale)"}, {"value": 0.75, "label": "75 %"}, {"value": 0.9, "label": "90 %"}, {"value": 1.0, "label": "100 %"},
 		{"value": 1.1, "label": "110 %"}, {"value": 1.25, "label": "125 %"}, {"value": 1.5, "label": "150 %"},
 		{"value": 1.75, "label": "175 %"}, {"value": 2.0, "label": "200 %"}]},
 	{"name": "palette_names", "type": "bool", "label": "Show tool names in the palette", "default": false, "group": "Interface",
@@ -74,6 +75,7 @@ func apply(name: String, v) -> void:
 	changed.emit([name])
 
 
-## The Interface scale, clamped to the offered steps' range.
+## The Interface scale: AUTO, or a factor clamped to the offered steps' range.
 func interface_scale() -> float:
-	return clampf(float(get_value("interface_scale")), SCALES[0], SCALES[SCALES.size() - 1])
+	var v := float(get_value("interface_scale"))
+	return AUTO if v <= 0.0 else clampf(v, SCALES[1], SCALES[-1])

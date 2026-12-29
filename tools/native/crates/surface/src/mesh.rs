@@ -19,6 +19,7 @@ use crate::out::*;
 use crate::tile::{base_dirs, Tile};
 use jc3_buffers::{Layout, QuadOut};
 use jc3_core::{clip_np, ControlMesh, ControlVertex, HeightSampler, QuadInfoRaw, QuadRecord, TerrainPrimitive, VertexRaw, VertexRef};
+use rayon::prelude::*;
 use std::collections::HashMap;
 
 /// The switches `write_mesh` reads from its arguments and module globals.
@@ -30,11 +31,14 @@ pub struct MeshOpts {
     pub sphere_strict: bool,
     /// `terrain_mesh_adaptive.RELAX` (the fallback ladder's `-spheres` rungs).
     pub relax: bool,
+    /// Refuse more than `solid::FAR_SHARE` of the sculpt's texels off their surface, as `terrain_gen_check.py` does for a patch file. Off on vanilla land (`kern::vanilla`): the band
+    /// between vanilla's quads and the sculpt has coarse tiles on steep faces, which that land's own check takes and the edit line warns about.
+    pub solid_share: bool,
 }
 
 impl Default for MeshOpts {
     fn default() -> Self {
-        MeshOpts { fans: true, sphere_strict: true, relax: false }
+        MeshOpts { fans: true, sphere_strict: true, relax: false, solid_share: true }
     }
 }
 
@@ -342,6 +346,8 @@ pub struct LoopOut {
     pub tmap: Vec<u8>,
     /// `fans` stays 0 here: `assemble_mesh` counts them.
     pub stats: MeshStats,
+    /// With `MeshOpts::relax`: what the same mesh without it is refused for (its first sphere code above vanilla's), None = it passes too.
+    pub strict: Option<String>,
 }
 
 /// A quad's texel spacing (m) from its corners (00, 10, 01, 11) and its tile's segments `sg`: the longer quad edge across the ground (X / Z) per
@@ -391,6 +397,22 @@ pub fn quad_bases(cm: &ControlMesh, plan: &Plan, k: usize, tile: &Tile, corners:
     }
 }
 
+/// The share of the solved sculpt quads' texels that lie more than `solid::FAR` m off the surface. Their residuals are an upper bound (`conform_sculpt_edges` adds
+/// what it moved a texel by); where those pass the limit, the texels over it are measured as the checker measures them.
+fn far_share(s: &dyn jc3_core::solid::Solid, g: &dyn jc3_core::solid::Ground, o: [f64; 2], quads: &[crate::seams::SolvedQuad<'_>]) -> f64 {
+    use jc3_core::solid::{resid_far, FAR, FAR_SHARE};
+    let all: usize = quads.iter().map(|q| q.tile * q.tile).sum();
+    let far = |q: &crate::seams::SolvedQuad<'_>| -> Vec<usize> { (0..q.tile * q.tile).map(|i| i / q.tile * (q.tile + 1) + i % q.tile).filter(|&k| q.r[k] > FAR).collect() };
+    let over: Vec<Vec<usize>> = quads.iter().map(far).collect();
+    let share = |n: usize| n as f64 / all.max(1) as f64;
+    let n = over.iter().map(Vec::len).sum();
+    if share(n) <= FAR_SHARE {
+        return share(n);
+    }
+    let at = |q: &crate::seams::SolvedQuad<'_>, k: usize| [q.b[k][0] + q.dv[k][0] * q.d[k] + o[0], q.b[k][1] + q.dv[k][1] * q.d[k], q.b[k][2] + q.dv[k][2] * q.d[k] + o[1]];
+    share(quads.iter().zip(&over).map(|(q, ks)| ks.iter().filter(|&&k| resid_far(s, g, at(q, k)) > FAR).count()).sum())
+}
+
 /// `mesh_loop` with some quads' texels given (S3D on vanilla land: the band between vanilla's mesh and the sculpt, `jc3_mesher::stitch`). A given quad
 /// skips the texel spacing guard (its caller checked its edges: a loop edge has the neighbour's own spacing).
 pub fn mesh_loop_given<S: TileSink>(h: &HeightSampler<'_>, cm: &ControlMesh, opts: &MeshOpts, plan: &Plan, sink: &mut S, given: Given) -> Result<LoopOut, SurfaceError> {
@@ -398,6 +420,7 @@ pub fn mesh_loop_given<S: TileSink>(h: &HeightSampler<'_>, cm: &ControlMesh, opt
     let (ox, oz) = (cm.ox, cm.oz);
     let name = format!("patch {}_{}_{}", cm.lod, cm.px, cm.pz);
     let drange = disp_range(lod);
+    let scale = jc3_core::solid::scale(cm.lod);
     let nq = cm.quads.len();
     let (aw, ah) = (plan.aw, plan.ah);
     let vpos = |i: u32| vert_pos(&cm.verts[i as usize], lod);
@@ -410,6 +433,7 @@ pub fn mesh_loop_given<S: TileSink>(h: &HeightSampler<'_>, cm: &ControlMesh, opt
     let mut quads_out = vec![QuadOut::default(); nq];
     let mut prims = vec![TerrainPrimitive::default(); plan.ntri];
     let mut tri_boxes = vec![([0.0; 3], [0.0; 3]); plan.ntri];
+    let mut strict = None;
     let (mut clamped, mut too_big, mut dev, mut spacing, mut miss) = (0i64, 0i64, 0.0f64, 1e9f64, 0.0f64);
     let (mut ylo, mut yhi) = (1e9f64, -1e9f64);
     let (mut bb, mut dd, mut d0) = (Vec::new(), Vec::new(), Vec::new());
@@ -453,19 +477,32 @@ pub fn mesh_loop_given<S: TileSink>(h: &HeightSampler<'_>, cm: &ControlMesh, opt
     }
     // the sculpt quads (S3D): each texel along its direction onto the solid's zero set (jc3_core::solid::solve)
     if cm.solid.iter().any(|&b| b) {
-        let s = h.solid.ok_or_else(|| SurfaceError::Unsupported("sculpt quads without a solid".into()))?;
-        let mut based: Vec<(usize, Vec<V3>, Vec<V3>)> = Vec::new();
-        for k in 0..nq {
-            if !cm.is_solid(k) {
-                continue;
-            }
-            let q = &cm.quads[k];
-            let tile = &tiles[&(q.tile as usize)];
-            let dirs = [vert_dir(&cm.verts[q.v[0] as usize]), vert_dir(&cm.verts[q.v[1] as usize]), vert_dir(&cm.verts[q.v[2] as usize]), vert_dir(&cm.verts[q.v[3] as usize])];
-            base_dirs(tile, &corners[k], &dirs, &mut bb, &mut dd);
-            let wb: Vec<V3> = bb.iter().map(|b| [b[0] + ox, b[1], b[2] + oz]).collect();
-            pre[k] = Some(jc3_core::solid::solve(s, h, &wb, &dd));
-            based.push((k, bb.clone(), dd.clone()));
+        let world = h.solid.ok_or_else(|| SurfaceError::Unsupported("sculpt quads without a solid".into()))?;
+        // LOD 11 and 12: solved in the shrunk world, every reach and limit is a LOD 9 patch's there (`jc3_core::solid::scale`)
+        let small = jc3_core::solid::Shrunk { solid: world, f: scale };
+        let view = h.shrunk(scale, Some(&small));
+        let (h, s): (&HeightSampler<'_>, &dyn jc3_core::solid::Solid) = if scale == 1.0 { (h, world) } else { (&view, &small) };
+        let less = |p: V3| p.map(|c| c / scale);
+        // (all quads at once: each is its own search for the surface, and most of a sculpted patch's time)
+        type Solved = (Vec<f64>, Vec<V3>, Vec<f64>);
+        let solved: Vec<(usize, Vec<V3>, Vec<V3>, Solved)> = (0..nq)
+            .into_par_iter()
+            .filter(|&k| cm.is_solid(k))
+            .map(|k| {
+                let q = &cm.quads[k];
+                let tile = &tiles[&(q.tile as usize)];
+                    let dirs = [vert_dir(&cm.verts[q.v[0] as usize]), vert_dir(&cm.verts[q.v[1] as usize]), vert_dir(&cm.verts[q.v[2] as usize]), vert_dir(&cm.verts[q.v[3] as usize])];
+                let (mut b, mut d) = (Vec::new(), Vec::new());
+                base_dirs(tile, &corners[k].map(less), &dirs, &mut b, &mut d);
+                let wb: Vec<V3> = b.iter().map(|b| [b[0] + ox / scale, b[1], b[2] + oz / scale]).collect();
+                let got = jc3_core::solid::solve(s, h, &wb, &d);
+                (k, b, d, got)
+            })
+            .collect();
+        let mut based: Vec<(usize, Vec<V3>, Vec<V3>)> = Vec::with_capacity(solved.len());
+        for (k, b, d, got) in solved {
+            pre[k] = Some(got);
+            based.push((k, b, d));
         }
         // their shared edges: no slit between tiles of different size, the same texels on a patch border (`seams`, as the live converter does)
         let mut at = based.iter().map(|x| x.0).peekable();
@@ -478,9 +515,19 @@ pub fn mesh_loop_given<S: TileSink>(h: &HeightSampler<'_>, cm: &ControlMesh, opt
             at.next();
             let (_, b, dv) = bi.next().expect("based");
             let (d, n, r) = p.as_mut().expect("solved");
-            sqs.push(crate::seams::SolvedQuad { cs: corners[k], tile: cm.quads[k].tile as usize, b, dv, d, n, r });
+            sqs.push(crate::seams::SolvedQuad { cs: corners[k].map(less), tile: cm.quads[k].tile as usize, b, dv, d, n, r });
         }
-        crate::seams::conform_sculpt_edges(cm.size, &mut sqs);
+        crate::seams::conform_sculpt_edges(cm.size / scale, &mut sqs);
+        let share = far_share(s, h, [ox / scale, oz / scale], &sqs);
+        if opts.solid_share && share > jc3_core::solid::FAR_SHARE {
+            return guard(Guard::SolidShare, format!("{name}: {:.1} % of the sculpt texels more than {} m off their surface (> {} %)", share * 100.0, jc3_core::solid::FAR * scale, jc3_core::solid::FAR_SHARE * 100.0));
+        }
+        if scale != 1.0 {
+            for (k, _, _) in &based {
+                let (d, _, r) = pre[*k].as_mut().expect("solved");
+                d.iter_mut().chain(r).for_each(|v| *v *= scale);
+            }
+        }
     }
 
     for gq in &plan.groups {
@@ -565,7 +612,7 @@ pub fn mesh_loop_given<S: TileSink>(h: &HeightSampler<'_>, cm: &ControlMesh, opt
                         let idx = t * pl + s;
                         let m = p.2[idx] + (dfinal[idx] - d0[idx]).abs() * norm3(dd[idx]);
                         // a sculpt texel its direction cannot bring onto the solid stays on its control quad: approximate up to solid::APPROX, a miss past it
-                        let m = if cm.is_solid(k) && p.2[idx] <= jc3_core::solid::APPROX { (dfinal[idx] - d0[idx]).abs() * norm3(dd[idx]) } else { m };
+                        let m = if cm.is_solid(k) && p.2[idx] <= jc3_core::solid::APPROX * scale { (dfinal[idx] - d0[idx]).abs() * norm3(dd[idx]) } else { m };
                         if m > 1.0 && std::env::var_os("JC3_S3D_DEBUG").is_some() {
                             eprintln!("{name}: quad {k} solid {} tile {tl} texel ({s},{t}) miss {m:.2} resid {:.2} d0 {:.2} dfinal {:.2} corners {:?} base {:?} dir {:?}", cm.is_solid(k), p.2[idx], d0[idx], dfinal[idx], cs, bb[idx], dd[idx]);
                         }
@@ -638,10 +685,15 @@ pub fn mesh_loop_given<S: TileSink>(h: &HeightSampler<'_>, cm: &ControlMesh, opt
             if need > CODE_MAX {
                 return guard(Guard::SphereCodeMax, format!("{name}: a {tl}-texel quad needs sphere code {need} (> {CODE_MAX}, the 4-bit maximum)"));
             }
-            if need > top && (!opts.sphere_strict || opts.relax || sloped) {
+            if need > top {
                 too_big += 1;
-            } else if need > top {
-                return guard(Guard::SphereCodeVanilla, format!("{name}: a {tl}-texel quad needs sphere code {need} (> {top}, vanilla's largest for that tile)"));
+                if opts.sphere_strict && !sloped && strict.is_none() {
+                    let e = SurfaceError::Guard(Guard::SphereCodeVanilla, format!("{name}: a {tl}-texel quad needs sphere code {need} (> {top}, vanilla's largest for that tile)"));
+                    if !opts.relax {
+                        return Err(e);
+                    }
+                    strict = Some(e.to_string());
+                }
             }
             let word = sphere_word(c, need.max(floor_))?;
             quads_out[k] = QuadOut {
@@ -650,7 +702,7 @@ pub fn mesh_loop_given<S: TileSink>(h: &HeightSampler<'_>, cm: &ControlMesh, opt
             };
         }
     }
-    Ok(LoopOut { quads: quads_out, prims, tri_boxes, disp, normal, tmap, stats: MeshStats { clamped, too_big, dev, spacing, miss, ylo, yhi, fans: 0 } })
+    Ok(LoopOut { quads: quads_out, prims, tri_boxes, disp, normal, tmap, stats: MeshStats { clamped, too_big, dev, spacing, miss, ylo, yhi, fans: 0 }, strict })
 }
 
 /// The buffers and records built from a plan and the loop's results: the vertex records, indices, ids, `Vertices2`, the cull buckets and the `QuadInfos`.
@@ -659,7 +711,7 @@ pub fn assemble_mesh(cm: &ControlMesh, plan: Plan, lo: LoopOut) -> Result<MeshOu
     let name = format!("patch {}_{}_{}", cm.lod, cm.px, cm.pz);
     let nq = cm.quads.len();
     let Plan { aw, ah, order, rank, metrics, groups, ntri_q, tstart, ntri, place, local, gstart, ti, polys: _, fan_info, ext, mut vrefs } = plan;
-    let LoopOut { quads: quads_out, prims, tri_boxes, disp, normal, tmap, mut stats } = lo;
+    let LoopOut { quads: quads_out, prims, tri_boxes, disp, normal, tmap, mut stats, strict: _ } = lo;
     let qbox = |k: usize| {
         let b = quads_out[k].qbox;
         ([b[0] as f64, b[1] as f64, b[2] as f64], [b[3] as f64, b[4] as f64, b[5] as f64])

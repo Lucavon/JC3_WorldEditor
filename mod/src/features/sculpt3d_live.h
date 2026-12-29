@@ -41,7 +41,7 @@ struct PatchMesh {
     // (3 / 5 / 9 / 17) and 1 = a sculpt quad, nrm = the mesher's directions, and the kernel's texel solve (s3d_solve_texels, user = its volume).
     // The sculpt quads' texels are then solved as the build's writer solves them (jc3_core::solid::solve). The solve runs once, inside Submit
     // on the submitting thread (the volume's owner); later re-conversions of the patch reuse its result.
-    using SolveFn = int32_t (*)(void* user, uint64_t n, const double* b, const double* dv, double* d, double* nrm, double* res);
+    using SolveFn = int32_t (*)(void* user, uint64_t n, uint64_t nquads, const uint64_t* off, const double* b, const double* dv, double* d, double* nrm, double* res);
     const uint8_t* quad_tiles = nullptr;   // nquads, or null
     const uint8_t* quad_solid = nullptr;   // nquads, or null
     SolveFn solve = nullptr;
@@ -51,10 +51,12 @@ struct PatchMesh {
     using GroundFn = int32_t (*)(void* user, uint32_t op, uint64_t n, uint64_t ntiles, const uint64_t* tile_off, double ox, double oz, const double* a,
                                  const double* b, double* out);
     GroundFn ground = nullptr;
-    // The file's material texels (world x, z per MaterialDuplex texel and its word): each material texel of the new mesh takes the nearest
-    // one's word, so a swapped patch keeps the ground's look (without them: one material per control vertex, which draws squares). bare:
-    // per vertex 1 = its `mat` is meant (rock in a bore, on a cut wall) and wins there. Null = none.
+    // The file's material texels (per MaterialDuplex texel world x, z; world y, normal y; its word): each material texel of the new mesh takes the
+    // word of the one most like it (near it, at its height, as steep; a cliff only a cliff's), so a swapped patch keeps the ground's look (without
+    // them: one material per control vertex, which draws squares). bare: per vertex sm::kRoofed / kSteep = its `mat` is the rock wanted under a
+    // ceiling / on a steep face the file has no like of. Null = none.
     const double* old_xz = nullptr;
+    const double* old_yn = nullptr;
     const uint32_t* old_word = nullptr;
     uint64_t n_old = 0;
     const uint8_t* bare = nullptr;
@@ -73,6 +75,10 @@ struct SwapStatus {
     uint32_t quads = 0, triangles = 0, vertices = 0;
 };
 
+// Takes the material tables of a build's preview.json (`projections`) for every later conversion: a live patch then keeps at most 4 materials per texel
+// cell, as the build's patches do. False + *err when the file or the converter cannot be read; a file without them changes nothing.
+bool LoadPreview(const std::string& path, std::string* err);
+
 // Converts and queues one patch swap. Returns 0 with *err on a refusal (rules above, patch not loaded, gate off).
 SwapTicket Submit(const PatchMesh& mesh, std::string* err);
 
@@ -90,11 +96,14 @@ struct OwnedPatchMesh {
     std::vector<uint32_t> mat, quads, tris;
     std::vector<uint8_t> quad_tiles, quad_solid;
     std::shared_ptr<SolveMemo> solve;  // the texel solve's result (see PatchMesh::solve), null = none
-    std::shared_ptr<const std::vector<double>> old_xz;  // PatchMesh::old_xz / old_word (shared with the patch's capture), null = none
+    std::shared_ptr<const std::vector<double>> old_xz, old_yn;  // PatchMesh::old_xz / old_yn / old_word (shared with the patch's capture), null = none
     std::shared_ptr<const std::vector<uint32_t>> old_word;
     std::vector<uint8_t> bare;
 };
 bool ReadPatch(int lod, int px, int pz, OwnedPatchMesh* out, std::string* err);
+
+// Does the game show (or keep, for its next stream-in) a mesh from Submit for the patch, and not its file or a finished patch (`s3d bake`)?
+bool ShowsLiveMesh(int lod, int px, int pz);
 
 // Pipe / editor link: `s3d swap FILE` (an S3M1 mesh file, tools/re/s3d_mesh.py), `s3d status [TICKET]`, `s3d read LOD PX PZ FILE`,
 // `s3d revert LOD PX PZ` (re-stream the patch from its file), `s3d stats`.

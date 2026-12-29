@@ -219,7 +219,7 @@ func test_store() -> void:
 	st.append(add)
 	check(st.cells()[Vector2i(6, 6)] == (Sculpt3dStore.DIGS | Sculpt3dStore.ADDS) and st.cells()[Vector2i(8, 8)] == Sculpt3dStore.DIGS, "an extrude over it makes the cell mixed, elsewhere it stays a dig")
 	st.pop(add)
-	check(Sculpt3dStore.class_of("smooth") == Sculpt3dStore.SHAPES and Sculpt3dStore.class_of("tunnel") == Sculpt3dStore.DIGS and Sculpt3dStore.class_of("inflate") == Sculpt3dStore.ADDS, "tool classes")
+	check(Sculpt3dStore.class_of("smooth") == Sculpt3dStore.SHAPES and Sculpt3dStore.class_of("tunnel") == Sculpt3dStore.DIGS and Sculpt3dStore.class_of("inflate") == Sculpt3dStore.ADDS and Sculpt3dStore.class_of("extrude") == Sculpt3dStore.ADDS, "tool classes")
 	check(st.bounds().position == Vector2(96, 96) and st.bounds().end == Vector2(144, 144), "bounds follow the cells: %s" % str(st.bounds()))
 	check(is_equal_approx(st.area_m2(), st.cells().size() * 256.0), "area = cells x 256 m2")
 	var perim := 0
@@ -469,43 +469,25 @@ func test_stroke_flow() -> void:
 	done(r)
 
 
-class FakeWorker:
-	extends RefCounted
-	var reqs: Array = []
-	var reply := {"ok": true}
-
-	func request(req: Dictionary, cb: Callable) -> void:
-		reqs.append(req)
-		cb.call(reply)
-
-
-## 2026-11-22: a stroke whose patch the build's writer refuses (a pulled spire) is taken back at once, not left for the build to stop at.
+## 2026-11-22: a stroke whose patch the build's writer refuses (a pulled spire) is taken back at once, not left for the build to stop at. LiveBake makes the
+## patches with that writer and hands its refusals over.
 func test_stroke_check() -> void:
 	print("A stroke the patch writer refuses is taken back")
-	var lt := SpyTerrain.new()
-	var w := FakeWorker.new()
-	lt.worker = w
-	var r := make_rig("", lt)
-	var rel := "build/s3d/e/test/check_build"
-	var bdir := BuildRunner.workspace().path_join(rel)
-	DirAccess.make_dir_recursive_absolute(bdir.path_join("work/terrain"))
-	var f := FileAccess.open(bdir.path_join("work/terrain/gen_0.args.json"), FileAccess.WRITE)
-	f.store_string("[]")
-	f.close()
-	r.ctx.doc.meta["project"] = {"build": {"out": rel}}
+	var r := make_rig()
 	r.link.emit_event(stroke_ev(1, "add", 100, 100, 140, 130))
-	check(w.reqs.size() == 1 and w.reqs[0]["op"] == "s3d" and int(w.reqs[0]["since"]) == 0 and str(w.reqs[0]["build"]) == bdir,
-		"a stroke: the patches it reaches go through the build's own writer (the worker's s3d op): %s" % str(w.reqs))
 	var st: Sculpt3dStore = r.ctx.doc.sculpt3d["L"]
-	check(st.count() == 1, "the writer took it: the stroke stays")
-	w.reply = {"ok": false, "error": "RuntimeError: patch 9_33_54: texels 4.48 m off their surface (after 1 simpler meshes were refused too)"}
 	r.link.emit_event(stroke_ev(2, "grab", 100, 100, 140, 130))
-	check(st.count() == 1 and r.svc.strokes_refused == 1, "a refused stroke is undone (it was the newest step)")
+	var spiky := "patch 9_33_54: texels 4.48 m off their surface (after 1 simpler meshes were refused too)"
+	r.svc.on_patches_refused([{"lod": 9, "x": 60, "z": 60, "box": [14000, 14000, 14512, 14512], "why": spiky}])
+	check(st.count() == 2 and r.svc.strokes_refused == 0, "a patch no stroke reaches takes nothing back")
+	r.svc.on_patches_refused([{"lod": 9, "x": 33, "z": 54, "box": [0, 0, 512, 512], "why": spiky}, {"lod": 10, "x": 16, "z": 27, "box": [0, 0, 1024, 1024], "why": spiky}])
+	check(st.count() == 1 and r.svc.strokes_refused == 1, "a refused stroke is undone (it was the newest step), once for all its patches: %d left" % st.count())
 	check(not r.link.lines_with("s3d undo 2").is_empty(), "...in the game too: %s" % str(r.link.lines_with("s3d")))
 	check(not r.link.lines_with("s3d note").is_empty() and r.svc.last_error.contains("off their surface"), "the game's HUD and the editor say why: %s" % r.svc.last_error)
-	w.reply = {"ok": false, "error": "RuntimeError: build has no saved terrain pass"}
-	r.link.emit_event(stroke_ev(3, "add", 100, 100, 140, 130))
-	check(st.count() == 2 and r.svc.strokes_refused == 1, "a check that could not run (no build, worker trouble) takes nothing back")
+	r.svc.on_patches_refused([{"lod": 9, "x": 33, "z": 54, "box": [0, 0, 512, 512], "why": "patch 9_33_54: no vanilla file"}])
+	check(st.count() == 1 and r.svc.strokes_refused == 1, "trouble that is not the shape's takes nothing back")
+	r.svc.on_patches_refused([{"lod": 9, "x": 33, "z": 54, "box": [0, 0, 512, 512], "why": spiky}])
+	check(st.count() == 0 and r.svc.strokes_refused == 2 and not r.link.lines_with("s3d undo 1").is_empty(), "still refused without it: the stroke before it goes too (%d left)" % st.count())
 	done(r)
 
 
@@ -530,6 +512,11 @@ func test_baked_load() -> void:
 	f.close()
 	check(r.svc.baked_in_install(text), "the build's log copy = this log and its install is not older: baked")
 	check(not r.svc.baked_in_install(text + "{\"n\":2}\n"), "a stroke the bake does not have: not baked")
+	f = FileAccess.open(copy, FileAccess.WRITE)
+	f.store_string("{\"n\": 0, \"tool\": \"tunnel\", \"road\": \"r1\"}\n" + text + "{\"n\": 9, \"tool\": \"tunnel\", \"road\": \"r2\"}\n")
+	f.close()
+	check(r.svc.baked_in_install(text), "the build adds the strokes of the roads (tunnels before the log, beds behind it): baked")
+	check(not r.svc.baked_in_install(""), "...and those alone are not an empty log's bake: a removed stroke loads again")
 	r.svc.resync()
 	check(not r.link.lines_with("s3d load --baked").is_empty(), "the connect's load says --baked: %s" % str(r.link.lines_with("s3d load")))
 	OS.delay_msec(1100)  # (file times have whole seconds)
@@ -887,6 +874,7 @@ func test_connect() -> void:
 	r.link.emit_event(stroke_ev(1, "dig", 100, 100, 140, 130))
 	r.link.lines.clear()
 	r.svc._on_link_state(GameLink.CONNECTED)
+	check(r.link.lines.find(r.link.lines_with("s3d set tool=dig")[0]) < r.link.lines.find(r.link.lines_with("s3d load")[0]), "the remembered tool goes out before the ground and the strokes (they take seconds)")
 	check(r.link.lines_with("s3d load").size() == 1 and r.link.lines_with("s3d state").size() == 1 and r.link.lines_with("s3d set tool=dig").size() == 1,
 		"a connect sends the log and the tool row and asks whether the game is sculpting: %s" % str(r.link.lines))
 	check(r.link.held == [1], "the game replays the log")

@@ -1,7 +1,9 @@
 // Editor link TCP server (see editor_link_server.h). Game-independent: the game wiring is in editor_link.cpp.
 //
 // One listener thread accepts on 127.0.0.1; every session gets its own thread that reads lines with select() (30 ms
-// tick: enabled check, watch + pushed events) and answers on the same thread, so a session's replies and events never interleave.
+// tick: enabled check, watch + pushed events) and answers on the same thread. Commands that wait for the sculpt kernel (it replays the
+// whole stroke log: seconds) run on the session's second thread, its ground lane (class GroundLane), so that the events, the pose and the
+// commands of the user's hands go on meanwhile. Whole lines only: a mutex per session keeps replies and events apart.
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -10,8 +12,10 @@
 #include <Windows.h>
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -65,6 +69,9 @@ std::vector<std::string> Words(const std::string& line) {
 
 struct Session {
     int id = 0;
+    SOCKET c = INVALID_SOCKET;
+    std::mutex send;      // one line at a time: the session's thread and its ground lane both answer
+    bool closed = false;  // (send) the socket is gone: the lane still finishes what was asked, without a reply
     unsigned long long eventSeq = 0;  // last event sent
     std::string name;
     bool hello = false, quiet = false;
@@ -110,6 +117,12 @@ std::string Command(Session* s, std::string line) {
     return has_id ? WithId(reply, id) : reply;
 }
 
+// One line to the session's client, from either of its threads. False when the socket failed.
+bool Reply(Session* s, const std::string& line) {
+    std::lock_guard<std::mutex> lock(s->send);
+    return !s->closed && SendAll(s->c, line);
+}
+
 // Status reply -> pose event ({"ok":true,... -> {"ev":"pose",...).
 std::string PoseEvent() {
     std::string r = g_opt.dispatch("status", true);
@@ -119,7 +132,7 @@ std::string PoseEvent() {
 }
 
 // Sends the events this session has not seen. False when the socket failed.
-bool SendEvents(SOCKET c, Session* s) {
+bool SendEvents(Session* s) {
     std::vector<std::string> out;
     {
         std::lock_guard<std::mutex> lock(g_eventLock);
@@ -128,10 +141,71 @@ bool SendEvents(SOCKET c, Session* s) {
         }
     }
     for (const std::string& e : out) {
-        if (!SendAll(c, e)) return false;
+        if (!Reply(s, e)) return false;
     }
     return true;
 }
+
+thread_local const Session* tl_session = nullptr;  // the session this thread serves (CurrentCaller)
+
+// The session's second thread. Without it one `s3d ground_region` (5.8 s with 76 strokes) held back every event of the session: the end of
+// a road point's drag reached the editor only after it, and nothing the user did in the game or the editor had an effect until then.
+// Started by the first kernel command that has an #ID (its reply is matched by id, not by order) and kept until the session ends. While it
+// has work, whatever could depend on the ground waits its turn behind it, in the order sent (GroundLaneTakes); the rest passes.
+class GroundLane {
+public:
+    explicit GroundLane(Session* s) : s_(s) {}
+    ~GroundLane() { Finish(); }
+    bool Busy() {
+        std::lock_guard<std::mutex> lock(m_);
+        return working_ || !todo_.empty();
+    }
+    void Push(const std::string& line) {
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            todo_.push_back(line);
+        }
+        if (!t_.joinable()) t_ = std::thread([this] { Run(); });
+        cv_.notify_all();
+    }
+    // Runs what is left and ends the thread.
+    void Finish() {
+        if (!t_.joinable()) return;
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            stop_ = true;
+        }
+        cv_.notify_all();
+        t_.join();
+        stop_ = false;
+    }
+
+private:
+    void Run() {
+        tl_session = s_;
+        std::unique_lock<std::mutex> l(m_);
+        for (;;) {
+            cv_.wait(l, [this] { return stop_ || !todo_.empty(); });
+            if (todo_.empty()) return;
+            const std::string line = todo_.front();
+            todo_.pop_front();
+            working_ = true;
+            l.unlock();
+            const std::string reply = Command(s_, line);
+            l.lock();
+            working_ = false;  // before the reply: what the client sends after it finds the lane free
+            l.unlock();
+            Reply(s_, reply);
+            l.lock();
+        }
+    }
+    Session* s_;
+    std::mutex m_;
+    std::condition_variable cv_;
+    std::deque<std::string> todo_;
+    bool working_ = false, stop_ = false;
+    std::thread t_;
+};
 
 void Forget(SOCKET c) {
     std::lock_guard<std::mutex> lock(g_socketsLock);
@@ -144,12 +218,12 @@ void Forget(SOCKET c) {
     }
 }
 
-thread_local const Session* tl_session = nullptr;  // the session this thread serves (CurrentCaller)
-
 void Serve(SOCKET c) {
     Session s;
     s.id = g_nextSession++;
+    s.c = c;
     tl_session = &s;
+    GroundLane lane(&s);
     std::string buf;
     char chunk[4096];
     const char* why = "closed by client";
@@ -159,11 +233,11 @@ void Serve(SOCKET c) {
             break;
         }
         int wait = kEventTickMs;
-        if (s.hello && !SendEvents(c, &s)) break;
+        if (s.hello && !SendEvents(&s)) break;
         const ULONGLONG now = GetTickCount64();
         if (s.watchMs) {
             if (now >= s.nextWatch) {
-                if (!SendAll(c, PoseEvent())) break;
+                if (!Reply(&s, PoseEvent())) break;
                 s.nextWatch += s.watchMs;
                 if (s.nextWatch < now) s.nextWatch = now + s.watchMs;  // fell behind: don't burst
             }
@@ -198,13 +272,18 @@ void Serve(SOCKET c) {
                 char b[96];
                 snprintf(b, sizeof b, "{\"ok\":true,\"proto\":1,\"session\":%d", s.id);
                 std::string extra = g_opt.hello_extra ? g_opt.hello_extra() : "";
-                if (!SendAll(c, b + (extra.empty() ? "" : "," + extra) + "}")) open = false;
+                if (!Reply(&s, b + (extra.empty() ? "" : "," + extra) + "}")) open = false;
                 LOG("editor_link: session %d hello from '%s'%s", s.id, s.name.c_str(), s.quiet ? " (quiet)" : "");
                 continue;
             }
-            const std::string reply = Command(&s, line);
-            if (!SendAll(c, reply)) open = false;
-            if (Words(line).size() == 1 && Words(line)[0] == "bye") {
+            const bool bye = Words(line).size() == 1 && Words(line)[0] == "bye";
+            if (bye) lane.Finish();
+            if (GroundLaneTakes(line, lane.Busy())) {
+                lane.Push(line);
+                continue;
+            }
+            if (!Reply(&s, Command(&s, line))) open = false;
+            if (bye) {
                 why = "bye";
                 open = false;
             }
@@ -231,7 +310,12 @@ void Serve(SOCKET c) {
         g_opt.on_ld_owner_lost();
     }
     Forget(c);
-    closesocket(c);
+    {
+        std::lock_guard<std::mutex> lock(s.send);
+        s.closed = true;
+        closesocket(c);
+    }
+    lane.Finish();  // what was asked for before the end still happens (after the camera went back: that does not wait for it)
     --g_clients;
 }
 
@@ -283,6 +367,26 @@ bool TakeId(std::string* line, long long* id) {
     line->erase(0, static_cast<size_t>(end - line->c_str()));
     while (!line->empty() && (*line)[0] == ' ') line->erase(0, 1);
     return true;
+}
+
+bool GroundLaneTakes(const std::string& line, bool busy) {
+    std::string l = line;
+    long long id = 0;
+    const bool has_id = TakeId(&l, &id);
+    const std::vector<std::string> w = Words(l);
+    auto in = [](const std::string& x, std::initializer_list<const char*> of) {
+        for (const char* o : of) {
+            if (x == o) return true;
+        }
+        return false;
+    };
+    if (!busy)  // the commands that wait for the kernel's worker (sculpt3d_tool WorkerCall) or for finished patches (sculpt3d_live)
+        return has_id && w.size() >= 2 && w[0] == "s3d" &&
+               in(w[1], {"load", "apply", "preview", "ground", "ground_region", "clear", "undo", "redo", "bake", "revert"});
+    // Busy: only what neither reads nor changes the ground passes (the camera, the selection, roads, objects that are there); `lo` waits, as
+    // new objects count on the `world locadd` before them. Without an id the client counts on the order of the replies.
+    return !has_id || w.empty() ||
+           !in(w[0], {"ping", "status", "watch", "cam", "editor", "ld", "sel", "gizmo", "marker", "pick", "obj", "house", "rl"});
 }
 
 std::string CurrentCaller() {

@@ -15,8 +15,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WS = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(WS, "tools", "re"))
 sys.path.insert(0, HERE)
 import heightmap_tools as ht  # noqa: E402
+import worldlayout  # noqa: E402
 
 WORLD = {"size": 65536, "origin": [-27648, -39936]}
 ORIGIN = [-15360, -19456]     # three cells east and five south of Europe's corner: on Europe's 4096 m grid, off the vanilla one (heightsrc.grids counts the cell from the project's world corner since VERSION 2)
@@ -52,6 +54,7 @@ class Base(unittest.TestCase):
         os.makedirs(os.path.join(WS, "build", "road_check"), exist_ok=True)
         self.tmp = tempfile.mkdtemp(prefix="ht_test_", dir=os.path.join(WS, "build", "road_check"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(worldlayout.configure)      # the project's bigger world is set for the whole process
 
 
 class Resample(unittest.TestCase):

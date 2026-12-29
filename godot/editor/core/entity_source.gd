@@ -39,7 +39,7 @@ func get_value(name: String):
 	var def := Schemas.prop_def(Schemas.kind_of(e), name)
 	if def.get("optional", false):
 		return v
-	return Schemas.default_value(def)
+	return Schemas.value_when_unset(schema(), get_value, def)
 
 
 func set_value(name: String, value) -> Command:

@@ -1,19 +1,20 @@
 //! The C ABI of jc3_patchmesh.dll (header: mod/src/features/sculpt3d_live.cpp's `PmIn` / `PmOut`, kept in step by hand; bump `PM_ABI` on any change).
 //! Every entry runs under catch_unwind: a panic comes back as code 1 with its message in `pm_last_error`.
 
-use crate::{convert, MeshIn, PatchArrays, SolveOut, V3, LEAF_MARGIN};
+use crate::{convert, MeshIn, PatchArrays, Projections, SolveOut, V3, LEAF_MARGIN};
 use jc3_core::KernelError;
 use std::ffi::c_void;
 use std::cell::RefCell;
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::{Arc, RwLock};
 
-pub const PM_ABI: u32 = 6;
+pub const PM_ABI: u32 = 9;
 // The C++ mirror asserts the same size (sculpt3d_live_math.h).
-const _: () = assert!(std::mem::size_of::<PmIn>() == 0xf8);
+const _: () = assert!(std::mem::size_of::<PmIn>() == 0x100);
 
-/// The texel solve over the sculpt volume (the kernel's `s3d_solve_texels`, `user` = its volume): `n` texels, `b` / `dv` 3 x n world bases and
-/// directions in; `d` n, `nrm` 3 x n, `res` n out. 0 = ok.
-pub type PmSolveFn = unsafe extern "C" fn(user: *mut c_void, n: u64, b: *const f64, dv: *const f64, d: *mut f64, nrm: *mut f64, res: *mut f64) -> i32;
+/// The texel solve over the sculpt volume (the kernel's `s3d_solve_texels`, `user` = its volume): `n` texels of `nquads` quads (`off` = nquads + 1
+/// offsets into them), `b` / `dv` 3 x n world bases and directions in; `d` n, `nrm` 3 x n, `res` n out. 0 = ok.
+pub type PmSolveFn = unsafe extern "C" fn(user: *mut c_void, n: u64, nquads: u64, off: *const u64, b: *const f64, dv: *const f64, d: *mut f64, nrm: *mut f64, res: *mut f64) -> i32;
 
 /// The ground quads' texels over the same kernel sampler (the kernel's `s3d_ground_texels`, `user` = `solve_user`; see `GroundTexels`).
 /// op 0 = displace: `a` / `b` = 3 x n patch-local bases / directions, `tile_off` = ntiles + 1 offsets, `out` = d (n).
@@ -51,6 +52,9 @@ impl crate::GroundTexels for CGround {
         Ok((rc == 0).then(|| c.iter().map(|&x| x as u32).collect()))
     }
 }
+
+/// ABI 9: the build's projection tables (`pm_preview`), for every conversion after it.
+static PROJECTIONS: RwLock<Option<Arc<Projections>>> = RwLock::new(None);
 
 thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
@@ -96,6 +100,8 @@ pub struct PmIn {
     pub old_word: *const u32,
     pub n_old: u64,
     pub bare: *const u8,
+    /// ABI 8: `MeshIn::old_yn` (2 x n_old world y and normal y, with `old_xz`).
+    pub old_yn: *const f64,
 }
 
 /// Pointers stay valid until `pm_free`. Element layouts: see `PatchArrays`.
@@ -188,20 +194,22 @@ pub unsafe extern "C" fn pm_convert(inp: *const PmIn, out: *mut *mut PmOut) -> i
         if i.abi != PM_ABI {
             return Err((4, format!("ABI {} != {}", i.abi, PM_ABI)));
         }
+        let projections = PROJECTIONS.read().unwrap_or_else(|e| e.into_inner()).clone();
         let nv = i.nverts as usize;
         let (fun, user) = (i.solve_fn, i.solve_user);
-        let solve_c = move |b: &[V3], dv: &[V3]| -> Result<SolveOut, KernelError> {
+        let solve_c = move |off: &[u64], b: &[V3], dv: &[V3]| -> Result<SolveOut, KernelError> {
             let f = fun.expect("solve_fn");
             let n = b.len();
             let (mut d, mut nrm, mut res) = (vec![0.0f64; n], vec![[0.0f64; 3]; n], vec![0.0f64; n]);
             // V3 = [f64; 3]: a slice of them is 3 x n contiguous doubles
-            let rc = f(user, n as u64, b.as_ptr() as *const f64, dv.as_ptr() as *const f64, d.as_mut_ptr(), nrm.as_mut_ptr() as *mut f64, res.as_mut_ptr());
+            let rc = f(user, n as u64, off.len() as u64 - 1, off.as_ptr(), b.as_ptr() as *const f64, dv.as_ptr() as *const f64, d.as_mut_ptr(), nrm.as_mut_ptr() as *mut f64, res.as_mut_ptr());
             if rc != 0 {
                 return Err(KernelError::Refused(format!("patchmesh: the texel solve failed (code {rc})")));
             }
             Ok((d, nrm, res))
         };
         let cg = i.ground_fn.map(|f| CGround { f, user });
+        let n_old = if i.old_xz.is_null() || i.old_yn.is_null() || i.old_word.is_null() { 0 } else { i.n_old as usize };
         let m = MeshIn {
             lod: i.lod as u8,
             px: i.px,
@@ -224,8 +232,10 @@ pub unsafe extern "C" fn pm_convert(inp: *const PmIn, out: *mut *mut PmOut) -> i
             quad_solid: slice(i.quad_solid, if i.quad_solid.is_null() { 0 } else { i.nquads as usize }),
             solve: if i.solve_fn.is_some() { Some(&solve_c) } else { None },
             ground: cg.as_ref().map(|g| g as &dyn crate::GroundTexels),
-            old_xz: slice(i.old_xz, if i.old_xz.is_null() || i.old_word.is_null() { 0 } else { 2 * i.n_old as usize }),
-            old_word: slice(i.old_word, if i.old_xz.is_null() || i.old_word.is_null() { 0 } else { i.n_old as usize }),
+            old_xz: slice(i.old_xz, 2 * n_old),
+            old_yn: slice(i.old_yn, 2 * n_old),
+            projections: projections.as_deref(),
+            old_word: slice(i.old_word, n_old),
             bare: slice(i.bare, if i.bare.is_null() { 0 } else { nv }),
         };
         let a = convert(&m).map_err(|e| (e.code(), format!("{e:?}")))?;
@@ -333,6 +343,38 @@ pub unsafe extern "C" fn pm_last_error(buf: *mut u8, len: u32) -> u32 {
         }
         s.len() as u32
     })
+}
+
+/// Take the material projections of a build's `preview.json` (UTF-8 path, NUL-terminated): from now on every converted patch keeps at most 4 materials per
+/// texel cell, as the build's patches do. 0 ok (a file of an older version without them: the last ones stay), else as `pm_convert`.
+///
+/// # Safety
+/// `path` is a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn pm_preview(path: *const std::ffi::c_char) -> i32 {
+    if path.is_null() {
+        set_error("null argument".into());
+        return 3;
+    }
+    let r = panic::catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
+        let p = std::ffi::CStr::from_ptr(path).to_str().map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?;
+        if let Some(t) = Projections::of_preview(&text).map_err(|e| e.to_string())? {
+            *PROJECTIONS.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(t));
+        }
+        Ok(())
+    }));
+    match r {
+        Ok(Ok(())) => 0,
+        Ok(Err(m)) => {
+            set_error(m);
+            3
+        }
+        Err(_) => {
+            set_error("panic: pm_preview".into());
+            1
+        }
+    }
 }
 
 #[no_mangle]

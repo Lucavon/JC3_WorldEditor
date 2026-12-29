@@ -195,10 +195,11 @@ func open_at(anchor: Control) -> void:
 	refresh()
 	var at := Vector2.ZERO
 	if anchor != null and anchor.is_visible_in_tree() and anchor.get_global_rect().position.x > -1000.0:  # (a parked "»" item sits far left)
-		at = anchor.get_screen_position() + Vector2(0, anchor.size.y)
+		at = anchor.get_screen_transform() * Vector2(0, anchor.size.y)
 	elif get_parent() != null:
-		at = (get_parent() as Node).get_viewport().get_mouse_position()
-	var w := get_contents_minimum_size().x
+		var vp := (get_parent() as Node).get_viewport()
+		at = vp.get_popup_base_transform() * vp.get_mouse_position()
+	var w := get_contents_minimum_size().x * content_scale_factor
 	var host: Node = anchor if anchor != null else get_parent()
 	var win: Window = host.get_window() if host != null else null
 	if win != null and DisplayServer.get_name() != "headless":  # keep it inside the editor window (screen coordinates, like `at`)

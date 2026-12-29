@@ -68,15 +68,22 @@ std::string Handle(const std::vector<std::string>& args);
 //   lo stats                    {"loaders_live","loading","loaders_created","loaders_deleted","loads_failed","objects_added",
 //                               "objects_removed","objects_alive","create_faults","kept_unreleased","private_bytes",
 //                               "working_set"}: the 20x load / delete leak check.
-//   lo add ... [inst] [keep] [replace] [tag=TEXT]   (LO-3 / LO-4)
+//   lo add ... [inst] [keep] [replace] [each] [tag=TEXT]   (LO-3 / LO-4)
 //                               inst: a fresh user-data word for this add (GetNextUniqueObjectUserData + FixProperties, as the
 //                               engine does per spawn): one bundle, any number of instances, every one with its own keys (ids
 //                               the bundle writes with user data 0 keep it: tools/editor/live_ee.py --ids instance marks them).
 //                               keep: registered (below). replace: live objects that hold the bundle's ids are removed first
-//                               (a bundle written with the build's ids). tag: a name for the entry (the editor's entity id).
+//                               (a bundle written with the build's ids), and so are the older registry entries and kept road edits
+//                               (`rl set`) of those ids: sending the same bundle again changes nothing. each (with keep, not inst):
+//                               one registry entry per root object ("regs" instead of "reg"), so a later `lo rm` / `lo add ...
+//                               replace` of one of them leaves the others kept: the pieces of a road drawn live share one bundle.
+//                               tag: a name for the entry (the editor's entity id).
 //                               With keep and a full own title that is not loaded (or still loading): registered only, reply
 //                               {"ok","pending":true,"keys"} (the objects come when it is loaded). The reply has "ud" and "reg".
-//   lo rm KEY | tag=TEXT        also drops the registry entries of KEY / TAG (KEY not alive but registered: forgotten, ok).
+//   lo rm KEY [KEY ...] | tag=TEXT [handover]   also drops the registry entries of KEY / TAG (KEY not alive but registered: forgotten, ok) and
+//                               their kept road edits. Several KEYs go in one job (one frame): {"ok" (every one),"removed",
+//                               "results":[a reply per KEY]}. The asphalt of a road among them goes too (live_roads::RoadsGone), but not with
+//                               `handover`: the settle's, where the installed files bring the same roads right after.
 //   lo forget all|KEY|LOCATION|tag=TEXT   registry entries dropped; their objects stay until their location unloads.
 //   lo clear                    every registered add removed from the game and forgotten.
 // Registry (LO-4): a kept add is created again (same keys, same pose, the word stays reserved) each time its location is loaded
@@ -89,6 +96,9 @@ std::string HandleLo(const std::vector<std::string>& args);
 
 // location_reload.cpp: `reload locations` flagged `title` (its files are reloaded): registry entries of it are forgotten.
 void OnReloadFlagged(const char* title);
+
+// Is a location being loaded or unloaded? Game thread, the location update.
+bool Streaming();
 // live_objects.cpp: a live `obj move` of object `key` to world `m`: a registry entry whose first root it is keeps that pose.
 void NoteMoved(uint64_t key, const float m[16]);
 

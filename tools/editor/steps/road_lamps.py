@@ -5,7 +5,6 @@ and is its own step so a road edit rebuilds the lamps' location only, never the 
 import json
 import os
 import re
-import shutil
 
 import numpy as np
 
@@ -137,10 +136,7 @@ def rows_of(b, ground=None, positions=False):
 
 def plan(b):
     cx, cz = b.cell
-    if not lamp_roads(b):                         # no lamps: no step and no old output (a stage left by an earlier build must not ship)
-        shutil.rmtree(b.stage(NAME), ignore_errors=True)
-        if os.path.exists(b.d(NAME, "stamp.json")):
-            os.remove(b.d(NAME, "stamp.json"))
+    if not lamp_roads(b):                         # no lamps: no step
         return
     H = heightmap.H(b)
     import terrain_gen
@@ -160,9 +156,6 @@ def plan(b):
                 road, r["candidates"], ", ".join("%s %d" % kv for kv in sorted(r["dropped"].items())))
             context.issue("warning", NAME, msg, entity=road)
     if not rows:                                  # every lamp was dropped: nothing to write
-        shutil.rmtree(b.stage(NAME), ignore_errors=True)
-        if os.path.exists(b.d(NAME, "stamp.json")):
-            os.remove(b.d(NAME, "stamp.json"))
         return
     prev = b.index_base
     spec = {"name": name, "folder": b.folder, "index": b.index, "heightmap": H, "cell": [cx, cz], "objects": rows}

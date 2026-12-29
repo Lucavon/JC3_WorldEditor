@@ -9,13 +9,14 @@
 //! is the 8,192-quad limit (`MESH_GUARDS` "quads >"), which sends the patch down `write_patch_ladder` in Python. The set of leaves has no order in Python; see `adaptive.rs`.
 
 pub mod fold;
-pub mod lod10;
+pub mod far;
 pub mod patch;
 pub mod sculpt;
 pub mod stitch;
 mod adaptive;
 mod consts;
 mod error;
+mod high_frame;
 mod lattice;
 mod rim;
 mod uniform;
@@ -24,10 +25,11 @@ pub use adaptive::{heightfield_mesh, patch_rim_cuts, Diagonal, Directions, MeshO
 pub use consts::*;
 pub use error::{Guard, MesherError};
 pub use lattice::{code_of, corners, dequant, deviation, max_dev, plane_at, quad_bad, yraw, Lat};
+pub use high_frame::{reach as high_reach, rock_reach};
 pub use rim::{cut, rim_cuts, CutCtx, Rims};
 pub use patch::{atlas_refused, patch_mesh, step_aims};
 pub use uniform::uniform_mesh;
-pub use lod10::lod10_children_mesh;
+pub use far::{far_mesh, shrinks, Shrink};
 
 #[cfg(test)]
 mod tests {

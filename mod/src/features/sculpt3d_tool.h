@@ -1,6 +1,6 @@
 #pragma once
 // In-game 3D sculpt tool (S3D-G; docs/work-plans/sculpt3d.md, docs/sculpt3d.md "In the game"): a sculpt mode on top of level design
-// mode. A tool column (add, dig, smooth, flatten, inflate, pinch, grab, noise, tunnel, optimize + falloff) at the left edge, a toggle
+// mode. A tool column (add, dig, smooth, flatten, inflate, pinch, grab, noise, tunnel, optimize, paint + falloff) at the left edge, a toggle
 // next to the LD icon bar, a brush wireframe under the cursor (fly mode: the crosshair), wheel = radius, Shift+wheel = strength, Ctrl =
 // the tool's inverse, Ctrl+Z / Ctrl+Y = undo / redo. While the left button is held a worker thread samples the hit at ~30 Hz, runs the
 // S3D-K kernel (s3d_* C ABI, loaded at first use) on the dabs, extracts the touched LOD 9 patches and hands them to S3D-ENG's
@@ -13,8 +13,10 @@
 //   s3d apply PATH             append the records of a jsonl (redo, clear records)
 //   s3d undo [N] / s3d redo    N = the editor names the newest stroke; without N = the local history
 //   s3d state                  status JSON (tool, brush, hover hit, stroke, history, kernel, last swap, frame times)
-//   s3d stroke U0 V0 U1 V1 [SECONDS] [inv]   scripted stroke: press at (U0,V0), drag to (U1,V1), release (tests)
+//   s3d stroke U0 V0 U1 V1 [SECONDS] [inv] [hold=S] [to=U,V ...] [wheel=N]   scripted stroke: press at (U0,V0), drag to (U1,V1) and on, release (tests)
 //   s3d export PATH            write the local log to PATH
+//   s3d paint ...              the Paint tool's side of the editor link (sculpt3d_paint.h); s3d paint other R S FALLOFF = the brush of the
+//                              tools not chosen now (Paint and the sculpt tools have one each)
 // Gate: [sculpt3d] enabled (ships 0).
 #include <string>
 #include <vector>
