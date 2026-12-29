@@ -379,6 +379,33 @@ class Faults(Breaking, unittest.TestCase):
         dst = self.broken("bad_dmr", self.p10, fn)
         self.caught(dst, self.H10, "DynamicMemoryRequirements")
 
+    # ---- a tree off the ground: named with its place, and marked as a patch that is fine without its trees (the terrain step then leaves them out)
+
+    @unittest.skipIf(os.environ.get("JC3_CHECKER_ROOT"), "the reference's checker does not say so")
+    def test_a_tree_off_the_ground(self):
+        def lift(names, values):
+            t = next(v for n, v in zip(names, values) if n == "InstanceDataPatch" and v["InstanceDataLayers"][0]["Instances"])
+            i = t["InstanceDataLayers"][0]["Instances"][5]
+            i["Y"] = i["Y"] + 4096 // 2
+            ox, oz = tgc.worldlayout.patch_origin(t["PatchX"], t["PatchZ"], 512)
+            self.at = "tree height off ground 0.50 m at (%.0f, %.0f)" % (ox + i["X"] / 128, oz + i["Z"] / 128)
+
+        def both(names, values):
+            lift(names, values)
+            mesh = instance(names, values, "TerrainPatch")["TerrainMesh"][0]
+            q = bytearray(raw_of(mesh["QuadInfos"]))
+            a = QUAD.unpack_from(q, 0)
+            QUAD.pack_into(q, 0, *a[:6], (a[6] & ~255) | ((a[6] & 255) + 128) % 256, a[7])
+            put(mesh, "QuadInfos", "UncompressedQuadInfosSize", q)
+        ok, text = run_checker(self.broken("tree_off", self.p10, lift), self.H10)
+        self.assertFalse(ok)
+        self.assertIn(self.at, text)
+        self.assertTrue(text.rstrip().endswith(tgc.ONLY_GROWN), text)
+        ok, text = run_checker(self.broken("tree_and_sphere", self.p10, both), self.H10)
+        self.assertIn(self.at, text)
+        self.assertIn("sphere", text)
+        self.assertNotIn(tgc.ONLY_GROWN, text, "a mesh fault still stops the build")
+
     # ---- 5. a broken fan quad
 
     def test_fan_centre_off_its_fan(self):

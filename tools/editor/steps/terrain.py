@@ -35,6 +35,7 @@ Cliffs (T6c, kind cliff): each cliff entity folds the LOD 9 surface into an over
 --cliffs); the layer's LOD 9 mesh becomes adaptive (an explicit terrain.mesh uniform is refused), the far LODs, plants and trees see
 the overhang's top. The fold is built and checked (turn radius, overlap, self-intersection) before the generator runs, so a bad
 cliff fails with its name and position. The AI navmesh, horizon and PDA bakes follow the baked heightmap (a warning says so)."""
+import ast
 import hashlib
 import json
 import os
@@ -569,6 +570,38 @@ def gen_check(text, rc, b=None, patch_dir=None):
     return tail(text, 4)
 
 
+GROWN = re.compile(r"^(patch_(\d+)_(\d+)_(\d+)\.streampatch): .*  ERRORS (\[.*\])  ONLY ITS TREES AND PLANTS$", re.M)      # terrain_gen_check.ONLY_GROWN
+
+
+def grown_refused(text):
+    """{patch file: (lod, px, pz, its errors)} when every patch the checker refused is fine without its baked trees and small plants, else {}."""
+    out = {m.group(1): (*(int(v) for v in m.groups()[1:4]), ast.literal_eval(m.group(5))) for m in GROWN.finditer(text)}
+    n = re.search(r"^files with errors: (\d+) of", text, re.M)
+    return out if n and int(n.group(1)) == len(out) else {}
+
+
+def without_grown(gargs, lod, only, report):
+    """The arguments of a terrain_gen run `gargs` again for the patches `only` ("XX_ZZ") of one LOD, without their baked trees and small plants."""
+    a = list(gargs)
+    a[a.index("--lods") + 1], a[a.index("--report") + 1] = str(lod), report
+    if "--only" in a:
+        a[a.index("--only") + 1] = ",".join(only)
+    else:
+        a += ["--only", ",".join(only)]
+    return a + ["--no-trees"]
+
+
+def left_out(lod, px, pz, errors):
+    """The warning for a patch that goes without its trees and small plants: at the place the checker names, else in the patch's middle."""
+    import worldlayout
+    size = 128 << (lod - 7)
+    ox, oz = worldlayout.patch_origin(px, pz, size)
+    at = re.search(r" at \((-?\d+), (-?\d+)\)", " ".join(errors))
+    issue(severity="warning", step="terrain", pos=(float(at.group(1)), float(at.group(2))) if at else (ox + size / 2, oz + size / 2),
+          msg="The %s in this %d x %d m square were left out, because one of them cannot stand here (%s). The painted ground and everything else are in "
+              "the game. Paint something without trees at this spot to get the others back." % ("small plants" if lod == 9 else "distant trees", size, size, "; ".join(errors)))
+
+
 def plan(b):
     cx, cz = b.cell
     ex = heightmap.extent(b)
@@ -634,7 +667,7 @@ def plan(b):
         cache = b.d("terrain", "cache")
         chk = cachekeys.checker_digest()
         trust_sampled = not cachekeys.full_check()
-        todo = []
+        todo, made = [], {}                                      # made: patch file -> the arguments of the run that made it
         sf = b.d("terrain", "style.json")
         wj(sf, st)
         if ps:
@@ -675,6 +708,7 @@ def plan(b):
             wj(b.d("terrain", "gen_%d.args.json" % i), [str(v) for v in gargs[1:]])     # LT-5: the live ground worker re-runs a pass's math
             b.run("terrain", gargs, check=lambda t, rc: gen_check(t, rc, b, P), log="gen_%d" % i)
             for name, r in json.load(open(rp)).items():
+                made[name] = gargs
                 if not (r["hit"] and r["cache"] and ck.marked(r["cache"], chk, sampled=trust_sampled)):
                     todo.append((os.path.join(P, name), r["cache"]))
         if nr:
@@ -690,15 +724,29 @@ def plan(b):
                 print("  terrain: %d of %d patches to check were checked before under another key (same bytes, same inputs, same checker)" % (sum(known.values()), len(todo)), flush=True)
             todo = [(p, e) for p, e in todo if not (e and known.get(e))]
         sampled = cachekeys.check_sampled(len(todo))
-        if todo:
-            lst = b.d("terrain", "check_list.txt")          # the patch list in a file: a 2 x 2-cell island's paths overflow the command line
+
+        def check(paths, log, spare=False):
+            """Runs the checker on `paths`. spare: patches refused for their trees and small plants alone do not stop the build (grown_refused)."""
+            lst = b.d("terrain", log + "_list.txt")         # the patch list in a file: a 2 x 2-cell island's paths overflow the command line
             with open(lst, "w", encoding="utf-8", newline="\n") as f:
-                f.write("".join(p + "\n" for p, _ in todo))
-            text = b.run("terrain", ["terrain_gen_check.py", "--list", lst, "--cell", cx, cz, "--heightmap", H,
+                f.write("".join(p + "\n" for p in paths))
+            return b.run("terrain", ["terrain_gen_check.py", "--list", lst, "--cell", cx, cz, "--heightmap", H,
                          "--jobs", b.jobs, "--sites", S] + (["--style", sf] if st else []) + (["--paint", pf] if ps else []) +
                          (["--waters", wf] if wb else []) + (["--cliffs", cf] if cl else []) + (["--sculpt3d", s3f] if s3spec else []) + (["--sample"] if sampled else []),
-                         check=lambda t, rc: None if rc == 0 and "files with errors: 0 of" in t else tail(t, 3),
-                         log="check")
+                         check=lambda t, rc: None if rc == 0 and "files with errors: 0 of" in t or spare and grown_refused(t) else tail(t, 3),
+                         log=log)
+
+        if todo:
+            bare = grown_refused(check([p for p, _ in todo], "check", spare=True))
+            if bare:                                             # paint never stops a build (user, 2026-12-29): these patches go without what grows, with a warning there
+                for k, gargs in enumerate({id(made[n]): made[n] for n in bare}.values()):
+                    for lod in sorted({v[0] for n, v in bare.items() if made[n] is gargs}):
+                        again = without_grown(gargs, lod, ["%02d_%02d" % v[1:3] for n, v in bare.items() if made[n] is gargs and v[0] == lod], b.d("terrain", "bare.json"))
+                        b.run("terrain", again, check=lambda t, rc: gen_check(t, rc, b, P), log="gen_bare_%d_%d" % (k, lod))
+                check([os.path.join(P, n) for n in bare], "check_bare")
+                for n, v in sorted(bare.items()):
+                    left_out(*v)
+                todo = [(p, e) for p, e in todo if os.path.basename(p) not in bare]      # (their entries with trees stay unchecked)
         ck.add([e for _, e in todo if e], chk + cachekeys.SAMPLED if sampled else chk)
         ck.save()
     spec = {"cell": [cx, cz], "runs": [[lods, grid, near_, only, extra] + ([list(veg)] if veg != (1.0, 0.0) else [])

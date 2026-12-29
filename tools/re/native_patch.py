@@ -514,7 +514,7 @@ def _file_parts(st, a, lod, px, pz, H, pk):
     import worldlayout
     paint = getattr(H, "paint", None)
     pbx, pbz = worldlayout.patch_origin(px, pz, 512.0)
-    plants = lod == 9 and (tg.SMALL_PLANTS > 0 or (paint is not None and paint.max_of("plants", (pbx, pbz, pbx + 512.0, pbz + 512.0)) > 0))   # V1: painted plants
+    plants = lod == 9 and a["trees"] and (tg.SMALL_PLANTS > 0 or (paint is not None and paint.max_of("plants", (pbx, pbz, pbx + 512.0, pbz + 512.0)) > 0))   # V1: painted plants
     audio = lod == 9 and bool(tg.AUDIO)
     forest, trees = a["forest"], a["trees"]
     lay = st.layout(lod, forest, bool(trees), plants, audio)

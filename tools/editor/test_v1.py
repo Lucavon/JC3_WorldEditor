@@ -171,6 +171,35 @@ class VegTests(unittest.TestCase):
         finally:
             tg.SMALL_PLANTS = old
 
+    def test_on_the_ground_of_the_place_the_file_holds(self):
+        """X and Z are steps of 8 mm (trees) or 2 mm (small plants) in the file: on an upright wall the ground is somewhere else there, and one tree
+        0.14 m off failed the user's whole build (2026-12-29). Every instance stands on the ground of its stored place, none in the sea."""
+        lift = {"slope": [0, 90], "height": [-1152, 3200], "trees": 3, "plants": 3}
+        paint = spec("w_wall", [(dict(lift, look="oak_forest"), {(2, 2): FULL})])
+        ox, oz = T22
+
+        class Walls(FlatH):                                    # a wall every 4 m, 300 m high and 1 cm thick, down to 5 m under the sea
+            def __call__(self, x, z):
+                x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
+                f = np.mod(x, 8.0)
+                return tg.SEA - 5 + 300.0 * np.clip(f / 0.01, 0, 1) * np.clip((4.0 - f) / 0.01, 0, 1)
+
+        H = Walls(0)
+        H.paint = tp.Paint(paint)
+        for what, size, pts, sink in (("trees", 512, tg._instances(H, ox, oz, 512, 1, False)[0], 0.2),
+                                      ("plants", 128, [p for ch in (6, 9) for i in range(4) for p in tg._plants(H, ox + 128 * i, oz, 128, 1, ch)], 0.0)):
+            self.assertGreater(len(pts), 300, what)
+            x, y, z = np.array([p[:3] for p in pts]).T
+            tx = ox + np.floor((x - ox) / size) * size
+            bx, bz = tx + tg.baked_steps(x - tx, size) * (size / 65536), oz + tg.baked_steps(z - oz, size) * (size / 65536)
+            self.assertLessEqual(float(np.abs(y + sink - H(bx, bz)).max()), tg.BAKED_OFF + 1e-9, what)
+            self.assertGreater(float(H(bx, bz).min()), tg.SEA, what + ": none in the sea")
+        # on ordinary ground nothing changes: the height of the exact place
+        x = np.array([ox + 100.0031, ox + 200.0077])
+        g, stands = tg.baked_ground(lambda x, z: tg.SEA + 50 + (x - ox) * 0.8, x, x * 0 + oz, tg.SEA + 50 + (x - ox) * 0.8, ox, oz, 512)
+        np.testing.assert_array_equal(g, tg.SEA + 50 + (x - ox) * 0.8)
+        self.assertTrue(stands.all())
+
     def test_an_edit_changes_the_plants_it_reaches(self):
         """A plant's object and turn are drawn for its place, not in the order of what grows: a new hill or a cleared spot leaves the rest of the tile
         as it is (before, one tree less re-rolled every tree behind it), also where the tile's cap thins the list."""

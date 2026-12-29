@@ -37,7 +37,7 @@ and heights below the old seabed kept. A baked .npy with an extent sidecar (terr
 LOD 9 also gets collision (build_collision, any grid: terrain_physics.build_packfile). LOD 12 also gets the far forest
 (build_forest: ForestMesh canopy grid + VegetationDataBuffer coverage texture; --no-forest leaves it out). Horizon and ocean
 maps: terrain_gen_maps.py. LOD 10 / 12 also get baked trees (build_tree_layer: InstanceDataPatch per LOD 9 / LOD 11 tile,
-drawn as billboards 160 m - 1.9 km / 1.9 - 15 km; --no-trees leaves them out). Not written yet: small placed plants (LOD 9
+drawn as billboards 160 m - 1.9 km / 1.9 - 15 km; --no-trees leaves them and the LOD 9 small plants out). Not written yet: small placed plants (LOD 9
 files' layers). Templates (for the ADF type library and header fields) are land patches from build/clone_c.
 """
 import hashlib
@@ -1064,6 +1064,24 @@ def _pick(hashes, weights, u):
     return np.asarray(list(hashes), np.uint32)[np.minimum(np.searchsorted(w / w[-1], u, side="right"), len(w) - 1)]
 
 
+BAKED_OFF = 0.02             # m: how far an instance's height may be off the ground of its baked place before that ground's height is taken
+
+
+def baked_steps(local, size):
+    """The u16 X or Z a file holds for tile-local positions (m) in a tile `size` m wide: steps of size / 65536."""
+    return np.minimum((np.asarray(local, float) / size * 65536).astype(np.int64), 65535)
+
+
+def baked_ground(H, x, z, y, ox, oz, size):
+    """(ground height, bool) per instance at (x, z) on ground height `y` of the tile at (ox, oz): the ground under the place the file holds, and
+    whether something can stand there (more than 1 m above the sea, the rule of the exact place). A step is 2 mm (small plants) or 8 mm (trees):
+    nothing on a slope, but on an upright wall or at the edge of an overhang the ground is somewhere else there (Isla Testa, 2026-12-29: one tree
+    0.14 m off on an 88 degree wall failed the whole build). Within BAKED_OFF the exact place's height stays, so other files keep their bytes."""
+    g = H(ox + baked_steps(x - ox, size) * (size / 65536), oz + baked_steps(z - oz, size) * (size / 65536))
+    off = np.abs(g - y) > BAKED_OFF
+    return np.where(off, g, y), ~off | (g - SEA > 1.0)
+
+
 def _instances(H, ox, oz, size, seed, ridge):
     """World (x, y, z), object hash, packed rotation for one tile; deterministic per tile, each tree by its own candidate's draws (_drawn)."""
     rng = np.random.default_rng([seed, 7, int(ox) - worldlayout.OX, int(oz) - worldlayout.OZ, int(ridge)])
@@ -1150,6 +1168,8 @@ def _instances(H, ox, oz, size, seed, ridge):
             if len(sel):
                 obj[sel] = _pick(m, list(m.values()), kind[keep[sel]])
     ok = tree_room(H, x[keep], z[keep], (ox, oz, ox + size, oz + size))
+    ground, stands = baked_ground(H, x[keep], z[keep], h[keep] + SEA, ox, oz, size)
+    ok &= stands
     yaw, tilt, ta = yaw[keep] * 2 * math.pi, np.radians(tilt[keep] * 3), ta[keep] * 2 * math.pi
     out = []
     for k, i in enumerate(keep):
@@ -1161,7 +1181,7 @@ def _instances(H, ox, oz, size, seed, ridge):
         s = math.sin(tilt[k] / 2)
         qt = np.array([ax[0] * s, 0, ax[2] * s, math.cos(tilt[k] / 2)])
         q = _qmul(qt, qy)
-        out.append((float(x[i]), float(H(x[i], z[i])) - 0.2, float(z[i]), int(obj[k]), pack_rotation(q)))
+        out.append((float(x[i]), float(ground[k]) - 0.2, float(z[i]), int(obj[k]), pack_rotation(q)))
     return out, int(len(x))
 
 
@@ -1196,10 +1216,11 @@ def _set_instances(L, pts, ox, oz, size, proto):
     `size` m wide: tile-local u16 X/Z, u24 Y, layer bounds widened by the object size, Stats zeroed except NumInstances."""
     half = tree_half_extents()
     insts, lo, hi = [], [1e5, 1e5, 1e5], [-1e5, -1e5, -1e5]
-    for x, y, z, obj, rot in pts:
+    at = np.array([(p[0] - ox, p[2] - oz) for p in pts]).reshape(-1, 2)
+    for (x, y, z, obj, rot), (sx, sz) in zip(pts, baked_steps(at, size).tolist()):
         lx, lz = x - ox, z - oz
         e = Struct(proto.type, proto, raw=proto.raw)
-        e.update({"X": min(int(lx / size * 65536), 65535), "Z": min(int(lz / size * 65536), 65535),
+        e.update({"X": sx, "Z": sz,
                   "Y": int(round(y * 4096)) & 0xFFFFFF, "ZoneIndex": 0, "IsPlanted": 0, "IsDestroyed": 0, "Rotation": rot,
                   "Color_R": 127, "Color_G": 127, "Color_B": 127, "NameHash": obj})
         insts.append(e)
@@ -1309,13 +1330,15 @@ def _plants(H, ox, oz, size, seed, ch, mat=None):
     keep = np.flatnonzero(rng.random(len(x)) < p)
     lot, yaw, tilt, ta = rng.random((4, len(x)))
     keep = _drawn(keep, PLANT_MAX_PER_TILE, lot)
+    ground, stands = baked_ground(H, x[keep], z[keep], hgt[keep], ox, oz, size)
+    keep, ground = keep[stands], ground[stands]
     yaw, tilt, ta = yaw[keep] * 2 * math.pi, np.radians(tilt[keep] * PLANT_TILT_MAX), ta[keep] * 2 * math.pi
     out = []
     for k, i in enumerate(keep):
         qy = np.array([0, math.sin(yaw[k] / 2), 0, math.cos(yaw[k] / 2)])
         s = math.sin(tilt[k] / 2)
         qt = np.array([math.cos(ta[k]) * s, 0, math.sin(ta[k]) * s, math.cos(tilt[k] / 2)])
-        out.append((float(x[i]), float(hgt[i]), float(z[i]), int(hsh[i]), pack_rotation(_qmul(qt, qy))))
+        out.append((float(x[i]), float(ground[k]), float(z[i]), int(hsh[i]), pack_rotation(_qmul(qt, qy))))
     return out
 
 

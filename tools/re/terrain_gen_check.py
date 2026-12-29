@@ -127,6 +127,21 @@ def room_in_cell(H, x, z, box, q):
     return ok
 
 
+ONLY_GROWN = "  ONLY ITS TREES AND PLANTS"      # ends the line of a refused patch that is fine without them (the terrain step then leaves them out: grown_refused)
+
+
+def _worst(spots, off, ox, oz, lx, lz):
+    """The largest of `off`; its place goes to `spots` as (off, world x, world z)."""
+    k = int(np.argmax(off))
+    spots.append((float(off[k]), float(ox + lx[k]), float(oz + lz[k])))
+    return float(off[k])
+
+
+def _at(spots):
+    """" at (x, z)" of the worst place."""
+    return " at (%.0f, %.0f)" % max(spots)[1:]
+
+
 def check_trees(f, H, lod, px, pz, errs):
     """Baked trees (docs/terrain.md "Mid-range trees"): LOD 10 / 12 files hold 4 InstanceDataPatch blocks for the child tiles
     (LOD 9 / 11), block header at the tile, one tree layer; instances on the ground, inside the tile and the layer bounds,
@@ -146,7 +161,7 @@ def check_trees(f, H, lod, px, pz, errs):
     if paint is not None:                                      # V1: painted layers' trees (their ground's tree objects)
         for k in range(len(paint.layers)):
             known |= set(paint.veg(k)["mix"])
-    total, worst_y, worst_tilt = 0, 0.0, 0.0
+    total, worst_y, worst_tilt, spots = 0, 0.0, 0.0, []
     for head, t in tiles:
         if (head["PatchPositionX"], head["PatchPositionZ"], head["PatchLod"], t["PatchLod"]) != (t["PatchX"], t["PatchZ"], lod - 1, lod - 1):
             errs.append("tree block header")
@@ -171,7 +186,7 @@ def check_trees(f, H, lod, px, pz, errs):
         lz = np.array([i["Z"] for i in I]) * size / 65536
         y = np.array([i["Y"] for i in I]) / 4096
         g = H(lx + ox, lz + oz)
-        worst_y = max(worst_y, float(np.abs(y - (g - 0.2)).max()))
+        worst_y = max(worst_y, _worst(spots, np.abs(y - (g - 0.2)), ox, oz, lx, lz))
         if (g < tg.SEA).any():
             errs.append("tree in water")
         box = (ox, oz, ox + size, oz + size)
@@ -199,7 +214,7 @@ def check_trees(f, H, lod, px, pz, errs):
     if dmr < base + 24 * total:
         errs.append(f"DynamicMemoryRequirements {dmr} < {base} + 24 x {total}")
     if worst_y > 0.1:
-        errs.append(f"tree height off ground {worst_y:.2f} m")
+        errs.append(f"tree height off ground {worst_y:.2f} m{_at(spots)}")
     if worst_tilt > 4:
         errs.append(f"tree tilt {worst_tilt:.1f} deg")
     return f", {total} baked trees (|Y - ground + 0.2| max {worst_y:.3f} m, tilt max {worst_tilt:.1f} deg)"
@@ -271,7 +286,7 @@ def check_plants(f, H, px, pz, errs):
         plants = tv.load()["plants"]
         _PLANT_SETS.update({ch: {int(h) for row in plants.values() for h in row.get(str(ch), {})} for _, ch in tg.SMALL_LAYERS})
     known = _PLANT_SETS
-    total, worst_y, worst_tilt, dyn = 0, 0.0, 0.0, 0
+    total, worst_y, worst_tilt, dyn, spots = 0, 0.0, 0.0, 0, []
     for head, t in tiles:
         if (head["PatchPositionX"], head["PatchPositionZ"], head["PatchLod"], t["PatchLod"]) != (t["PatchX"], t["PatchZ"], 7, 7):
             errs.append("plant block header")
@@ -295,7 +310,7 @@ def check_plants(f, H, px, pz, errs):
             lz = np.array([i["Z"] for i in I]) * 128 / 65536
             y = np.array([i["Y"] for i in I]) / 4096
             g = H(lx + ox, lz + oz)
-            worst_y = max(worst_y, float(np.abs(y - g).max()))
+            worst_y = max(worst_y, _worst(spots, np.abs(y - g), ox, oz, lx, lz))
             if (g < tg.SEA).any():
                 errs.append("plant in water")
             mn, mx = L["BoundingMin"], L["BoundingMax"]
@@ -316,7 +331,7 @@ def check_plants(f, H, px, pz, errs):
     if dmr < dyn + 64 or dmr < tdmr:
         errs.append(f"DynamicMemoryRequirements {dmr} < dynamic blocks {dyn} + 64 / template {tdmr}")
     if worst_y > 0.05:
-        errs.append(f"plant height off ground {worst_y:.2f} m")
+        errs.append(f"plant height off ground {worst_y:.2f} m{_at(spots)}")
     if worst_tilt > tg.PLANT_TILT_MAX + 3:
         errs.append(f"plant tilt {worst_tilt:.1f} deg")
     return f", {total} baked small plants (|Y - ground| max {worst_y:.3f} m, tilt max {worst_tilt:.1f} deg, DMR {dmr} vs blocks {dyn})"
@@ -964,13 +979,14 @@ def _check_patch(f, H, sample=None):
             errs.append(f"texel spacing {min_spacing:.2f} m < {tg.MIN_TEXEL_SPACING} m (renders black at 64-128 m)")
     if lod == 10 and duplex:
         note += check_lod10_duplex(duplex, w, h, errs)
+    grown = []                                                 # what only the baked trees and small plants get wrong
     if full:
         if lod == 12:
             note += check_forest(u, H, ox, oz, size, errs)
         if lod in (10, 12):
-            note += check_trees(u, H, lod, px, pz, errs)
+            note += check_trees(u, H, lod, px, pz, grown)
         if lod == 9:
-            note += check_plants(u, H, px, pz, errs)
+            note += check_plants(u, H, px, pz, grown)
             note += check_audio(u, H, px, pz, errs)
         if sloped and len(P):                                  # T6b / T6c: every texel on its target surface
             Pw = P + [ox, 0, oz]
@@ -1003,7 +1019,9 @@ def _check_patch(f, H, sample=None):
     if u.mismatch:                                             # what terrain_unpack.main printed as SIZE MISMATCH (a note, as before: no verdict)
         note += f", SIZE MISMATCH {u.mismatch}"
     tail = (f", |surface - H| median {np.median(se):.3f} max {se.max():.2f} m" if se is not None and len(se) else (", light checks only" if not full else "")) + f", corners off H <= {corner_off:.3f} m" + sculpt_vwarn
-    print(f"{name}: {tag}{nq} quads {ntri} tris{note}{tail}" + (f"  ERRORS {sorted(set(errs))}" if errs else "  ok"))
+    only = ONLY_GROWN if grown and not errs else ""
+    errs += grown
+    print(f"{name}: {tag}{nq} quads {ntri} tris{note}{tail}" + (f"  ERRORS {sorted(set(errs))}{only}" if errs else "  ok"))
     return not errs, tag
 
 

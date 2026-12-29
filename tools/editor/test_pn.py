@@ -4,6 +4,9 @@
 
   python tools/editor/test_pn.py
 """
+import contextlib
+import io
+import json
 import os
 import shutil
 import sys
@@ -96,6 +99,51 @@ class BareIslandTests(unittest.TestCase):
     def test_style_goes_back(self):
         tg.apply_style(None)
         self.assertEqual((tg.PAINT_GROUND, tg.CANOPY_PAINTED), ({}, False))
+
+
+class NeverStopsTheBuildTests(unittest.TestCase):
+    """What grows on the paint never stops a build (user, 2026-12-29: one tree on a wall did): a patch refused for its trees and small plants alone is made again without them."""
+    TREE = "patch_10_10_22.streampatch: 6301 quads 12760 tris, 546 baked trees  ERRORS ['tree height off ground 0.14 m at (-7100, 4300)']  ONLY ITS TREES AND PLANTS\n"
+    PLANT = "patch_09_20_44.streampatch: [full: rung] 900 quads  ERRORS ['plant height off ground 0.06 m at (-6000, 4200)', 'plant in water']  ONLY ITS TREES AND PLANTS\n"
+    MESH = "patch_09_20_45.streampatch: 900 quads  ERRORS ['3 open control-mesh edges (holes)', 'tree in water']\n"
+    GOOD = "patch_10_11_21.streampatch: 256 quads 512 tris  ok\n"
+
+    def test_only_what_grows(self):
+        got = terrain.grown_refused(self.TREE + self.GOOD + self.PLANT + "files with errors: 2 of 3\n")
+        self.assertEqual(got, {"patch_10_10_22.streampatch": (10, 10, 22, ["tree height off ground 0.14 m at (-7100, 4300)"]),
+                               "patch_09_20_44.streampatch": (9, 20, 44, ["plant height off ground 0.06 m at (-6000, 4200)", "plant in water"])})
+
+    def test_anything_else_still_stops_it(self):
+        self.assertEqual(terrain.grown_refused(self.TREE + self.MESH + "files with errors: 2 of 2\n"), {})
+        self.assertEqual(terrain.grown_refused(self.TREE), {}, "a checker that did not come to its end")
+        self.assertEqual(terrain.grown_refused(self.GOOD + "files with errors: 0 of 1\n"), {})
+
+    def test_the_run_without_what_grows(self):
+        run = ["terrain_gen.py", "P", 2, 5, "--lods", "10,11,12", "--grid", 16, "--report", "r.json", "--paint", "p.json"]
+        self.assertEqual(terrain.without_grown(run, 10, ["10_22"], "bare.json"),
+                         ["terrain_gen.py", "P", 2, 5, "--lods", "10", "--grid", 16, "--report", "bare.json", "--paint", "p.json", "--only", "10_22", "--no-trees"])
+        self.assertEqual(terrain.without_grown(run + ["--only", "10_22,11_22"], 10, ["10_22"], "b")[-3:], ["--only", "10_22", "--no-trees"])
+        self.assertEqual(run[5], "10,11,12", "the run's own arguments stay")
+
+    def test_the_warning(self):
+        for errors, pos in ((["tree height off ground 0.14 m at (-7100, 4300)"], [-7100.0, 4300.0]), (["tree in water"], None)):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                terrain.left_out(10, 10, 22, errors)
+            said = json.loads(out.getvalue().split("@issue ", 1)[1])
+            self.assertEqual((said["severity"], said["step"]), ("warning", "terrain"))
+            self.assertIn("1024 x 1024 m", said["msg"])
+            if pos:
+                self.assertEqual(said["pos"], pos)
+
+    def test_no_plants_without_trees(self):
+        """--no-trees leaves the painted small plants out too."""
+        import test_t6
+        H = test_t6.baked(v1.FlatH(100.0))                     # (the kernels take no FlatH)
+        H.paint, d = tp.Paint(v1.spec("n_bare", [({"look": "grassland", "plants": 1}, {(2, 2): FULL})])), os.path.join(v1.TMP, "bare")
+        os.makedirs(d, exist_ok=True)
+        px, pz = (int((v - o) // 512) for v, o in zip(T22, tg.worldlayout.patch_origin(0, 0, 512)))
+        self.assertGreater(tg.write_patch(d, 9, px, pz, H, 24)[1]["plants"], 1000)
+        self.assertNotIn("plants", tg.write_patch(d, 9, px, pz, H, 24, trees=False)[1])
 
 
 @unittest.skipUnless(os.path.exists(os.path.join(v1.VERIFY, "work", "heightmap", "heightmap.npy")), "needs build/verify_n")

@@ -37,13 +37,18 @@ def progress(ev, **kw):
         print("@progress " + json.dumps(dict(ev=ev, t=round(time.time(), 2), **kw)), flush=True)
 
 
+SAID = {}            # step -> the issues it printed since Build.step started its fn()
+
+
 def issue(severity, step, msg, entity=None, pos=None):
     """C1 (wave 3): one machine-readable build issue line for the editor's map pins and Full-log filter.
     `severity` "error" | "warning"; `entity` = entity id or name (or None); `pos` = [x, z] world metres (or None).
     Always printed (not only with --progress); callers keep their own human-readable text line next to it."""
     assert severity in ("error", "warning"), severity
     pos = None if pos is None else [round(float(pos[0]), 1), round(float(pos[1]), 1)]
-    print("@issue " + json.dumps(dict(severity=severity, step=step, entity=entity, pos=pos, msg=msg)), flush=True)
+    said = dict(severity=severity, step=step, entity=entity, pos=pos, msg=msg)
+    SAID.setdefault(step, []).append(said)
+    print("@issue " + json.dumps(said), flush=True)
 
 
 def vanilla_collision(step, f, o):
@@ -239,7 +244,9 @@ class Build:
         OP-3: the tool part is srckey's digest of each module in the tools' import closure, so a comment, a docstring, a line ending or a
         `git checkout` of a tool does not re-run a step, and the input files are hashed through srckey's stat-keyed cache (the 4.3 GB
         heightmap once per change, not once per step). stamp.json keeps the parts, so the next run can say what changed. `cut`: import edges
-        the closure does not follow (the terrain step passes the generator's own, terrain_gen.DIGEST_CUTS)."""
+        the closure does not follow (the terrain step passes the generator's own, terrain_gen.DIGEST_CUTS).
+        stamp.json also keeps the issues fn() printed: they are true for as long as its output is used, so a run that skips the step prints them again
+        (the editor's Problems list shows the last build's)."""
         from . import STEPS
         self.__dict__.setdefault("planned", set()).add(name)      # (steps/__init__.py plan_all: the others are dropped)
         pk = {"step": name, "i": STEPS.index(name) + 1 if name in STEPS else 0, "n": len(STEPS)}
@@ -270,11 +277,15 @@ class Build:
             if old is None:
                 raise StepError("%s: never built (run without --only)" % name)
             print("%s: unchanged, skipped" % name, flush=True)
+            for i in doc.get("issues", []):
+                issue(**i)
             progress("skip", **pk)
             return
         if name in self.defer and old is not None:        # FS: a live Sync keeps the step's last output (stamp stays old)
             print("%s: deferred to the next full build (Sync: %s)" % (name, self.defer[name]), flush=True)
             self.deferred.append(name)
+            for i in doc.get("issues", []):
+                issue(**i)
             progress("skip", **pk)
             return
         if os.path.exists(sp):
@@ -289,8 +300,9 @@ class Build:
             print("  %s: %s" % (name, why), flush=True)
         progress("start", **pk)
         self.__dict__.setdefault("parts", {})[name] = parts      # (a Build made without __init__, as the stamp tests make one, has none yet)
+        SAID[name] = []
         fn()
-        json.dump({"stamp": stamp, "seconds": round(time.time() - t0, 1), "parts": parts}, open(sp, "w"))
+        json.dump(dict({"stamp": stamp, "seconds": round(time.time() - t0, 1), "parts": parts}, **({"issues": SAID[name]} if SAID[name] else {})), open(sp, "w"))
         self.ran.append(name)
         progress("end", seconds=round(time.time() - t0, 1), **pk)
 
