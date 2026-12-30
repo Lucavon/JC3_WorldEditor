@@ -3,15 +3,16 @@
 
 Usage (from workspace/):
   python tools/editor/model_previews.py one <key> [--glb] [--children] [--force]   one preview (prints its meta json)
-  python tools/editor/model_previews.py thumbs --list <file> [--jobs N]          thumbnails for the keys in <file> (one per
-                                                                                 line); prints "ready <key>\\t<status>" per key
+  python tools/editor/model_previews.py thumbs --list <file> [--jobs N] [--glb]  thumbnails (--glb: + 3D meshes) for the keys in
+                                                                                 <file> (one per line); prints "ready <key>\\t<status>" per key
   python tools/editor/model_previews.py batch [--jobs N] [--limit N] [--force]   every catalogue entry (models, buildings,
                                                                                  plant / decal options); progress lines, then
                                                                                  build/cache/previews/summary.json
   python tools/editor/model_previews.py stats                                    counts of the cached previews by status
   --out DIR: another previews folder (tests; the editor passes its ModelCatalog.previews_dir())
-Keys: a model's .lod path (prop / static / plant), "building:<name>" (model_catalog.BUILDINGS) or a texture path (.dds /
-.tga / .ddsc: decal). Output per key, build/cache/previews/<md5(key)[:16]>.{png,json[,glb]}:
+Keys: a model's .lod path (prop / static / plant), "house:<name>" (a building: a house library unit, a model_catalog.BUILDINGS
+selection, or the selection itself as JSON; in the frame the build places it by), "chaos:<TYPE>" (the whole vanilla chaos
+object of schema options chaos_types.json, as the build places it) or a texture path (.dds / .tga / .ddsc: decal). Output per key, build/cache/previews/<md5(key)[:16]>.{png,json[,glb]}:
   .png   128 px RGBA thumbnail, transparent background (z-sorted flat-shaded faces, colour = the block's diffuse at the face)
   .json  {key, status, reason, dims [x, y, z] m, bbox, tris, verts, blocks {type: n}, rbm, textured, ms[, children, classes]}
          status: ok | partial (some render blocks not decoded) | fallback (no geometry: bounding-box sketch from the RBM
@@ -510,17 +511,84 @@ def model_parts(read, lod):
     return parts, bbox, meta
 
 
-def building_parts(read, name):
-    """A building selection (model_catalog.BUILDINGS): every MDIC instance (.nl + .fl) of the source location inside the
-    boxes whose model name matches, each instance's finest LOD moved by its matrix, re-centred on the footprint centre with
-    the lowest point at y 0."""
+def _placed_parts(placed, get, meta):
+    """The parts of [(model .lod, 4x4 matrix)] moved to their places: each model's finest LOD, read once; counted into meta."""
+    parts, cache = [], {}
+    for nm, M in placed:
+        if nm not in cache:
+            meshes = lod_meshes(get, nm) or []
+            d = get(meshes[0]) if meshes else None
+            cache[nm] = decode_rbm(d)[1:] if d else ([], [("?", nm + " not readable")])
+        ps, sk = cache[nm]
+        meta["instances"] += 1
+        meta["skipped"] += ["%s: %s" % s for s in sk if "%s: %s" % s not in meta["skipped"]]
+        for pt in ps:
+            q = dict(pt)
+            q["V"] = pt["V"] @ M[:3, :3] + M[3, :3]
+            q["read"] = get
+            parts.append(q)
+            meta["blocks"][pt["type"]] = meta["blocks"].get(pt["type"], 0) + 1
+    return parts
+
+
+DEST_MODEL = 0xDC519646                         # CHavokDestructionObject: its .lod (a statue's limbs, a billboard's surface)
+
+
+def chaos_parts(read, ctype):
+    """The whole vanilla chaos object the build places for a type (objects_place "with": "chaos"): the type's model and every other model of
+    the object that shows from the start (not its rubble). As it is placed: in the build's posture, y 0 = the ground it stands on."""
+    import objects_place as op
+    with open(os.path.join(HERE, "schema", "options", "chaos_types.json"), encoding="utf-8") as f:
+        lod = next((o["model"] for o in json.load(f)["options"] if o["value"] == ctype and o.get("model")), None)
+    if lod is None:
+        raise LookupError("no whole vanilla chaos object of type " + ctype)
+    tpl = op.chaos_template(read.store, lod, ctype)[2]
+    gset = op.chaos_nodes(tpl)
+    P = op.chaos_posture(tpl, gset)
+    P = np.eye(4) if P is None else P
+    gset = [(n, np.asarray(rel, np.float64) @ P) for n, rel in gset if rel is not None]
+    ground = op.chaos_ground([(n.get(op.CLASS), M) for n, M in gset])
+    placed = [(lod, P)]
+    for n, M in gset:
+        model = n.get({b"CRigidObject": op.FILENAME, b"CHavokDestructionObject": DEST_MODEL}.get(n.get(op.CLASS), 0))
+        nm = op.name_of(read.store, op.i32(model) & 0xFFFFFFFF) if model and op.i32(n.get(op.H("visible")) or b"\1\0\0\0") else None
+        if nm:
+            placed.append((nm, M))
+    meta = {"blocks": {}, "skipped": [], "instances": 0, "rbm": lod}
+    parts = _placed_parts(placed, read, meta)
+    if not parts:
+        raise LookupError("no model of the object decoded")
+    y0 = ground if ground is not None else min(p["V"][:, 1].min() for p in parts)
+    for p in parts:
+        p["V"] = p["V"] - np.array([0.0, y0, 0.0])
+    allv = np.vstack([p["V"] for p in parts])
+    return parts, tuple(allv.min(0)) + tuple(allv.max(0)), meta
+
+
+HOUSE = "house:"                                # preview keys of buildings: house:<name>, or house:<the selection as JSON>
+
+
+def building_props(name):
+    """What a building key shows, as the build clones it: a model_catalog.BUILDINGS selection, a house library unit, or the selection itself
+    (an entity's source / boxes / match / src_axis / ground_y as JSON)."""
     import model_catalog
+    from steps.buildings import unit_source
+    if name.startswith("{"):
+        return json.loads(name)
+    return next((p for k, _, p in model_catalog.BUILDINGS if k == name), None) or unit_source(name)[0]
+
+
+def building_parts(read, name):
+    """A building (building_props): every MDIC instance (.nl + .fl) of the source location inside the boxes whose model name matches, each
+    instance's finest LOD moved by its matrix. In the frame the build places it by (buildings_spec): the footprint centre at the ground point
+    is the origin and the source axis points along +X, so the entity's position and yaw are all that is left to apply. Foundations and
+    downpipes reach below y 0."""
+    import buildings_spec
     import location_clone as lc
     from asset_closure import Store
-    props = next((p for k, _, p in model_catalog.BUILDINGS if k == name), None)
-    if props is None:
-        raise LookupError("no building selection " + name)
-    store = read.store if isinstance(read, Reader) else Store(DB)
+    from steps.buildings import HOUSE_LIB
+    props = building_props(name)
+    store = lc.LibStore(read.store if isinstance(read, Reader) else Store(DB), HOUSE_LIB)
     loc = lc.Location(store, props["source"])
     own = {}
     for ext in (".nl", ".fl"):
@@ -530,36 +598,37 @@ def building_parts(read, name):
     get = lambda p: own.get(p) or read(p)
     mn, mf, _, _ = loc.statics()
     rx = re.compile(props["match"])
-    parts, meta, cache = [], {"blocks": {}, "skipped": [], "instances": 0}, {}
+    placed, meta = [], {"blocks": {}, "skipped": [], "instances": 0}
     for m in (mn, mf):
         for i in range(len(m["idx"])):
             M = m["mats"][i].astype(np.float64)
             nm = m["names"][m["idx"][i]]
-            if not (lc.in_boxes(M[3], props["boxes"]) and rx.search(nm.rsplit("/", 1)[1])):
-                continue
-            if nm not in cache:
-                meshes = lod_meshes(get, nm) or []
-                d = get(meshes[0]) if meshes else None
-                cache[nm] = decode_rbm(d)[1:] if d else ([], [("?", nm + " not readable")])
-            ps, sk = cache[nm]
-            meta["instances"] += 1
-            meta["skipped"] += ["%s: %s" % s for s in sk if "%s: %s" % s not in meta["skipped"]]
-            for pt in ps:
-                q = dict(pt)
-                q["V"] = pt["V"] @ M[:3, :3] + M[3, :3]
-                q["read"] = get
-                parts.append(q)
-                meta["blocks"][pt["type"]] = meta["blocks"].get(pt["type"], 0) + 1
+            if lc.in_boxes(M[3], props["boxes"]) and rx.search(nm.rsplit("/", 1)[1]):
+                placed.append((nm, M))
+    parts = _placed_parts(placed, get, meta)
     if not parts:
         raise LookupError("no instance of the selection decoded")
-    allv = np.vstack([p["V"] for p in parts])
-    c = (allv.min(0) + allv.max(0)) / 2
-    c[1] = allv[:, 1].min()
+    c, _, _, src_deg = buildings_spec.footprint(store, props)
+    F, _ = lc.placement([c[0], props["ground_y"], c[1]], [0.0, 0.0, 0.0], src_deg)
     for p in parts:
-        p["V"] = p["V"] - c
-    allv = allv - c
+        p["V"] = p["V"] @ F[:3, :3] + F[3, :3]
+    allv = np.vstack([p["V"] for p in parts])
     meta["rbm"] = props["source"]
     return parts, tuple(allv.min(0)) + tuple(allv.max(0)), meta
+
+
+def above_ground(parts):
+    """What stands above y 0 of a building's parts, for its picture and its size: faces wholly below are left out, the others end at y 0
+    (a downpipe that goes 19 m into the ground made the house a speck). Parts that are all below stay as they are."""
+    out = []
+    for p in parts:
+        F = p["F"][(p["V"][p["F"], 1] > 0.0).any(1)] if len(p["F"]) else p["F"]
+        if len(F):
+            V = p["V"].copy()
+            V[:, 1] = np.maximum(V[:, 1], 0.0)
+            used, idx = np.unique(F, return_inverse=True)
+            out.append(dict(p, V=V[used], F=idx.reshape(F.shape), uv=None if p["uv"] is None else p["uv"][used]))
+    return out or parts
 
 
 # ---------------------------------------------------------------- rendering
@@ -830,18 +899,21 @@ def make(read, key, glb=False, children=False, force=False):
             im.save(png)
             meta.update(status="texture", textured=True)
         else:
-            if key.startswith("building:"):
-                parts, bbox, m = building_parts(read, key[len("building:"):])
+            if key.startswith(HOUSE):
+                parts, bbox, m = building_parts(read, key[len(HOUSE):])
+            elif key.startswith("chaos:"):
+                parts, bbox, m = chaos_parts(read, key[len("chaos:"):])
             else:
                 parts, bbox, m = model_parts(read, key)
             meta.update({k: m[k] for k in ("rbm", "blocks", "skipped", "lods", "instances") if k in m})
             meta["bbox"] = [round(float(v), 3) for v in bbox]
             meta["dims"] = [round(float(bbox[3 + i] - bbox[i]), 2) for i in range(3)]
             if parts and any(len(p["F"]) for p in parts):
-                allv = np.vstack([p["V"] for p in parts])
+                seen = above_ground(parts) if key.startswith(HOUSE) else parts
+                allv = np.vstack([p["V"] for p in seen])
                 meta["bbox"] = [round(float(v), 3) for v in list(allv.min(0)) + list(allv.max(0))]
                 meta["dims"] = [round(float(v), 2) for v in np.ptp(allv, 0)]
-                meta["tris"], meta["textured"] = render_thumb(parts, read, png)
+                meta["tris"], meta["textured"] = render_thumb(seen, read, png)
                 meta["verts"] = int(sum(len(p["V"]) for p in parts))
                 meta["status"] = "partial" if m["skipped"] else "ok"
                 meta["reason"] = "; ".join(m["skipped"])[:300]
@@ -851,7 +923,7 @@ def make(read, key, glb=False, children=False, force=False):
                 render_box(bbox, png)
                 meta["status"] = "fallback"
                 meta["reason"] = "; ".join(m["skipped"])[:300] or "no faces"
-        if children and not key.startswith("building:") and not is_texture(key):
+        if children and not key.startswith((HOUSE, "chaos:")) and not is_texture(key):
             meta["children"], meta["classes"] = children_of(read, key)
             meta["children_v"] = CHILDREN_V
     except Exception as e:  # noqa: BLE001
@@ -872,12 +944,18 @@ def make(read, key, glb=False, children=False, force=False):
 
 # ---------------------------------------------------------------- catalogue / batch
 def catalogue_keys():
-    """Every key the browser can show a preview for: catalogue models, buildings, plant species and decal textures."""
+    """Every key the browser can show a preview for: catalogue models, buildings, house library units, plant species and decal textures."""
+    from steps.buildings import HOUSE_LIB
     keys = []
     if os.path.exists(CATALOGUE):
         k = json.load(open(CATALOGUE, encoding="utf-8"))["kinds"]
         keys += [e["v"] for e in k.get("models", [])]
-        keys += ["building:" + e["v"] for e in k.get("building", [])]
+        keys += [HOUSE + e["v"] for e in k.get("building", [])]
+    if os.path.exists(os.path.join(HOUSE_LIB, "index.json")):
+        with open(os.path.join(HOUSE_LIB, "index.json"), encoding="utf-8") as f:
+            keys += [HOUSE + u["id"] for u in json.load(f)["units"]]
+    with open(os.path.join(HERE, "schema", "options", "chaos_types.json"), encoding="utf-8") as f:
+        keys += ["chaos:" + o["value"] for o in json.load(f)["options"] if o.get("model")]
     for kind, prop in (("plant", "species"), ("decal", "texture")):
         p = os.path.join(HERE, "schema", "kinds", kind + ".json")
         if os.path.exists(p):
@@ -951,7 +1029,7 @@ def main(argv):
         return 0
     if cmd == "thumbs":
         keys = [ln.strip() for ln in open(_arg(argv, "--list"), encoding="utf-8") if ln.strip()]
-        for key, st, ms, _ in run_many(keys, int(_arg(argv, "--jobs", "1"))):
+        for key, st, ms, _ in run_many(keys, int(_arg(argv, "--jobs", "1")), glb="--glb" in argv):
             print("ready %s\t%s" % (key, st), flush=True)
         return 0
     if cmd == "batch":

@@ -2,6 +2,7 @@
 The road stays on the arm, the land under it keeps its height, the road's strip is planed flat into the rock, and a rock too narrow for the road is said.
 From workspace/:  python -E -m unittest tools.editor.test_road_on_rock -v
 """
+import contextlib
 import copy
 import json
 import os
@@ -100,7 +101,7 @@ class RoadOnRock(unittest.TestCase):
         self.assertAlmostEqual(self.y_at(top, 1700), TOP, delta=2.5)
         self.assertAlmostEqual(self.y_at(land, 1700), float(self.hm(X0 + 1700, Z0 + 2000) - T.SEA), delta=0.5)
         self.assertEqual((len(top["beds"]), "caves" in top), (1, False))
-        self.assertEqual(("beds" in land, len(land["caves"])), (False, 1))
+        self.assertEqual(("beds" in land, "caves" in land, len(land["arches"])), (False, False, 1))
         self.assertAlmostEqual(self.y_at(self.follow(road("stale", pts, pins=[[X0 + 1000, 0, Z0 + 1000]])), 1700),
                                self.y_at(self.follow(road("none", pts)), 1700), delta=1e-6, msg="a pin no point lies at says nothing")
 
@@ -251,6 +252,59 @@ class RoadOnRock(unittest.TestCase):
         rows = [json.loads(t) for t in open(beds)]
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]["tool"], rows[0]["flags"], rows[0]["road"]), ("tunnel", T.BED_FLAG, "out"))
+
+    def test_the_live_worker_hands_over_the_roads_strokes(self):
+        """lt_live.LiveRoads.road_strokes: what a build puts before and behind the layer's own strokes for the roads as they are live, for the game's own sculpt."""
+        import lt_live
+        d = os.path.join(TMP, "live")
+        os.makedirs(os.path.join(d, "heightmap"), exist_ok=True)
+        cvs = [self.follow(road("out", ON_ARM))]
+        r = lt_live.LiveRoads.__new__(lt_live.LiveRoads)
+        r.work, r.cvs, r.nets, r._beds = d, cvs, T.resolve(cvs)[0], None
+        beds = T.stroke_lines(T.bed_strokes(cvs, r.nets))
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(r.tunnels())
+        read = lambda: open(r.road_strokes(d), encoding="utf-8").read()
+        self.assertEqual((read(), beds.count("\n")), (beds, 1), "no road of the build has a tunnel")
+        bore = json.dumps({"tool": "tunnel", "road": "other", "dabs": []}) + "\n"
+        with open(r.tunnels(), "w", encoding="utf-8", newline="\n") as f:
+            f.write(bore)
+        self.assertEqual(read(), bore + beds)
+        self.assertEqual(r.road_strokes(d), r.road_strokes(d), "one file per content")
+        r.cvs = [self.follow(road("out", [(x, z + 0.5) for x, z in ON_ARM]))]
+        r.nets = T.resolve(r.cvs)[0]
+        moved = read()
+        self.assertTrue(moved.startswith(bore) and moved != bore + beds, "the road moved: another bed")
+        os.remove(r.tunnels())
+        r.cvs, r.nets = [], []
+        self.assertEqual(read(), "", "no road: an empty file, the game has none either")
+
+    def test_the_live_worker_says_when_a_floor_moved(self):
+        """lt_live.LiveRoads.beds_moved: a road inside a tunnel that moves changes no height of the island, only its floor (seen in the game, 2026-12-30)."""
+        import lt_live
+        d = os.path.join(TMP, "floors")
+        os.makedirs(os.path.join(d, "heightmap"), exist_ok=True)
+        r = lt_live.LiveRoads.__new__(lt_live.LiveRoads)
+        r.work, r._beds, r.beds_out = d, None, None
+
+        def lay(dz):
+            r.cvs = [self.follow(road("out", [(x, z + dz) for x, z in ON_ARM]))]
+            r.nets = T.resolve(r.cvs)[0]
+        lay(0.0)
+        with open(os.path.join(d, "heightmap", "beds.jsonl"), "wb") as f:
+            f.write(r.beds())
+        self.assertFalse(r.beds_moved(), "as the build has them")
+        lay(0.5)
+        self.assertTrue(r.beds_moved(), "the road moved")
+        r.beds_out = r.beds()                                 # (bake_inputs: the finished patches get them)
+        self.assertFalse(r.beds_moved(), "they have them now")
+        lay(0.0)
+        self.assertTrue(r.beds_moved(), "and back")
+        os.remove(os.path.join(d, "heightmap", "beds.jsonl"))
+        r.beds_out = None
+        self.assertTrue(r.beds_moved(), "a build without beds")
+        r.cvs, r.nets = [], []
+        self.assertFalse(r.beds_moved())
 
 
 if __name__ == "__main__":

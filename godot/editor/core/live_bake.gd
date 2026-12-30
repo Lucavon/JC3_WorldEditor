@@ -9,7 +9,7 @@ extends Node
 ## One cycle: `s3d bake list` (what the game shows: finished patches by their file's sha1, live meshes, the number of its last edit) -> the live worker's
 ## `bake_inputs` (the live heightmap, paint, road sites and 3D sculpt log as files) -> `bake` requests to a process of its own (tools/re/lt_bake.py serve,
 ## in slices, the near patches first) -> each slice's file to the game as `s3d bake seq=SEQ FILE veg=VEG` (a patch edited since SEQ is left out) -> the
-## live worker's `baked` (the quick rounds go on from those patches). An edit made meanwhile ends the cycle after the running slice; the next one
+## live worker's `baked` (the quick rounds go on from those patches). The strokes the live roads need in the game's own sculpt go to it first (`show_roads`). An edit made meanwhile ends the cycle after the running slice; the next one
 ## carries what is left. The process closes the build's files before a build replaces them (`release`, PlayFlow.before_build).
 ##
 ## The sea's waves and the shadow the terrain casts come from maps of the ground, not from the ground itself: a cycle also has them made again (MAPS:
@@ -32,6 +32,7 @@ const MAPS := ["water", "horizon"]  ## the worker's ops for the maps of the grou
 var lt: LiveTerrain
 var worker  ## duck: request(req, cb), poll(), stop(); null = a LiveTerrainWorker of lt_bake.py made on the first cycle
 var log_file := Callable()  ## (layer id) -> path of the layer's 3D sculpt log as it is now, "" = it has none (LiveSculpt3d sets it)
+var show_roads := Callable()  ## (path, done): the strokes the live roads need in the game's own sculpt; done.call(true) = it meshed patches for them (LiveSculpt3d.show_roads)
 var entries: Dictionary = {}  ## Vector3i(lod, x, z) -> the worker's patch entry of the finished patch the game took last
 var why := ""  ## why the last cycle made nothing ("" = it ran)
 var cycles := 0  ## cycles finished since the editor started
@@ -149,7 +150,22 @@ func _on_inputs(r: Dictionary) -> void:
 		_end()
 		return
 	_inputs = r["inputs"]
-	_make_maps(0)
+	if show_roads.is_valid() and r.get("roads") != null:
+		show_roads.call(str(r["roads"]), _on_roads_shown)
+	else:
+		_make_maps(0)
+
+
+## The game's own meshes have the roads' ground as well. The patches made for it just now count as edited after the list: a new one, so this cycle finishes them.
+func _on_roads_shown(meshed: bool) -> void:
+	if not meshed:
+		_make_maps(0)
+		return
+	lt.link.request("s3d bake list", func(r: Dictionary) -> void:
+		if _adopt_list(r):
+			_make_maps(0)
+		else:
+			_end(), LIST_TIMEOUT_MS)
 
 
 ## The maps of the ground as it is now, MAPS[i] and on; then the patches.

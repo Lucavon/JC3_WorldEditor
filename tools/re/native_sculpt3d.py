@@ -172,7 +172,7 @@ class Volume:
         _ok("stroke_dab", _dll().s3d_stroke_dab, self._h, ctypes.byref(Dab(_v3(p), _v3(n), _v3(d))))
 
     def end(self):
-        """End the stroke; its op-log line ('' if it had no dabs)."""
+        """End the stroke; its op-log line ('' if it changed nothing: it is no undo step then)."""
         dll = _dll()
         n = sz()
         _ok("stroke_end", dll.s3d_stroke_end, self._h, None, 0, ctypes.byref(n))

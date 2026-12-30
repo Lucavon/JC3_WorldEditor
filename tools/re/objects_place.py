@@ -254,6 +254,36 @@ def chaos_nodes(tpl, radius=CHAOS_RADIUS):
     return [(n, wm(n) @ np.linalg.inv(W) if n.get(WORLD) is not None else None) for n in out]
 
 
+def chaos_posture(tpl, gset):
+    """4x4 rotation a whole vanilla chaos object (tpl + its chaos_nodes `gset`) is placed with before the prop's own, None = as its lead model
+    stands. A type's lead model can lie in the object (a fuel tank's is a pipe elbow turned by 90 degrees, a doppler radar's its tilted head):
+    set upright it laid the whole tank on its side (2026-12-29). When the object stood upright in the game (its scorch decals, else most of
+    its models, are level there and not in line with a tilted lead model) the lead model keeps its vanilla tilt, its heading taken out.
+    A trailer that stood on a slope as a whole (its decals tilted with it) is placed level."""
+    unit = lambda M: M[:3, :3] / np.linalg.norm(M[:3, :3], axis=1, keepdims=True)
+    R = unit(np.frombuffer(tpl.get(WORLD), "<f4").reshape(4, 4).astype(np.float64))
+    level = math.cos(math.radians(1.0))
+    if R[1, 1] >= level:
+        return None
+    rels = lambda c: [rel for n, rel in gset if rel is not None and n.get(CLASS) == c]
+    upright = lambda M: np.abs(M[:, 1]).max() >= level
+    rels = [unit(np.asarray(r, np.float64)) for r in rels(b"CStaticDecalObject") or rels(b"CRigidObject")]
+    if sum(upright(r @ R) for r in rels) <= sum(upright(r) for r in rels):
+        return None
+    a = math.atan2(R[0, 2] - R[2, 0], R[0, 0] + R[2, 2])                       # the turn about the world's vertical in R
+    c, s = math.cos(a), math.sin(a)
+    P = np.eye(4)
+    P[:3, :3] = R @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]).T
+    return P
+
+
+def chaos_ground(mats):
+    """World y of the ground a whole vanilla chaos object stood on: the height its scorch decals lie at (the median; they sit within +-0.2 m
+    of it). mats = [(class, matrix)]; None without decals. In-game 2026-10-30: not its lowest point, vanilla sinks a sphere tank's base 7.8 m."""
+    ys = sorted(float(M[3, 1]) for c, M in mats if M is not None and c == b"CStaticDecalObject")
+    return ys[len(ys) // 2] if ys else None
+
+
 def chaos_reward_type(tpl, gset):
     """The type (display text) of the vanilla CChaosReward that listens to the template's chaos object, None without one."""
     got = vanilla_reward(tpl, [(n, None, None) for n, _ in gset] + [(tpl, None, None)])
@@ -760,21 +790,62 @@ def make_scenery(store, ob, pos):
     return n, M, files, desc
 
 
+_USES, _BLO = {}, {}
+
+
+def _placed(lod):
+    """False only when the model catalogue (tools/editor/model_catalog.py `n`) says vanilla places the model nowhere: 11,800 of the 14,900
+    models, whose bundles then need no reading. True without a catalogue: the search finds the same, only later."""
+    if not _USES:
+        p = os.path.join(WS, "build", "cache", "model_catalog.json")
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                _USES.update((e["v"], e["n"]) for e in json.load(f)["kinds"]["models"])
+        _USES.setdefault("", 1)
+    return _USES.get(lod, 1) > 0
+
+
+def _blo_bundles(store):
+    """The bundles that hold a .blo at all (half of a model's smallest ones are editor entities without one)."""
+    if id(store.con) not in _BLO:
+        _BLO[id(store.con)] = {r[0] for r in store.con.execute("SELECT DISTINCT bundle FROM bentry WHERE name LIKE '%.blo' AND offset != 0")}
+    return _BLO[id(store.con)]
+
+
 def _template_plan(store, lod, limit):
     """[(bundle hash, bundle name, blo name, blo size)] of the .blo files that hold CRigidObjects of the .lod (FS: cached per
-    .lod, so a later build reads only those parsed .blo files and decompresses no bundle)."""
+    .lod, so a later build reads only those parsed .blo files and decompresses no bundle). They come from the `limit` smallest bundles
+    with the model; when none of those places it, from the first `limit` further ones that do (2026-12-29: the smallest bundles of
+    sandbags_hesco_01 are editor entities without a .blo, so 4,005 vanilla copies were never found; 99 models were like that)."""
     key = "tpl_%08x_%d.pkl" % (H(lod), limit)
     plan = _cache_load(key)
-    if plan is not None:
+    if plan:
         return plan
-    plan = []
-    for bh in bundles_with(store, lod)[:limit]:
+    raw = u32b(H(lod))                                     # the filename property's bytes: a .blo without them needs no parsing
+
+    def places(bh):
         d = store._bundle(bh)
-        bname = store.con.execute("SELECT name FROM name WHERE hash = ?", (bh,)).fetchone()
+        out = []
         for name, o, s in sarc_entries(d):
-            if name.endswith(".blo") and o and rigid_objects(_parsed_blo(bh, name, d[o:o + s]), H(lod)):
-                plan.append((bh, bname[0] if bname else "%08x" % bh, name, s))
-    _cache_save(key, plan)
+            if name.endswith(".blo") and o and raw in d[o:o + s] and any(True for _ in rigid_objects(_parsed_blo(bh, name, d[o:o + s]), H(lod))):
+                bname = store.con.execute("SELECT name FROM name WHERE hash = ?", (bh,)).fetchone()
+                out.append((bh, bname[0] if bname else "%08x" % bh, name, s))
+        return out
+    bundles = bundles_with(store, lod)
+    if plan is None:
+        plan = [p for bh in bundles[:limit] for p in places(bh)]
+        _cache_save(key, plan)
+    if not plan:
+        far = "tplfar_%08x_%d.pkl" % (H(lod), limit)
+        plan = _cache_load(far)
+        if plan is None:
+            plan, held = [], 0
+            for bh in bundles[limit:] if _placed(lod) else []:
+                got = places(bh) if bh in _blo_bundles(store) else []
+                plan, held = plan + got, held + bool(got)
+                if held == limit:
+                    break
+            _cache_save(far, plan)
     return plan
 
 
@@ -1067,11 +1138,16 @@ def reward_source(store):
     raise LookupError(REWARD_SOURCE)
 
 
+class NotChaos(Exception):
+    """add_chaos: why this prop can count for no settlement."""
+
+
 def add_chaos(st, ob, tpl, parts, M, lod, tag, minimal, generic):
     """"chaos": {"type": EChaosType name, "amount": points, "required": bool}: the prop's vanilla prefab comes with its own
     CChaosReward (the do_reward channel already matches the last damage stage's on_destroy; relink gives it a fresh channel);
     a prop without a vanilla one gets a CChaosReward from reward_source() and one fresh pair put into both the last
-    CDamageController.on_destroy and the reward's do_reward. A prop with no CDamageController can never be destroyed: refused.
+    CDamageController.on_destroy and the reward's do_reward. A prop that can never be destroyed (no vanilla prefab, no CDamageController)
+    raises NotChaos: it is placed as a plain prop, with a warning (user, 2026-12-29: one such object stopped a whole build).
     Appends the reward to `parts` and returns it (type / amount / required / string_id / icon set; the engine reads none of
     them, the ChaosInfo record settlement_place writes does)."""
     import chaos_types
@@ -1084,14 +1160,13 @@ def add_chaos(st, ob, tpl, parts, M, lod, tag, minimal, generic):
     except ValueError as e:
         raise SystemExit("%s: %s" % (lod, e))
     if minimal or generic:
-        raise SystemExit("%s: chaos needs the vanilla prefab (no 'children': 'minimal'; the model needs a vanilla CRigidObject "
-                         "with its damage controller)" % lod)
+        raise NotChaos("its copy keeps no parts ('children': 'minimal')" if minimal else "the game places this model nowhere as an object of its own")
     if not any(pn.get(CLASS) == b"CDamageController" for pn, _, _ in parts):
         for gn, rel in own_damage_controllers(tpl):
             parts.append((copy_node(gn), None, (rel @ M.astype(np.float64)).astype(np.float32)))
     dcs = [pn for pn, _, _ in parts if pn.get(CLASS) == b"CDamageController"]
     if not dcs:
-        raise SystemExit("%s: chaos: this model has no CDamageController: it can never be destroyed" % lod)
+        raise NotChaos("no copy of this model in the game can be destroyed")
     own = [x for x in parts if x[0].get(CLASS) == b"CChaosReward"]          # the glued prefab may already carry its reward
     got = None if own else vanilla_reward(tpl, parts)
     if own:
@@ -1105,7 +1180,7 @@ def add_chaos(st, ob, tpl, parts, M, lod, tag, minimal, generic):
         pair = struct.pack("<II", H("g4 chaos pair " + tag), H("g4 chaos pair b " + tag) & 0xFFFF)
         on_destroy = next(((i, v) for i, (h, t, v) in enumerate(dcs[-1].props) if h == ON_DESTROY and t == 14), None)
         if on_destroy is None:
-            raise SystemExit("%s: chaos: its last damage controller has no on_destroy event list" % lod)
+            raise NotChaos("nothing in the game hears when this model is destroyed")
         dcs[-1].props[on_destroy[0]] = (ON_DESTROY, 14, struct.pack("<I", len(pairs_of(on_destroy[1])) + 1)
                                         + b"".join(pairs_of(on_destroy[1])) + pair)
         rn.set(DO_REWARD, struct.pack("<I", 1) + pair)
@@ -1382,7 +1457,7 @@ def build(spec_path, out, index_from=None):
     st = Store(DB)
     name, folder = spec["name"], spec["folder"]
     cut = []
-    chaos_all = []
+    chaos_all, plain_all = [], []
     gen = {}                       # generated files: path -> bytes (new models, generated collision); shared by all locations
     gen_box = {}                   # new model .lod -> (lo, hi)
     ground = [None]
@@ -1442,10 +1517,12 @@ def build(spec_path, out, index_from=None):
             index["children"][HX(loc)] = hit["index"]
             cut.extend(hit["cut"])
             chaos_all.extend(hit.get("chaos", []))
+            plain_all.extend(hit.get("plain", []))
             print(f"{os.path.join(out, loc)}: unchanged since the last build (location cache): {len(objs)} objects")
             continue
         cut0 = len(cut)
         chaos = []                                             # G4: one row per placed chaos reward (the sidecar <name>_chaos.json)
+        plain = []                                             # the props with a `chaos` that can be none (NotChaos), in the same sidecar
         written = {}
         root = rtpc.Node(H(loc))
         files, order = {}, []
@@ -1631,6 +1708,10 @@ def build(spec_path, out, index_from=None):
                     have = {id(g) for g, _ in gset} | {id(tpl)}
                     gset = list(gset) + [(g, rel) for g, rel in population_place.population_nodes(
                         ROOTS[id(tpl)], W, lambda x, z: math.hypot(x - W[3, 0], z - W[3, 2]) <= r) if id(g) not in have]
+                posture = chaos_posture(tpl, gset) if with_ == "chaos" else None
+                if posture is not None:
+                    M = (posture @ M.astype(np.float64)).astype(np.float32)
+                    parts = [(n, lod, M)]
                 for gn, rel in drop_parts(gset, ob.get("part_drop")):
                     fn = gn.get(FILENAME)
                     glod = name_of(st, i32(fn) & 0xFFFFFFFF) if gn.get(CLASS) == b"CRigidObject" and fn else None
@@ -1651,16 +1732,19 @@ def build(spec_path, out, index_from=None):
                 # the template's own damage controller(s) (own_damage_controllers), also without "with": "group"
                 for gn, rel in own_damage_controllers(tpl):
                     parts.append((copy(gn), None, (rel @ M.astype(np.float64)).astype(np.float32)))
-            chaos_rn = (add_chaos(st, ob, tpl, parts, M, lod, "%s %d" % (loc, i), minimal, src_blo.startswith("generic"))
-                        if ob.get("chaos") else None)
-            if chaos_rn is not None and ob.get("y") == "ground":
+            chaos_rn = None
+            if ob.get("chaos"):
+                try:
+                    chaos_rn = add_chaos(st, ob, tpl, parts, M, lod, "%s %d" % (loc, i), minimal, src_blo.startswith("generic"))
+                except NotChaos as e:
+                    print(f"     warning: no chaos object ({e}): placed as a plain prop")
+                    plain.append({"asset": lod, "pos": [float(v) for v in pos], "why": str(e)})
+            if chaos_rn is not None and (ob.get("y") == "ground" or ob.get("stand")):      # stand: a live copy (built at the origin)
                 # a vanilla prefab's origin is its model's pivot (a fuel tank's shell pivot is its centre, ~7 m above the base): "on
                 # the ground" means the prefab's lowest point, else the base sinks into the terrain (G4 in-game, 2026-10-24)
-                # R3-k (in-game 2026-10-30): a whole vanilla chaos object stands on its VANILLA ground, the height its scorch decals lie
-                # at (the median: they sit within +-0.2 m of it), not on its lowest point: vanilla sinks a sphere tank's base platform
-                # 7.8 m into the ground, and lifting it by that left the tank 7.8 m high and its rubble and scorch hovering
-                decal_y = sorted(float(PM[3, 1]) for pn, _, PM in parts if PM is not None and pn.get(CLASS) == b"CStaticDecalObject")
-                low = decal_y[len(decal_y) // 2] if with_ == "chaos" and decal_y else min(
+                # R3-k: a whole vanilla chaos object stands on its VANILLA ground (chaos_ground)
+                decal_y = chaos_ground([(pn.get(CLASS), PM) for pn, _, PM in parts]) if with_ == "chaos" else None
+                low = decal_y if decal_y is not None else min(
                     float((np.array([[x, y, z, 1] for x in (b0[0], b1[0]) for y in (b0[1], b1[1]) for z in (b0[2], b1[2])])
                            @ PM.astype(np.float64))[:, 1].min())
                     for _, plod, PM in parts if plod and PM is not None
@@ -1671,7 +1755,7 @@ def build(spec_path, out, index_from=None):
                 M = M + np.array([[0, 0, 0, 0]] * 3 + [[0, lift, 0, 0]], dtype=np.float32)
                 pos[1] += lift
                 print(f"     chaos prefab lifted {lift:.2f} m so its %s stands on the ground"
-                      % ("vanilla ground (its scorch decals)" if with_ == "chaos" and decal_y else "lowest point"))
+                      % ("vanilla ground (its scorch decals)" if decal_y is not None else "lowest point"))
             if not minimal:
                 for w in relink([pn for pn, _, _ in parts], "%s %d %s" % (loc, i, lod), keep=GLOBAL_IDS,
                                 share_entities=with_ in ("prefab", "population", "chaos"), entity_node=with_ in ("prefab", "population", "chaos"),
@@ -1795,15 +1879,16 @@ def build(spec_path, out, index_from=None):
             index["children"][HX(loc)] = e
             for w in stream_warnings(loc, e):
                 print("  warning: " + w)
-        plaincache.save(cpath, {"key": lkey, "files": written, "index": index["children"][HX(loc)], "cut": cut[cut0:], "chaos": chaos})
+        plaincache.save(cpath, {"key": lkey, "files": written, "index": index["children"][HX(loc)], "cut": cut[cut0:], "chaos": chaos, "plain": plain})
         chaos_all.extend(chaos)
+        plain_all.extend(plain)
     os.makedirs(os.path.dirname(idx_path), exist_ok=True)
     open(idx_path, "wb").write(propfile.write_node(index))
     print(f"index {idx_path}: {len(index['children'])} locations")
     cp = os.path.join(out, "..", name + "_cutouts.json")
     json.dump({"cutouts": cut}, open(cp, "w"), indent=1)
     print(f"navmesh cutouts {os.path.normpath(cp)}: {len(cut)}")
-    json.dump({"chaos": chaos_all}, open(os.path.join(out, "..", name + "_chaos.json"), "w"), indent=1)     # G4: settlement_place reads it
+    json.dump(dict({"chaos": chaos_all}, **({"plain": plain_all} if plain_all else {})), open(os.path.join(out, "..", name + "_chaos.json"), "w"), indent=1)     # G4: settlement_place reads it
     if chaos_all:
         print(f"chaos rewards {name}_chaos.json: {len(chaos_all)}")
 

@@ -1,8 +1,9 @@
 //! The C ABI of jc3_patchmesh.dll (header: mod/src/features/sculpt3d_live.cpp's `PmIn` / `PmOut`, kept in step by hand; bump `PM_ABI` on any change).
 //! Every entry runs under catch_unwind: a panic comes back as code 1 with its message in `pm_last_error`.
 
-use crate::{convert, MeshIn, PatchArrays, Projections, SolveOut, V3, LEAF_MARGIN};
+use crate::{convert, MeshIn, PatchArrays, Projections, RockRow, SolveOut, V3, LEAF_MARGIN};
 use jc3_core::KernelError;
+use jc3_texel::rock::{Texel, ROW};
 use std::ffi::c_void;
 use std::cell::RefCell;
 use std::panic::{self, AssertUnwindSafe};
@@ -19,6 +20,7 @@ pub type PmSolveFn = unsafe extern "C" fn(user: *mut c_void, n: u64, nquads: u64
 /// The ground quads' texels over the same kernel sampler (the kernel's `s3d_ground_texels`, `user` = `solve_user`; see `GroundTexels`).
 /// op 0 = displace: `a` / `b` = 3 x n patch-local bases / directions, `tile_off` = ntiles + 1 offsets, `out` = d (n).
 /// op 1 = normals: `a` = 3 x n patch-local points, `b` = eps (n), `out` = 3 x n unit normals. `ox` / `oz` make the points world. 0 = ok.
+/// op 2 = LOD 10+ colours, op 3 = the rock of sculpted faces (`b` = 3 x n unit normals, `tile_off` as op 0's, `out` = 11 x n: `RockRow`).
 pub type PmGroundFn = unsafe extern "C" fn(user: *mut c_void, op: u32, n: u64, ntiles: u64, tile_off: *const u64, ox: f64, oz: f64, a: *const f64, b: *const f64, out: *mut f64) -> i32;
 
 /// `GroundTexels` over a C `PmGroundFn`.
@@ -50,6 +52,13 @@ impl crate::GroundTexels for CGround {
         let rc = unsafe { (self.f)(self.user, 2, p.len() as u64, 0, std::ptr::null(), ox, oz, p.as_ptr() as *const f64, flags.as_ptr() as *const f64, c.as_mut_ptr()) };
         // a kernel without a colour grid (or before op 2) refuses: the converter keeps its neutral colour
         Ok((rc == 0).then(|| c.iter().map(|&x| x as u32).collect()))
+    }
+    fn rock(&self, tile_off: &[usize], ox: f64, oz: f64, p: &[V3], n: &[V3]) -> Result<Option<Vec<RockRow>>, KernelError> {
+        let off: Vec<u64> = tile_off.iter().map(|&o| o as u64).collect();
+        let mut c = vec![[0.0f64; 1 + ROW]; p.len()];
+        let rc = unsafe { (self.f)(self.user, 3, p.len() as u64, (off.len() - 1) as u64, off.as_ptr(), ox, oz, p.as_ptr() as *const f64, n.as_ptr() as *const f64, c.as_mut_ptr() as *mut f64) };
+        // a kernel before op 3 refuses: the file's rock is carried on, as it was
+        Ok((rc == 0).then(|| c.iter().map(|r| (r[0] != 0.0, Texel::from_row(std::array::from_fn(|k| r[1 + k])))).collect()))
     }
 }
 

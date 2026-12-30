@@ -34,7 +34,7 @@ const MAP := {
 	# map / view
 	"snap": "godot/Snap", "grid": "godot/Grid", "layers": "own/layers", "frame_selection": "own/frame_selection", "fit_world": "own/fit_world",
 	"compass": "own/compass", "zoom_in": "godot/ZoomMore", "zoom_out": "godot/ZoomLess", "ruler": "godot/Ruler", "map": "godot/WorldEnvironment",
-	"view_3d": "godot/Node3D",  # S3D-V: the 3D view
+	"view_3d": "own/view_3d",  # S3D-V: the 3D view
 	# modes and tools
 	"mode_objects": "own/mode_objects", "mode_terrain": "own/mode_terrain", "mode_paint": "own/mode_paint", "mode_scatter": "own/mode_scatter",
 	"tool_select": "godot/ToolSelect", "tool_move": "godot/ToolMove", "tool_rotate": "godot/ToolRotate", "tool_scale": "godot/ToolScale",
@@ -44,7 +44,7 @@ const MAP := {
 	"paint": "godot/Paint", "paint_smooth": "own/paint_smooth", "erase": "godot/Eraser", "pick_color": "godot/ColorPick",
 	"eyedropper": "godot/ColorPick", "brush": "godot/Paint", "curve": "godot/Curve",
 	# kinds (UI-6 / UI-7: the Assets kind list and the Outliner; Godot's class icons are coloured on purpose: they tell kinds apart)
-	"k_prop": "godot/RigidBody3D", "k_static": "godot/StaticBody3D", "k_building": "godot/MeshInstance3D", "k_plant": "godot/MultiMeshInstance3D",
+	"k_prop": "godot/RigidBody3D", "k_chaos_object": "own/chaos", "k_static": "godot/StaticBody3D", "k_building": "godot/MeshInstance3D", "k_plant": "godot/MultiMeshInstance3D",
 	"k_light": "godot/OmniLight3D", "k_decal": "godot/Decal", "k_effect": "godot/GPUParticles3D", "k_speaker": "godot/AudioStreamPlayer3D",
 	"k_ao_volume": "godot/FogVolume", "k_occluder": "godot/OccluderInstance3D", "k_road": "godot/Path3D", "k_rail": "godot/Curve3D",
 	"k_sea_lane": "godot/NavigationLink3D", "k_river": "godot/Line2D", "k_patrol_path": "godot/NavigationAgent3D", "k_air_spline": "godot/Camera3D",

@@ -218,11 +218,11 @@ func _build_home() -> void:
 			b.icon = EditorIcons.icon(EditorIcons.kind_icon(k), EditorIcons.SIZE_SMALL)
 			b.expand_icon = false
 			b.text = short_label(k)
-			b.tooltip_text = "%s\n%s\n(drag onto the map to place one there)" % [Schemas.kind_label(k), str(Schemas.kinds()[k].get("tooltip", "")).get_slice(". ", 0)]
+			b.tooltip_text = "%s\n%s\n(drag onto the map to place one there)" % [Placement.entry_label(k), Placement.entry_tooltip(k).get_slice(". ", 0)]
 			b.pressed.connect(start.bind(k))
 			b.set_drag_forwarding(func(_at: Vector2) -> Variant:
 				var l := Label.new()
-				l.text = Schemas.kind_label(k)
+				l.text = Placement.entry_label(k)
 				b.set_drag_preview(l)
 				return {"assets_kind": k}, Callable(), Callable())
 			grid.add_child(b)
@@ -249,7 +249,7 @@ func _fill_favourites() -> void:
 	for c in fav_row.get_children():
 		fav_row.remove_child(c)
 		c.queue_free()
-	for k: String in ["prop", "building"]:
+	for k: String in FinderPanel.MODEL_KINDS:
 		for r in ModelPrefs.favourites(k):
 			if not (r is Dictionary):
 				continue
@@ -257,7 +257,7 @@ func _fill_favourites() -> void:
 			b.theme_type_variation = "FlatButton"
 			b.icon = EditorIcons.icon("favourite", EditorIcons.SIZE_SMALL, EditorTheme.color("warn"))
 			var stem := str(r["label"]).substr(str(r["label"]).find(" ") + 1)
-			b.text = ModelCatalog.pretty_name(stem.get_file().get_basename()) if k != "building" else stem
+			b.text = ModelCatalog.pretty_name(stem.get_file().get_basename()) if not k in ModelCatalog.NAMED else stem
 			b.tooltip_text = "Place %s (a favourite)" % r["label"]
 			var preset: Dictionary = r.get("preset", {})
 			var lab := str(r["label"])
@@ -271,9 +271,9 @@ func matching_kinds(text: String) -> Array:
 	var out: Array = []
 	var words := text.to_lower().split(" ", false)
 	for k: String in buttons:
-		var hay := (Schemas.kind_label(k) + " " + " ".join(Placement.KEYWORDS.get(k, []))).to_lower()
+		var hay := (Placement.entry_label(k) + " " + " ".join(Placement.KEYWORDS.get(k, []))).to_lower()
 		if not words.is_empty() and Array(words).all(func(w: String) -> bool: return hay.contains(w)):
-			out.append(["kind:" + k, Schemas.kind_label(k)])
+			out.append(["kind:" + k, Placement.entry_label(k)])
 	if _ctx != null and _ctx.actions != null and _shell != null:
 		for m: Dictionary in EditorModes.MODES:
 			for act: String in _shell.palette_actions(str(m["id"])):
@@ -388,7 +388,7 @@ func _show_page() -> void:
 
 ## Button text: the schema label up to its first bracket ("Prop (vanilla CRigidObject)" -> "Prop").
 static func short_label(kind: String) -> String:
-	return Schemas.short_label(kind)
+	return Placement.entry_label(kind) if Placement.ENTRIES.has(kind) else Schemas.short_label(kind)
 
 
 ## UI-1a: Add > <group> > <kind>: one action per kind (add.<kind>), the same as its row here.
@@ -399,8 +399,8 @@ func _register_add_menu() -> void:
 			var id := "add." + k
 			_shell.bind_action(id, func() -> void:
 				_shell.show_tab("add")
-				start(k), {"label": Schemas.kind_label(k), "tooltip": str(Schemas.kinds()[k].get("tooltip", "")), "keywords": Placement.KEYWORDS.get(k, [])})
-			_shell.add_action_item("Add/" + group, Schemas.kind_label(k), id)
+				start(k), {"label": Placement.entry_label(k), "tooltip": Placement.entry_tooltip(k), "keywords": Placement.KEYWORDS.get(k, [])})
+			_shell.add_action_item("Add/" + group, Placement.entry_label(k), id)
 
 
 # --- placing -------------------------------------------------------------------------------------------
@@ -424,11 +424,11 @@ func start(kind: String) -> void:
 			_shell.open_drawer("add")  # UI-10: the model grid must be on screen (the Assets drawer over the map's left edge)
 		page = "models"
 		crumb.text = "Assets › " + short_label(kind)
-		crumb.tooltip_text = Schemas.kind_label(kind)
+		crumb.tooltip_text = Placement.entry_label(kind)
 		if search != null and search.text != "":
 			search.text = ""
 		_show_page()
-		var d := Schemas.prop_def(kind, key)
+		var d := Schemas.prop_def(Placement.kind_of(kind), key)
 		if d.has("default") and d["default"] != null:
 			_activate(kind, {key: d["default"]}, "%s %s" % [kind, str(d["default"]).get_file().get_basename()])
 		else:
@@ -439,13 +439,13 @@ func start(kind: String) -> void:
 
 
 func _on_chosen(kind: String, preset: Dictionary, label: String) -> void:
-	_activate(kind, preset, label)
+	_activate(kind, preset, label.substr(label.find(" ") + 1) if Placement.ENTRIES.has(kind) else label)
 
 
 func _activate(kind: String, preset: Dictionary, label: String, polygon: bool = false) -> void:
 	_starting = true
 	_kind = kind
-	_placing = [kind, preset, label] if not preset.is_empty() else []
+	_placing = [Placement.kind_of(kind), preset, label] if not preset.is_empty() else []
 	var t: PlacementTool = PlacementTool.for_kind(doc, kind, preset, label, polygon, _ctx)
 	_tool = t
 	var dc := _draw_choices(kind)
@@ -518,7 +518,7 @@ func _buttons_for(t: PlacementTool) -> Array:
 func _what() -> String:
 	if _tool == null or map == null or map.tool != _tool:
 		return "Nothing: pick a kind above (or search)"
-	return "%s (%s)" % [_tool.label, Schemas.kind_label(_tool.kind)]
+	return "%s (%s)" % [_tool.label, Placement.entry_label(_kind if Placement.ENTRIES.has(_kind) else _tool.kind)]
 
 
 ## The Placement settings into the running tool (an outline / round change restarts it the other way).
@@ -619,7 +619,7 @@ func _can_drop_kind(_at: Vector2, data) -> bool:
 func _drop_kind(at: Vector2, data) -> void:
 	var k := str(data["assets_kind"])
 	start(k)
-	if map.tool is PlaceTool and (map.tool as PlaceTool).kind == k:
+	if map.tool is PlaceTool and (map.tool as PlaceTool).kind == Placement.kind_of(k):
 		(map.tool as PlaceTool).place_at(map, map.screen_to_world(at))
 
 
@@ -628,7 +628,7 @@ func _drop_kind(at: Vector2, data) -> void:
 func _bind_place_actions() -> void:
 	_shell.bind_action("place.change_model", func() -> void:
 		if _tool != null:
-			start(_tool.kind), {"label": "Change model", "icon": "mode_objects", "tooltip": "Pick another model for what you are placing (the model grid)",
+			start(_kind if Placement.kind_of(_kind) == _tool.kind else _tool.kind), {"label": "Change model", "icon": "mode_objects", "tooltip": "Pick another model for what you are placing (the model grid)",
 		"available": func() -> String: return "" if _tool != null and Placement.BROWSER_KEY.get(_tool.kind, "") != "" else "Not placing a model"})
 	_shell.bind_action("place.along_curve", open_along, {"label": "Along a curve...", "icon": "curve",
 		"tooltip": "Place this model along the selected road / rail / path: spacing or count, one or both sides, facing (one undo step, a new group)",

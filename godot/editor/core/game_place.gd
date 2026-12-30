@@ -39,6 +39,7 @@ const MISS := -1.0e9  ## rank() of an entry that does not match
 const PREFAB_PREFIX := "prefab:"
 const CAT_PREFIX := "cat:"
 const ROAD_PREFIX := "road:"
+const CHAOS_PREFIX := "chaos:"  # a whole vanilla chaos object (its model alone is a plain entry too)
 
 var _hay: Dictionary = {}  # model key -> lower case search text (label, readable name, path)
 var _cat_rows: Array = []  # the default view: one row per category, most used first
@@ -164,8 +165,8 @@ static func _thousands(n: int) -> String:
 
 func entry_of(key: String) -> Dictionary:
 	entries()
-	if key.begins_with(PREFAB_PREFIX) or key.begins_with(ROAD_PREFIX):
-		for e: Dictionary in prefab_entries() + road_entries():
+	if key.begins_with(PREFAB_PREFIX) or key.begins_with(ROAD_PREFIX) or key.begins_with(CHAOS_PREFIX):
+		for e: Dictionary in prefab_entries() + road_entries() + chaos_entries():
 			if str(e["v"]) == key:
 				return e
 		return {}
@@ -204,6 +205,19 @@ static func road_entries() -> Array:
 		return {"v": ROAD_PREFIX + str(o["value"]), "label": str(o.get("label", o["value"])), "cat": "roads", "n": 0, "kind": "road"})
 
 
+## The whole vanilla chaos objects (the Assets list's "Chaos object"): placed as they are, `top` = the model for the picture.
+static func chaos_entries() -> Array:
+	return ModelCatalog.chaos_objects().map(func(e: Dictionary) -> Dictionary:
+		return e.merged({"v": CHAOS_PREFIX + str(e["props"]["chaos"]["type"]), "cat": "chaos", "kind": "chaos", "top": e["preview"]}, true))
+
+
+## The props a click with this entry gives (Placement.new_props' preset).
+static func preset_for(key: String, e: Dictionary) -> Dictionary:
+	if e.is_empty():
+		return {"asset": key}
+	return ModelCatalog.preset_of("chaos_object" if e.get("kind", "") == "chaos" else KIND, e)
+
+
 ## The entries a query names, in page order: the exact key, the recent picks, or the browser's filter (most used first, no destruction pieces).
 func matches(q: String, cat: String, only_recent: bool, key: String) -> Array:
 	entries()  # (builds the indexes and the category rows)
@@ -220,6 +234,9 @@ func matches(q: String, cat: String, only_recent: bool, key: String) -> Array:
 	var words := q.to_lower().split(" ", false)
 	if words.is_empty() and cat == "":  # the default view: categories first (a builder picks a kind of thing, then the most used models of it)
 		var rows := _cat_rows.duplicate()
+		var ch := chaos_entries()
+		if not ch.is_empty():
+			rows.push_front({"v": CAT_PREFIX + "chaos", "label": "Chaos objects", "cat": "%d kinds, whole: they explode and count" % ch.size(), "n": 0, "kind": "cat", "uses": 0, "top": str(ch[0]["top"])})
 		rows.push_front({"v": CAT_PREFIX + "roads", "label": "Roads", "cat": "draw a new road, point by point", "n": 0, "kind": "cat", "uses": 0, "top": ""})
 		var pf := prefab_entries()
 		if not pf.is_empty():
@@ -229,7 +246,7 @@ func matches(q: String, cat: String, only_recent: bool, key: String) -> Array:
 	for w in words:
 		piece_search = piece_search or ModelCatalog.PIECE_WORDS.has(str(w))
 	var scored: Array = []
-	for e: Dictionary in entries() + prefab_entries() + road_entries():
+	for e: Dictionary in entries() + prefab_entries() + road_entries() + chaos_entries():
 		if cat != "" and cat3(e) != cat:
 			continue
 		if not piece_search and e.get("kind", "prop") == "prop" and ModelCatalog.is_piece(e):
@@ -243,7 +260,7 @@ func matches(q: String, cat: String, only_recent: bool, key: String) -> Array:
 
 ## Search ranking: MISS = a word is missing; else a name that is the search > starts with it > has it at a word start > contains it > only the path does.
 func rank(e: Dictionary, words: PackedStringArray) -> float:
-	var hay := str(_hay.get(str(e["v"]), (str(e.get("label", "")) + " " + str(e["v"])).to_lower()))
+	var hay := str(_hay.get(str(e["v"]), (str(e.get("label", "")) + " " + str(e["v"]) + " " + str(e.get("words", ""))).to_lower()))
 	var label := ModelCatalog.pretty_name(str(e.get("label", ""))).to_lower()
 	if words.is_empty():
 		return 0.0  # no search: every entry ties, so the most used comes first
@@ -311,13 +328,13 @@ func token(e: Dictionary) -> String:
 	var key := str(e["v"])
 	var kind := str(e.get("kind", "prop"))
 	var tk := thumb_key_of(e)
-	var meta := ModelCatalog.preview_meta(tk) if kind == "prop" else {}
+	var meta := ModelCatalog.preview_meta(tk) if kind in ["prop", "chaos"] else {}
 	var box := "-"
 	var bb = meta.get("bbox", e.get("box"))
 	if bb is Array and (bb as Array).size() == 6 and kind != "cat":
 		box = ",".join(PackedStringArray((bb as Array).map(func(v) -> String: return "%.3f" % float(v))))
 	var label := str(e.get("label", ""))
-	var shown := label if kind in ["cat", "prefab", "road"] else ModelCatalog.pretty_name(label)
+	var shown := label if kind in ["cat", "prefab", "road", "chaos"] else ModelCatalog.pretty_name(label)
 	var cat_text := str(e.get("cat", "")) if kind == "cat" else strip_cat(cat3(e))
 	if kind == "prefab":  # S3D-F: the picture is the plan PrefabService.write_index drew (prefabs/thumbs/<id>_v<version>.png), not a model preview
 		var tp := str(e.get("thumb", ""))
@@ -412,7 +429,7 @@ func _prewarm(key: String, e: Dictionary) -> void:
 			var me := entry_of(m)
 			spawner.prewarm(Placement.new_props(ctx.doc, KIND, str(layers[0]), Vector3.ZERO, ModelCatalog.preset_of(KIND, me) if not me.is_empty() else {"asset": m}))
 		return
-	var preset: Dictionary = ModelCatalog.preset_of(KIND, e) if not e.is_empty() else {"asset": key}
+	var preset := preset_for(key, e)
 	spawner.prewarm(Placement.new_props(ctx.doc, KIND, str(layers[0]), Vector3.ZERO, preset))
 
 
@@ -468,12 +485,12 @@ func add_items(key: String, items: Array, kind: String = "prop") -> Array:
 		_refuse("Busy: the editor is in the middle of an edit")
 		return []
 	var e := entry_of(key)
-	var preset: Dictionary = ModelCatalog.preset_of(KIND, e) if not e.is_empty() else {"asset": key}
+	var preset := preset_for(key, e)
 	var cmds: Array = []
 	var ids: Array = []
 	var names := {}
 	var why := ""
-	var can_scale := items.any(func(it) -> bool: return it is Dictionary and not is_equal_approx(float(it.get("scale", 1.0)), 1.0)) and _can_scale(key)
+	var can_scale := items.any(func(it) -> bool: return it is Dictionary and not is_equal_approx(float(it.get("scale", 1.0)), 1.0)) and not preset.has("chaos") and _can_scale(key)
 	for raw in items:
 		var it: Dictionary = raw
 		var p = it.get("pos")

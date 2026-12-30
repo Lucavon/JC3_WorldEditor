@@ -19,10 +19,13 @@
 use crate::high_frame::HighFrame;
 use crate::lattice::yraw;
 use jc3_core::hash::{FxMap as HashMap, FxSet as HashSet};
+use jc3_core::memo::{self, Memo};
 use jc3_core::solid::{nearest, normal as solid_normal, reaches, Solid};
 use jc3_core::{clip_np, ControlMesh, ControlQuad, ControlVertex, HeightSampler, KernelError};
 use jc3_surface::{sphere_codes, vert_pos, xz_pack, V3};
 use rayon::prelude::*;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 /// The gate on free vertices (S3D-R pass 7): at most this far from the zero set (m) after the repairs ...
 pub const OFF_FREE: f64 = 2.5;
@@ -986,10 +989,18 @@ pub fn sculpt_mesh(cm: &mut ControlMesh, h: &HeightSampler<'_>, s: &dyn Solid) -
     sculpt_mesh_aim(cm, h, s, STEP_AIM_DEFAULT)
 }
 
-/// The first stage of a patch's sculpt: its region R, the node columns next to it and the field at their layers; None where the solid changed nothing. It does
-/// not need the patch's height-field mesh (`patch_mesh` makes the two at once).
-pub fn sculpt_grid<'a>(h: &'a HeightSampler<'a>, s: &dyn Solid, ox: f64, oz: f64) -> Option<Grid<'a>> {
-    let mut _tm = Timer::new();
+/// A patch's region R and the node columns next to it (`Grid`), and the layers the ground's own frame needs there.
+struct Region {
+    bounds: [f64; 6],
+    r: Vec<bool>,
+    near: Vec<bool>,
+    hn: Vec<f64>,
+    gd: Vec<f64>,
+    k: (i64, i64),
+}
+
+/// None where the solid changed nothing.
+fn region(h: &HeightSampler<'_>, s: &dyn Solid, ox: f64, oz: f64, _tm: &mut Timer) -> Option<Region> {
     let bounds = s.bounds()?;
     let size = CELL * N as f64;
     if !s.changed(ox - MARGIN - CELL, oz - MARGIN - CELL, ox + size + MARGIN + CELL, oz + size + MARGIN + CELL) {
@@ -1034,8 +1045,52 @@ pub fn sculpt_grid<'a>(h: &'a HeightSampler<'a>, s: &dyn Solid, ox: f64, oz: f64
             kmax = kmax.max(((bounds[4] - g.min(d) - LAYER / 2.0) / LAYER).ceil() as i64 + 1);
         }
     }
+    Some(Region { bounds, r, near, hn, gd, k: (kmin, kmax) })
+}
+
+/// What the mesh of the patch at (ox, oz) was made with last, by the answers the solid keeps (`Solid::memo`): a number (`made_with`), 0 when none was made or the field changed since
+/// within the patch's own reach.
+fn made(m: &Memo, ox: f64, oz: f64) -> Arc<AtomicU64> {
+    let q = [u64::from_le_bytes(*b"a patch."), ox.to_bits(), oz.to_bits()];
+    m.keep([ox, 0.0, oz], q.into_iter(), || {
+        let [x0, z0, x1, z1] = own_reach(ox, oz);
+        (AtomicU64::new(0), [x0, f64::MIN, z0, x1, f64::MAX, z1])
+    })
+}
+
+/// The box a patch's mesh reads the field in, but for the rock farther away that sets its layers (`HighFrame`).
+fn own_reach(ox: f64, oz: f64) -> [f64; 4] {
+    let (r, size) = (crate::high_reach(0.0).max(FINE), CELL * N as f64);
+    [ox - r, oz - r, ox + size + r, oz + size + r]
+}
+
+/// What the field in `own_reach` does not say of a patch's mesh: its layers and the tolerances of the tool Optimize.
+fn made_with(s: &dyn Solid, ox: f64, oz: f64, high: Option<&HighFrame>) -> u64 {
+    let [x0, z0, x1, z1] = own_reach(ox, oz);
+    memo::key_of([high.map_or(0, HighFrame::key), s.coarse_key(x0, z0, x1, z1)].into_iter()).max(1)
+}
+
+/// Is the mesh made last of the LOD 9 patch at (ox, oz), with the answers `s` keeps, the one it would get now? A stroke at the foot of tall rock may set the layers of
+/// patches hundreds of metres away, and mostly does not: this costs a tenth of the mesh. false: another mesh, or none was made, or `s` keeps nothing.
+pub fn same_as_made(h: &HeightSampler<'_>, s: &dyn Solid, ox: f64, oz: f64) -> bool {
+    let was = s.memo().map_or(0, |m| made(m, ox, oz).load(Ordering::Relaxed));
+    was != 0 && {
+        let high = region(h, s, ox, oz, &mut Timer::new()).and_then(|g| HighFrame::new(h, s, ox, oz, NN, &g.near, &g.hn));
+        was == made_with(s, ox, oz, high.as_ref())
+    }
+}
+
+/// The first stage of a patch's sculpt: its region R, the node columns next to it and the field at their layers; None where the solid changed nothing. It does
+/// not need the patch's height-field mesh (`patch_mesh` makes the two at once).
+pub fn sculpt_grid<'a>(h: &'a HeightSampler<'a>, s: &dyn Solid, ox: f64, oz: f64) -> Option<Grid<'a>> {
+    let mut _tm = Timer::new();
+    let g = region(h, s, ox, oz, &mut _tm);
     _tm.lap("high");
-    let high = HighFrame::new(h, s, ox, oz, NN, &near, &hn);
+    let high = g.as_ref().and_then(|g| HighFrame::new(h, s, ox, oz, NN, &g.near, &g.hn));
+    if let Some(m) = s.memo() {
+        made(m, ox, oz).store(made_with(s, ox, oz, high.as_ref()), Ordering::Relaxed);
+    }
+    let Region { bounds, r, near, hn, gd, k: (kmin, mut kmax) } = g?;
     if let Some(hf) = &high {
         kmax = kmax.max(hf.top() + 1);
     }

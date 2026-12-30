@@ -63,6 +63,9 @@ pub struct TexIn<'a> {
     pub normal: &'a [u8],
     pub tmap: &'a [u8],
     pub mem: &'a [f32],
+    /// The rock rule's factor on the colour, per half-resolution texel (`jc3_texel::rock`); empty: 1 everywhere. Not for a tinted LOD 10: the materials' tints there are the
+    /// shipped files' means, which hold the dark hollows already.
+    pub shade: &'a [[f32; 3]],
     pub nm: usize,
     /// `MATS`.
     pub mats: &'a [u32],
@@ -112,7 +115,7 @@ fn bad(m: &str) -> KernelError {
 // ---------------------------------------------------------------------------------------------------------------- the duplex
 
 /// `duplex_from_memberships` for one texel: the top two materials of `m` (the first of equal values wins, as numpy's stable `argsort(-m)`), their weights, the pair mixed when both have the same projection type.
-fn duplex(m: &[f32], c: &Consts<'_>, t: &TexIn<'_>) -> u32 {
+pub fn duplex(m: &[f32], c: &Consts<'_>, mats: &[u32], mix_all: bool) -> u32 {
     let (mut a, mut ma) = (0usize, m[0]);
     for (k, &v) in m.iter().enumerate().skip(1) {
         if v > ma {
@@ -139,8 +142,8 @@ fn duplex(m: &[f32], c: &Consts<'_>, t: &TexIn<'_>) -> u32 {
     };
     let mut wa = clip((c.weight_max * ma).round_ties_even(), 1.0, 7.0) as u32;
     let mut wb = clip((c.weight_max * mb).round_ties_even(), 0.0, 7.0) as u32;
-    let (ia, ib) = (t.mats[a], t.mats[b]);
-    if !t.mix_all {
+    let (ia, ib) = (mats[a], mats[b]);
+    if !mix_all {
         let cross = c.ptype[ia as usize] != c.ptype[ib as usize];
         let graded = clip(1.0 + (c.grade_k * (ma - mb)).round_ties_even(), 1.0, 7.0) as u32;
         if cross {
@@ -150,6 +153,33 @@ fn duplex(m: &[f32], c: &Consts<'_>, t: &TexIn<'_>) -> u32 {
     }
     let mb_id = if wb > 0 { ib } else { 1023 };
     0xd | ia << 4 | wa << 14 | mb_id << 17 | wb << 27
+}
+
+/// The duplex of one material alone.
+pub fn lone(mat: u32) -> u32 {
+    0xd | mat << 4 | 7 << 14 | 1023 << 17
+}
+
+/// The duplex of sculpted rock where no palette is at hand (the shipped land, the quick view): the forms of the rock rule (`jc3_texel::rock`) in their materials. Two forms of one
+/// material are one, as in a patch's `MATS`; one alone has the whole weight.
+pub fn rock_word<const N: usize>(w: &[f64; N], mats: &[i64; N], c: &Consts<'_>) -> u32 {
+    let (mut m, mut ids) = ([0.0f32; N], [0u32; N]);
+    let mut n = 0;
+    for k in 0..N {
+        let id = mats[k] as u32;
+        let j = ids[..n].iter().position(|&i| i == id).unwrap_or(n);
+        if j == n {
+            ids[n] = id;
+            n += 1;
+        }
+        m[j] += w[k] as f32;
+    }
+    if m[..n].iter().filter(|&&v| v > 0.0).count() == 1 {
+        let a = m[..n].iter().position(|&v| v > 0.0).unwrap();
+        return lone(ids[a]);
+    }
+    let n = n.max(2); // (nothing at all: the first)
+    duplex(&m[..n], c, &ids[..n], false)
 }
 
 // ---------------------------------------------------------------------------------------------------------------- projection slots
@@ -335,6 +365,14 @@ pub fn limit_cell_keys_at(mat: &mut [u32], hh: usize, hw: usize, at: impl Fn(usi
 
 // ---------------------------------------------------------------------------------------------------------------- write_textures
 
+/// The colour texture of a near patch where nothing darkens it: neutral (the materials bring their own colour).
+pub const LOD9_COLOUR: [u8; 4] = [127, 127, 127, 255];
+
+/// A colour under the rock rule's shade.
+pub fn shaded(rgb: [f32; 3], shade: [f32; 3]) -> [u8; 3] {
+    std::array::from_fn(|k| (rgb[k] * shade[k]).round_ties_even().clamp(0.0, 255.0) as u8)
+}
+
 /// What both ends of `write_textures` need: the checks, and the colour and the duplex before the 4-key limit, per half-resolution texel.
 fn colour_and_duplex(c: &Consts<'_>, t: &TexIn<'_>) -> Result<(Vec<u8>, Vec<u32>), KernelError> {
     let (aw, ah, nm) = (t.aw, t.ah, t.nm);
@@ -356,7 +394,7 @@ fn colour_and_duplex(c: &Consts<'_>, t: &TexIn<'_>) -> Result<(Vec<u8>, Vec<u32>
         }
         return Ok((col, mat));
     }
-    if t.mem.len() != hh * hw * nm || t.mats.len() != nm || t.albedo.len() != nm {
+    if t.mem.len() != hh * hw * nm || t.mats.len() != nm || t.albedo.len() != nm || !(t.shade.is_empty() || t.shade.len() == hh * hw) {
         return Err(bad("array shapes"));
     }
     if nm < 2 {
@@ -368,17 +406,18 @@ fn colour_and_duplex(c: &Consts<'_>, t: &TexIn<'_>) -> Result<(Vec<u8>, Vec<u32>
     for i in 0..hh * hw {
         let m = &t.mem[i * nm..(i + 1) * nm];
         if np_sum(m) > 0.0 {
-            mat[i] = duplex(m, c, t);
+            mat[i] = duplex(m, c, t.mats, t.mix_all);
             if t.lod == 9 {
-                col[i * 4..i * 4 + 4].copy_from_slice(&[127, 127, 127, 255]);
+                col[i * 4..i * 4 + 4].copy_from_slice(&LOD9_COLOUR);
+                if let Some(&s) = t.shade.get(i) {
+                    col[i * 4..i * 4 + 3].copy_from_slice(&shaded([LOD9_COLOUR[0], LOD9_COLOUR[1], LOD9_COLOUR[2]].map(f32::from), s));
+                }
             } else {
                 let alpha: u8 = if t.tinted { 255 } else { 0 };
-                for ch in 0..3 {
-                    let mut far = m[0] * t.albedo[0][ch];
-                    for k in 1..nm {
-                        far += m[k] * t.albedo[k][ch];
-                    }
-                    col[i * 4 + ch] = far.round_ties_even() as i32 as u8; // numpy's float32 -> uint8 is a C cast through int
+                let far: [f32; 3] = std::array::from_fn(|ch| (1..nm).fold(m[0] * t.albedo[0][ch], |far, k| far + m[k] * t.albedo[k][ch]));
+                match t.shade.get(i) {
+                    Some(&s) if !t.tinted => col[i * 4..i * 4 + 3].copy_from_slice(&shaded(far, s)),
+                    _ => col[i * 4..i * 4 + 3].copy_from_slice(&far.map(|v| v.round_ties_even() as i32 as u8)), // numpy's float32 -> uint8 is a C cast through int
                 }
                 col[i * 4 + 3] = alpha;
             }
@@ -493,19 +532,26 @@ mod tests {
         let lists = ProjLists::new(&[0.0, 1.0, 0.0], &[1]).unwrap();
         let c = Consts { ptype: &ptype, lists: &lists, weight_max: 6.0, grade_k: 12.0 };
         let mats = [74u32, 160, 1009];
-        let albedo = [[0.0f32; 3]; 3];
-        let t =
-            TexIn { lod: 9, aw: 2, ah: 2, disp: &[], normal: &[], tmap: &[], mem: &[], nm: 3, mats: &mats, albedo: &albedo, tinted: false, lod10_materials: false, mix_all: false, hard: None };
         // all equal: A = the first, B = the second; same projection type, so they mix: weights round(6 * 1/3) = 2 each
-        let v = duplex(&[1.0 / 3.0; 3], &c, &t);
+        let v = duplex(&[1.0 / 3.0; 3], &c, &mats, false);
         assert_eq!((v >> 4) & 1023, 74);
         assert_eq!((v >> 17) & 1023, 160);
         assert_eq!((v >> 14) & 7, 2);
         assert_eq!((v >> 27) & 7, 2);
         // a clear winner: B has weight 0 and reads 1023
-        let v = duplex(&[0.0, 1.0, 0.0], &c, &t);
+        let v = duplex(&[0.0, 1.0, 0.0], &c, &mats, false);
         assert_eq!((v >> 4) & 1023, 160);
         assert_eq!((v >> 17) & 1023, 1023);
         assert_eq!((v >> 14) & 7, 6);
+    }
+
+    #[test]
+    fn a_rock_word_adds_the_forms_of_one_material() {
+        let ptype = vec![0i64; 1024];
+        let lists = ProjLists::new(&[0.0, 1.0, 0.0], &[1]).unwrap();
+        let c = Consts { ptype: &ptype, lists: &lists, weight_max: 6.0, grade_k: 12.0 };
+        let parts = |v: u32| ((v >> 4) & 1023, (v >> 14) & 7, (v >> 17) & 1023, (v >> 27) & 7);
+        assert_eq!(parts(rock_word(&[0.3, 0.4, 0.3], &[1011, 1009, 1011], &c)), (1011, 4, 1009, 2));
+        assert_eq!(parts(rock_word(&[0.3, 0.7, 0.0], &[966, 966, 966], &c)), (966, 7, 1023, 0));
     }
 }

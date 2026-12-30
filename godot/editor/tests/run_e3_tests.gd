@@ -147,6 +147,8 @@ func preset_for(kind: String) -> Dictionary:
 			return {"asset": ARCHWAY}
 		"building":
 			return ModelCatalog.preset_of("building", ModelCatalog.entries("building")[3])
+		"chaos_object":
+			return ModelCatalog.preset_of(kind, ModelCatalog.entries(kind)[0])
 	return {}
 
 
@@ -220,7 +222,7 @@ func test_place_every_kind() -> void:
 			var id: String = added[0]
 			var e := doc.get_entity(id)
 			var lp: Array = e.props["pos"]
-			var ok := e.kind == kind and e.parent == layer and str(e.props.get("name", "")) != "" and missing_need(id).is_empty()
+			var ok := e.kind == Placement.kind_of(kind) and e.parent == layer and str(e.props.get("name", "")) != "" and missing_need(id).is_empty()
 			ok = ok and absf(lp[0] - 2560) < 0.02 and absf(lp[2] - 3300) < 0.02 and map.selected == id
 			check(ok, "%s %s at %s, parent layer, selected, required props %s" % [kind, e.props.get("name"), str(lp), str(missing_need(id))])
 			var scope := map.undo_scope()
@@ -443,6 +445,30 @@ func test_palette_and_browser() -> void:
 	var added := new_ids(before)
 	check(added.size() == 1 and doc.get_prop(added[0], "asset") == STREETLIGHT and doc.get_prop(added[0], "name") == "streetlight_rural_a_2",
 		"placed streetlight_rural_a_2")
+	# a chaos object is picked and placed directly (not another prop turned into one): whole, with the game's points
+	pal.start("chaos_object")
+	check(pal.browser.visible and map.tools.is_default() and pal.crumb.text == "Assets › Chaos object", "chaos object: its own list, no tool until one is picked (%s)" % pal.crumb.text)
+	check(pal.browser.list.item_count == ModelCatalog.chaos_options().filter(func(o: Dictionary) -> bool: return o.has("model") and not o["value"] in ModelCatalog.BURIED).size() and pal.browser.list.item_count >= 15,
+		"it lists every whole vanilla chaos object (%d)" % pal.browser.list.item_count)
+	pal.browser.search.text = "sphere"
+	pal.browser.refresh()
+	check(pal.browser.list.item_count == 1 and pal.browser.list.get_item_text(0) == "Sphere tank", "search finds the sphere tank by its name")
+	var sphere := (ModelCatalog.chaos_objects().filter(func(o: Dictionary) -> bool: return o["label"] == "Sphere tank")[0] as Dictionary)
+	pal.browser._on_item(0)
+	check(map.tool is PlaceTool and map.tool.kind == "prop" and pal._what() == "Sphere tank (Chaos object)" and map.tool.hint().begins_with("Placing Sphere tank:"),
+		"picked: the place tool says so (%s | %s)" % [pal._what(), map.tool.hint()])
+	before = doc.entities.keys()
+	click(W(2560, 3340))
+	added = new_ids(before)
+	var ch: Dictionary = doc.get_prop(added[0], "chaos") if added.size() == 1 else {}
+	check(added.size() == 1 and doc.get_entity(added[0]).kind == "prop" and doc.get_prop(added[0], "asset") == sphere["v"] and doc.get_prop(added[0], "name") == "sphere_tank",
+		"one click places a prop named sphere_tank with the sphere tank's own model")
+	check(ch.get("type") == "SPHERE_TANK" and int(ch.get("amount", 0)) == int(sphere["props"]["chaos"]["amount"]) and ch.get("required") == true and doc.get_prop(added[0], "with") == "prefab",
+		"its type, points and required flag are set, and it comes whole: %s" % str(ch))
+	check(ModelCatalog.chaos_objects().all(func(o: Dictionary) -> bool: return ModelCatalog.chaos_capable(o["v"]) == 1), "every one of them can be destroyed")
+	doc.set_property(added[0], "yaw", 5)
+	check(sphere["props"]["chaos"] == ModelCatalog.chaos_objects().filter(func(o: Dictionary) -> bool: return o["label"] == "Sphere tank")[0]["props"]["chaos"], "the list itself is not changed by what was placed")
+	check(pal.matching_kinds("radar").any(func(r: Array) -> bool: return r[0] == "kind:chaos_object") and pal.matching_kinds("chaos").size() >= 1, "the search finds the entry by radar / chaos")
 	pal.start("decal")
 	check(not map.tools.is_default() and map.tool.kind == "decal" and map.tool.preset.has("texture"), "decal: tool at once with the default texture")
 	pal.start("building")

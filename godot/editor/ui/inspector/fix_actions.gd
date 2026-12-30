@@ -4,7 +4,7 @@ extends RefCounted
 ## selects the problem's entity first: ProblemMarks.run_fix), says why it cannot run in available(), and is one undo step.
 ##   province.create_region       a region round the province (its border grown by the region inset), the province its child
 ##   province.choose_region       the layer's regions as a menu; greyed "no region in this layer" when there is none
-##   settlement.add_chaos         the props inside the border that can be destroyed become chaos objects (one undo step); none: Assets › Prop
+##   settlement.add_chaos         the props inside the border that can be destroyed become chaos objects (one undo step); none: Assets › Chaos object
 ##   layer.set_terrain_audio_auto the selected entity's layer gets terrain audio auto (layer scope)
 ##   landmark.pick_building       R3-f: a map pick of the building (PickEntityTool); of = it, the landmark its child
 ##   transform.bake_heading       R3-c: a border's stored heading goes into its points (the shape stays; children keep their pose)
@@ -56,7 +56,7 @@ static func install(ctx: EditorContext, shell: Shell) -> void:
 				return "Select a province"
 			return "" if not regions_of_layer(ctx.doc, ctx.doc.layer_of(e.id)).is_empty() else "No region in this layer: create one around it"})
 	shell.bind_action("settlement.add_chaos", func() -> void: add_chaos(ctx, shell), {
-		"label": "Add chaos objects…", "tooltip": "Make the props inside the border chaos objects (one undo step); with none inside, pick props to place",
+		"label": "Add chaos objects…", "tooltip": "Make the props inside the border chaos objects (one undo step); with none inside, pick chaos objects to place",
 		"keywords": ["chaos", "outpost", "liberate", "fix"],
 		"available": func() -> String:
 			var e: Entity = sel.call()
@@ -296,7 +296,7 @@ static func choose_region_menu(ctx: EditorContext, shell: Shell) -> void:
 
 
 ## The props inside the settlement's border become chaos objects (their vanilla template's type, required): one undo step. None
-## inside: the Assets open on props (place some inside, then give them a Chaos object section).
+## inside: the Assets open on the chaos objects (picked and placed like any model).
 static func add_chaos(ctx: EditorContext, shell: Shell) -> int:
 	var sid := ctx.selection.primary
 	var loop := PackedVector2Array(SettlementSection.world_loop(ctx.doc, sid))
@@ -313,9 +313,9 @@ static func add_chaos(ctx: EditorContext, shell: Shell) -> int:
 			cmds.append(Commands.SetProperty.new(pid, "chaos", {"type": "FUEL_TANK", "required": true}, false))
 	var why := "" if skipped.is_empty() else " (%d cannot be destroyed, left as they are: %s)" % [skipped.size(), ", ".join(PackedStringArray(skipped.slice(0, 4))) + (", …" if skipped.size() > 4 else "")]
 	if cmds.is_empty():
-		ctx.messages.post(Messages.WARNING, ("No props inside the border yet" if skipped.is_empty() else "No prop inside the border can be destroyed") + why +
-			": place destructible props there (Assets › Prop, or a Chaos object preset), then make them chaos objects",
-			{"action": {"label": "Assets › Prop", "action": "add.prop"}})
+		shell.run_action("add.chaos_object")
+		ctx.messages.post(Messages.INFO, ("" if skipped.is_empty() else "No prop inside the border can be destroyed" + why + ". ") +
+			"Pick a chaos object, then click the map inside the border")
 		return 0
 	ctx.doc.execute_batch(cmds, "Make %d props chaos objects" % cmds.size())
 	ctx.messages.post(Messages.INFO, "Made %d props inside the border chaos objects%s" % [cmds.size(), why])

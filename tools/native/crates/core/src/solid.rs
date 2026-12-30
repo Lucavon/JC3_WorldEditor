@@ -34,10 +34,19 @@ pub trait Solid: Sync {
     fn bottom(&self, _x: f64, _z: f64) -> Option<f64> {
         None
     }
+    /// The field is surely over 0 (air) in the column at (x, z) from `y` up to the returned height, looked for no higher than `top`; `y` itself: nothing is known. What a
+    /// scan of the column may jump over (`roofed`).
+    fn air(&self, _x: f64, y: f64, _z: f64, _top: f64) -> f64 {
+        y
+    }
     /// The optimize tolerance (m) at a world point: the mesher may coarsen the sculpted surface there while it stays within it of the zero set (the sculpt
     /// tool Optimize). None (the default): mesh it at full detail.
     fn coarse(&self, _p: V3) -> Option<f64> {
         None
+    }
+    /// A number that is another one when `coarse` changed anywhere in the world box `x0..x1` x `z0..z1`, for a solid that keeps its answers (`memo`).
+    fn coarse_key(&self, _x0: f64, _z0: f64, _x1: f64, _z1: f64) -> u64 {
+        0
     }
     /// The answers this solid keeps between two meshings of a live edit (`memo.rs`). None (the default, the builder's): every search asks the field.
     fn memo(&self) -> Option<&Memo> {
@@ -79,6 +88,9 @@ impl Solid for Shrunk<'_> {
     }
     fn bottom(&self, x: f64, z: f64) -> Option<f64> {
         self.solid.bottom(x * self.f, z * self.f).map(|y| y / self.f)
+    }
+    fn air(&self, x: f64, y: f64, z: f64, top: f64) -> f64 {
+        self.solid.air(x * self.f, y * self.f, z * self.f, top * self.f) / self.f
     }
     fn coarse(&self, p: V3) -> Option<f64> {
         self.solid.coarse(p.map(|c| c * self.f)).map(|t| t / self.f)
@@ -134,10 +146,14 @@ pub fn roofed(s: &dyn Solid, g: &dyn Ground, x: f64, y: f64, z: f64) -> bool {
         return false;
     }
     let top = scan_top(s, &b, g.ground(x, z), x, z) + SCAN;
-    let mut h = y + ROOF_GAP;
+    let (mut h, mut air) = (y + ROOF_GAP, f64::MIN);
     while h < top {
-        if s.dist([x, h, z], g) <= 0.0 {
-            return true;
+        // (a live stroke asks this of 60,000 texels a patch: under an arch most of the way up is air)
+        if h > air {
+            air = s.air(x, h, z, top);
+            if h >= air && s.dist([x, h, z], g) <= 0.0 {
+                return true;
+            }
         }
         h += SCAN;
     }

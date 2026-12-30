@@ -163,7 +163,8 @@ def prepare(sets, regs, chaos):
         owner = next((s for s in sets if "_loop" in s and inside_set(s, c["pos"][0], c["pos"][2])), None)
         c["_settlement"] = owner["name"] if owner else None
         if owner is None:
-            err.append("chaos object %s at (%.0f, %.0f) lies inside no settlement border" % (c["asset"].rsplit("/", 1)[-1], c["pos"][0], c["pos"][2]))
+            warn.append("chaos object %s at (%.0f, %.0f) lies inside no settlement border: it can be destroyed, but counts for none"
+                        % (c["asset"].rsplit("/", 1)[-1], c["pos"][0], c["pos"][2]))
             continue
         if not owner["counted"]:
             warn.append("settlement %s is not counted: its chaos object at (%.0f, %.0f) has no record (a destroyed one does nothing "

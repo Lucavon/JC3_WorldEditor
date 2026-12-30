@@ -10,7 +10,7 @@
 //! `cargo test --release -p jc3-patchmesh --test live_eq_baked -- --nocapture`.
 
 use jc3_core::{ControlMesh, HeightSampler};
-use jc3_patchmesh::{convert, GroundTexels, MeshIn, SolveOut, V3, LEAF_MARGIN};
+use jc3_patchmesh::{convert, GroundTexels, MeshIn, RockRow, SolveOut, V3, LEAF_MARGIN};
 use jc3_sculpt3d::ground::Ground;
 use jc3_sculpt3d::io;
 use jc3_sculpt3d::volume::Volume;
@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 /// The Rust path's `GroundTexels`: the writer's functions over the same sampler.
-struct G<'a>(&'a HeightSampler<'a>, Option<&'a jc3_sculpt3d::preview::Colour10>);
+struct G<'a>(&'a HeightSampler<'a>, Option<&'a jc3_sculpt3d::preview::Colour10>, &'a Volume);
 
 impl GroundTexels for G<'_> {
     fn displace(&self, off: &[usize], ox: f64, oz: f64, b: &[V3], dv: &[V3]) -> Result<Vec<f64>, jc3_core::KernelError> {
@@ -36,6 +36,9 @@ impl GroundTexels for G<'_> {
     }
     fn colours(&self, ox: f64, oz: f64, p: &[V3], f: &[V3]) -> Result<Option<Vec<u32>>, jc3_core::KernelError> {
         Ok(self.1.map(|c| p.iter().zip(f).map(|(p, f)| c.colour(p[0] + ox, p[2] + oz, f[0] != 0.0, f[1])).collect()))
+    }
+    fn rock(&self, _off: &[usize], ox: f64, oz: f64, p: &[V3], n: &[V3]) -> Result<Option<Vec<RockRow>>, jc3_core::KernelError> {
+        Ok(Some(p.iter().zip(n).map(|(p, n)| jc3_texel::rock::row(self.2, self.0, [p[0] + ox, p[1], p[2] + oz], *n)).collect()))
     }
 }
 
@@ -58,7 +61,7 @@ fn check_patch(v: &Volume, h: &HeightSampler<'_>, cm: &ControlMesh) {
     let (lod, px, pz, ox, oz, size) = (cm.lod as u32, cm.px, cm.pz, cm.ox, cm.oz, cm.size);
     let drange = disp_range(lod);
     let solve = |_: &[u64], bb: &[V3], dd: &[V3]| -> Result<SolveOut, jc3_core::KernelError> { Ok(jc3_core::solid::solve(v, h, bb, dd)) };
-    let gr = G(h, v.colour10.as_ref());
+    let gr = G(h, v.colour10.as_ref(), v);
     // the preview's arrays: world positions (f32), the vertex directions as normals, quads in polygon order (engine 00, 10, 01, 11 ->
     // 00, 01, 11, 10, what `MeshIn::quads` takes), the bake's tiles and sculpt flags
     let pos: Vec<f32> = cm.verts.iter().flat_map(|vx| {
@@ -166,7 +169,16 @@ fn check_patch(v: &Volume, h: &HeightSampler<'_>, cm: &ControlMesh) {
                     // the oracle, written out (not Colour10::colour): the cell under the point, rock for a steep sculpt texel
                     let (gc, gr) = (((pt[0] + ox - c10.x0) / c10.step).floor() as i64, ((pt[2] + oz - c10.z0) / c10.step).floor() as i64);
                     let (gc, gr) = (gc.clamp(0, c10.cols as i64 - 1) as usize, gr.clamp(0, c10.rows as i64 - 1) as usize);
-                    let want = if sc && nv[idx][1] < 0.7 { c10.rock } else { c10.data[gr * c10.cols + gc] };
+                    let want = if sc && nv[idx][1] < 0.7 {
+                        // the rock, darker in the sculpt's hollows as the build has it
+                        let [r, g, b, al] = c10.rock.to_le_bytes();
+                        assert_eq!(al, 0, "a colour, no tint");
+                        let shade = G(h, None, v).rock(&[0, 1], ox, oz, &[pt], &nv[idx..=idx]).unwrap().unwrap()[0].1.shade;
+                        let c = jc3_patch::textures::shaded([r, g, b].map(f32::from), shade.map(|v| v as f32));
+                        u32::from_le_bytes([c[0], c[1], c[2], al])
+                    } else {
+                        c10.data[gr * c10.cols + gc]
+                    };
                     ncol += 1;
                     if a.color[mt * a.mw as usize + ms] != want {
                         badcol += 1;

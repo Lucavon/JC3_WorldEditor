@@ -10,7 +10,7 @@ extends MapTool
 
 const DRAG_MIN_PX := 4.0
 
-enum Intent { NONE, ENTITY, GROUP, GIZMO, VERTEX, BOX, LAYER }
+enum Intent { NONE, ENTITY, GROUP, GIZMO, VERTEX, BOX, LAYER, RESIZE }
 
 var _intent := Intent.NONE
 var _dragging := false  ## the press has moved DRAG_MIN_PX
@@ -36,6 +36,8 @@ func hint() -> String:
 
 func input(map: MapView, event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
+		var over := map.boxes.cursor(event.position) if _intent in [Intent.NONE, Intent.RESIZE] else -1
+		map.mouse_default_cursor_shape = (over if over >= 0 else cursor_shape()) as Control.CursorShape
 		return _motion(map, event)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
@@ -55,7 +57,8 @@ func _press_at(map: MapView, e: InputEventMouseButton) -> bool:
 	_press = e.position
 	_press_world = map.screen_to_world(e.position)
 	var sel := map.selection
-	if map.gizmos.height_readout_rect().has_point(e.position):  # SN: the "y" readout: a click leaves the selection alone, a double click types the height
+	var on_edge := map.boxes.side_at(e.position) != Vector2i.ZERO and not e.double_click  # (the readout may lie over a box's edge: a drag there resizes)
+	if map.gizmos.height_readout_rect().has_point(e.position) and not on_edge:  # SN: the "y" readout: a click leaves the selection alone, a double click types the height
 		if e.double_click:
 			map.gizmos.edit_height()
 		return true
@@ -76,6 +79,9 @@ func _press_at(map: MapView, e: InputEventMouseButton) -> bool:
 		return true
 	if handle == "drag":
 		_intent = Intent.VERTEX
+		return true
+	if not _modifier(e) and map.boxes.press(e.position):  # an edge or corner of the selected box
+		_intent = Intent.RESIZE
 		return true
 	var hit: Dictionary = map.pick_hit(e.position)
 	var id_: String = hit["id"]
@@ -101,6 +107,9 @@ func _press_at(map: MapView, e: InputEventMouseButton) -> bool:
 			sel.set_single("")
 		return true
 	sel.set_single(id_)
+	if map.boxes.press(e.position):  # a box is picked by its outline: the same drag resizes it
+		_intent = Intent.RESIZE
+		return true
 	if Curves.is_curve(map.doc, id_):  # the handles sit on the line, where it was clicked
 		map.gizmos.anchors[id_] = ShapeHandles.nearest_on_line(map, id_, e.position)["point"]
 	var kind_ := map.doc.get_entity(id_).kind
@@ -135,6 +144,8 @@ func _motion(map: MapView, e: InputEventMouseMotion) -> bool:
 			map.gizmos.motion(e.position, Snapping.yaw_snaps(map.snap.on, e.shift_pressed or Input.is_key_pressed(KEY_SHIFT)))
 		Intent.VERTEX:
 			map.handles.motion(w)
+		Intent.RESIZE:
+			map.boxes.motion(w, map.snap.step if map.snap.on else BoxShape.FREE_STEP, e.alt_pressed)
 		Intent.GROUP:
 			_move_group(map, w - _press_world)
 		Intent.ENTITY:
@@ -149,9 +160,12 @@ func _motion(map: MapView, e: InputEventMouseMotion) -> bool:
 
 func _release(map: MapView) -> bool:
 	map.handles.finish_drag()
+	if _dragging:
+		map.gizmos.finish_drag()
 	_end_drag(map, false)
 	map.gizmos.release()
 	map.handles.release()
+	map.boxes.release()
 	if _intent == Intent.BOX and _dragging:
 		select_in_rect(map, Rect2(_press, _box_to - _press).abs(), _box_add)
 	if _intent == Intent.LAYER and not _dragging:  # a click: deselect, then the layer says what is there (no document change)
@@ -196,6 +210,8 @@ func _drag_label(map: MapView) -> String:
 			return ("Turn %s" if map.gizmos.mode == MapGizmos.Drag.YAW else "Change height of %s") % doc.display_name(id_)
 		Intent.VERTEX:
 			return "Move point of %s" % doc.display_name(map.selection.primary)
+		Intent.RESIZE:
+			return "Resize %s" % doc.display_name(map.selection.primary)
 	return "Drag"
 
 
@@ -270,6 +286,7 @@ func _key(map: MapView, e: InputEventKey) -> bool:
 		_end_drag(map, true)
 		map.gizmos.release()
 		map.handles.release()
+		map.boxes.release()
 		_reset()
 		map.queue_redraw()
 	elif sc.matches("edit.deselect", e) and sel.size() > 0:
@@ -364,7 +381,7 @@ func keywords() -> Array:
 
 
 func key_hints(_mods: Dictionary) -> Array:
-	var hints: Array = [["Click", "select"], ["Ctrl+click", "add"], ["Drag", "move"], ["Alt+drag", "copy"], ["Double-click", "properties"],
+	var hints: Array = [["Click", "select"], ["Ctrl+click", "add"], ["Drag", "move"], ["Alt+drag", "copy"], ["Drag a box's edge", "resize (Alt: both sides)"], ["Double-click", "properties"],
 		["R", "turn 90°"], ["G", "snap"], ["Alt while dragging a border point", "no snap, this border alone"], ["Right drag", "pan"]]
 	var sel_id: String = selection.primary if selection != null else ""
 	if sel_id != "" and _map_ref != null and _map_ref.doc.has_entity(sel_id) and Curves.is_curve(_map_ref.doc, sel_id):  # P3a: the point gestures of a selected line

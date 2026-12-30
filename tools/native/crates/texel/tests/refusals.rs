@@ -27,7 +27,7 @@ fn tables<'a>(g: &'a dyn Ground, table: &'a [f64], forest: bool) -> Tables<'a> {
 }
 
 fn corridor(half: Option<f64>, clear: f64, pad: bool) -> Corridor {
-    Corridor { points: (0..40).map(|i| [i as f64 * 4.0, 50.0]).collect(), clear, half, road_half: None, ramp: None, pad, yard: true }
+    Corridor { points: (0..40).map(|i| [i as f64 * 4.0, 50.0]).collect(), clear, half, road_half: None, ramp: None, pad, yard: true, flat: vec![] }
 }
 
 fn run(t: &Tables, p: &PatchData, n: usize) -> Result<(), KernelError> {
@@ -35,7 +35,7 @@ fn run(t: &Tables, p: &PatchData, n: usize) -> Result<(), KernelError> {
     let z: Vec<f64> = (0..n).map(|i| (i / 70) as f64 * 2.0).collect();
     let y = vec![1030.0; n];
     let ny = vec![0.95; n];
-    let b = [BlockIn { x: &x, z: &z, y: &y, ny: &ny, off: 0, roofed: &[], coast: 0, boxes: u32::MAX, kinds: u32::MAX }];
+    let b = [BlockIn { x: &x, z: &z, y: &y, ny: &ny, off: 0, roofed: &[], rock: &[], coast: 0, boxes: u32::MAX, kinds: u32::MAX }];
     let mut cls = vec![0u8; n];
     let mut mem = vec![0.0; n * p.mats.len()];
     Kernel::new().texel_classes(t, p, &b, &mut cls, &mut mem)
@@ -73,7 +73,7 @@ fn a_material_missing_from_mats_is_refused() {
     let mut t = tables(&Flat, &table, false);
     t.prepare().unwrap();
     let mats = [8i64, 948]; // class_mat names 74, 957, ...: Python would raise a KeyError on `col[m]`
-    let p = PatchData { mats: &mats, active: &[], coast: &[], boxes: &[], kinds: &[] };
+    let p = PatchData { mats: &mats, active: &[], coast: &[], boxes: &[], kinds: &[], rock: false };
     assert!(refused(run(&t, &p, 100)).contains("MATS"));
 }
 
@@ -84,7 +84,7 @@ fn a_call_over_4096_texels_with_a_corridor_python_would_bin_differently_is_refus
     // half 40 m but a clearing of only 10 m: the pad edge lies beyond the segment test's reach (clear + 1), so Python's binned distance would change the pad
     t.sites = Some(Sites { sites: vec![], corridors: vec![corridor(Some(40.0), 10.0, true)] }.into());
     t.prepare().unwrap();
-    let p = PatchData { mats: &MATS, active: &[], coast: &[], boxes: &[], kinds: &[] };
+    let p = PatchData { mats: &MATS, active: &[], coast: &[], boxes: &[], kinds: &[], rock: false };
     assert!(run(&t, &p, 4000).is_ok(), "below 4,096 points Python tests the whole box and so does the kernel");
     assert!(refused(run(&t, &p, 5000)).contains("binned"));
 }
@@ -97,7 +97,7 @@ fn a_coast_window_that_does_not_hold_the_texels_is_refused() {
     t.prepare().unwrap();
     let d = vec![10.0f32; 6 * 6];
     let w = [DistWindow { bbox: [-1e6, -1e6, 1e6, 1e6], i0: 1000, j0: 1000, ni: 6, nj: 6, d: &d }]; // nodes at 4000 m and beyond; the texels are at 0..140 m
-    let p = PatchData { mats: &MATS, active: &[], coast: &w, boxes: &[], kinds: &[] };
+    let p = PatchData { mats: &MATS, active: &[], coast: &w, boxes: &[], kinds: &[], rock: false };
     assert!(refused(run(&t, &p, 100)).contains("window"));
 }
 
@@ -110,10 +110,10 @@ fn a_coast_window_without_the_pad_round_the_call_is_refused() {
     let d = vec![10.0f32; 64 * 64];
     // the nodes the texels (0..140 m) read are in the array, but the window's box reaches only 20 m past them and the pad of a 24 m coast is 80 m (3 x 24 + 8)
     let w = [DistWindow { bbox: [-20.0, -20.0, 160.0, 160.0], i0: 0, j0: 0, ni: 64, nj: 64, d: &d }];
-    let p = PatchData { mats: &MATS, active: &[], coast: &w, boxes: &[], kinds: &[] };
+    let p = PatchData { mats: &MATS, active: &[], coast: &w, boxes: &[], kinds: &[], rock: false };
     assert!(refused(run(&t, &p, 100)).contains("pad"));
     let w = [DistWindow { bbox: [-81.0, -81.0, 221.0, 221.0], i0: 0, j0: 0, ni: 64, nj: 64, d: &d }];
-    let p = PatchData { mats: &MATS, active: &[], coast: &w, boxes: &[], kinds: &[] };
+    let p = PatchData { mats: &MATS, active: &[], coast: &w, boxes: &[], kinds: &[], rock: false };
     assert!(run(&t, &p, 100).is_ok());
 }
 
@@ -144,7 +144,7 @@ fn a_climate_raster_window_that_does_not_hold_the_call_is_refused() {
         raster,
     });
     t.prepare().unwrap();
-    let p = PatchData { mats: &MATS, active: &[true, true], coast: &[], boxes: &[], kinds: &[] };
+    let p = PatchData { mats: &MATS, active: &[true, true], coast: &[], boxes: &[], kinds: &[], rock: false };
     assert!(refused(run(&t, &p, 100)).contains("raster"));
 }
 
@@ -161,7 +161,7 @@ fn more_than_64_paint_layers_are_refused() {
 fn bad_input_is_not_a_refusal() {
     let table = vec![0.0; 65536];
     let t = tables(&Flat, &table, false);
-    let p = PatchData { mats: &MATS, active: &[], coast: &[], boxes: &[], kinds: &[] };
+    let p = PatchData { mats: &MATS, active: &[], coast: &[], boxes: &[], kinds: &[], rock: false };
     // prepare() was not called
     let e = run(&t, &p, 10).unwrap_err();
     assert_eq!(e.code(), 3);
@@ -176,7 +176,7 @@ fn bad_input_is_not_a_refusal() {
     );
     t.prepare().unwrap();
     let (x, z, y, ny) = ([0.0; 4], [0.0; 4], [1030.0; 4], [0.9; 4]);
-    let b = [BlockIn { x: &x, z: &z, y: &y, ny: &ny, off: 0, roofed: &[], coast: 0, boxes: 0, kinds: 0 }];
+    let b = [BlockIn { x: &x, z: &z, y: &y, ny: &ny, off: 0, roofed: &[], rock: &[], coast: 0, boxes: 0, kinds: 0 }];
     let (mut cls, mut mem) = (vec![0u8; 3], vec![0.0; 4 * MATS.len()]);
     let e = Kernel::new().texel_classes(&t, &p, &b, &mut cls, &mut mem).unwrap_err();
     assert_eq!(e.code(), 3);

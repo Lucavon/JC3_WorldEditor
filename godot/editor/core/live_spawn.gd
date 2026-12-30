@@ -80,7 +80,16 @@ func spec_props(id: String) -> Dictionary:
 	var p: Dictionary = e.props.duplicate(true)
 	if e.kind != "prop":
 		p["kind"] = e.kind
-	return p
+	return standing(p)
+
+
+## A chaos object on the ground stands on its vanilla ground in the build (a speaker's lead model is its horn, 8 m up its pole): its live copy
+## is made the same way (objects_place "stand"). One placed at a world height is not lifted, so it is another bundle.
+static func standing(props: Dictionary) -> Dictionary:
+	var c: Variant = props.get("chaos")
+	if c is Dictionary and not (c as Dictionary).is_empty() and bool(props.get("ground", true)):
+		props["stand"] = true
+	return props
 
 
 ## How many models (bundles) this editor session has written.
@@ -286,6 +295,7 @@ func spawn(id: String) -> void:
 func prewarm(props: Dictionary) -> void:
 	if not enabled or ctx.link == null or not ctx.link.is_connected_to_game():
 		return
+	standing(props)
 	var key := model_key(props)
 	if _models.has(key):
 		return

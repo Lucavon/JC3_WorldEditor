@@ -364,7 +364,7 @@ pub fn apply(vol: &mut Volume, st: &Stamp) -> Result<Stats, KernelError> {
                     for li in 0..B {
                         let (i, j, k) = (key[0] * B + li, key[1] * B + lj, key[2] * B + lk);
                         let idx = (li + B * lj + B * B * lk) as usize;
-                        let old = vol.sample_q(i, j, k);
+                        let old = vol.sample_own(i, j, k);
                         out[idx] = old;
                         if i < i0 || i > i1 || j < j0 || j > j1 || k < k0 || k > k1 {
                             continue;
@@ -410,13 +410,9 @@ pub fn apply(vol: &mut Volume, st: &Stamp) -> Result<Stats, KernelError> {
 
     let brush = Brush { tool: Tool::Fill, radius: 1.0, ..Default::default() };
     vol.begin_stroke(brush);
-    let mut n = 0;
-    for (key, vals) in results {
-        if let Some(v) = vals {
-            vol.put(key, Some(Brick::from_values(&v)));
-            n += 1;
-        }
-    }
+    let made: Vec<_> = results.into_iter().filter_map(|(key, vals)| Some((key, Some(Brick::from_values(&vals?))))).collect();
+    let n = made.len();
+    vol.put(made);
     vol.end_stroke();
     Ok(Stats { bricks: n, tris: st.tris.len(), open_edges: open_edges(&st.tris), box_lo: lo, box_hi: hi })
 }

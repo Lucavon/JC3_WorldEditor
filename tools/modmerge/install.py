@@ -26,23 +26,15 @@ generation (its own journal while it runs), so `rollback` (game closed, or `live
 import datetime
 import os
 import shutil
-import subprocess
 import time
 
+from procs import game_running
 from .core import HashCache, MergeError, ensure_over_dlc, merge, norm, rj, sha1_file, staged_files, wj
 
 
 def _staged_size(layout, profile, rel):
     """The size for the record: `folder_check` compares it at the editor's start, without hashing."""
     return os.path.getsize(os.path.join(layout.staging(profile), *rel.split("/")))
-
-
-def game_running():
-    try:
-        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq JustCause3.exe"], capture_output=True, text=True)
-        return "JustCause3.exe" in r.stdout
-    except OSError:
-        return False
 
 
 def dropzone_files(layout):

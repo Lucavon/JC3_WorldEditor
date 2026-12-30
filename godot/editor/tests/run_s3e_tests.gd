@@ -31,6 +31,9 @@ class FakeLink:
 	var ground_lines: Array = []
 	var preview_lines: Array = []
 	var no_preview := false  # a mod without `s3d preview`
+	var roads := ""  # the roads' strokes it was given (`s3d roads`)
+	var no_roads := false  # a mod without it
+	var roads_queue := false  # a stroke is drawn: they wait for its end
 	var local_log: Array = []  # strokes the game made while no editor was connected (its own history): `s3d state` says so, `s3d export` writes them
 	var game_state := {"on": false, "tool": "add", "radius": 3.0, "strength": 0.25, "falloff": 0.5}
 
@@ -70,6 +73,13 @@ class FakeLink:
 				for l: String in txt.split("\n", false):
 					held.append(int(JsonIn.parse(l)["n"]))
 				return {"ok": true, "strokes": held.size()}
+			"roads":
+				if no_roads:
+					return {"ok": false, "error": "unknown command: s3d roads"}
+				roads = FileAccess.get_file_as_string(path.trim_prefix("--load "))
+				if roads_queue:
+					return {"ok": true, "queued": true}
+				return {"ok": true, "roads": roads.count("\n"), "patches": 1}
 			"undo":
 				if refuse_undo or held.is_empty() or held.back() != int(w[2]):
 					return {"ok": false, "error": "not newest"}
@@ -183,6 +193,7 @@ func _run() -> void:
 	test_game_wire()
 	test_import_local()
 	test_baked_load()
+	test_roads()
 	test_stroke_check()
 	await test_ground()
 	test_undo_redo()
@@ -527,6 +538,57 @@ func test_baked_load() -> void:
 	r.ctx.doc.sculpt3d["M"] = Sculpt3dStore.new()
 	(r.ctx.doc.sculpt3d["M"] as Sculpt3dStore).records = [{"n": 3, "tool": "dig"}]
 	check(not r.svc.baked_in_install(text), "two sculpted layers (the build copies one layer's log): not baked")
+	done(r)
+
+
+## The strokes the build makes for the roads (tunnels, beds) are none of the project's, but the game's own sculpt needs them: with a build they come from its copy of the log,
+## later from the live worker.
+func test_roads() -> void:
+	print("The roads' strokes")
+	var r := make_rig()
+	r.link.emit_event(stroke_ev(1, "dig", 100, 100, 140, 130))
+	var text := Sculpt3dStore.text_of(Sculpt3dStore.all_records(r.ctx.doc))
+	var copy := str(r.ctx.project["build"]).path_join("work/terrain/sculpt3d.jsonl")
+	var tunnel := "{\"tool\": \"tunnel\", \"road\": \"r1\", \"dabs\": []}\n"
+	var bed := "{\"tool\": \"tunnel\", \"road\": \"r2\", \"flags\": 4, \"dabs\": []}\n"
+	DirAccess.make_dir_recursive_absolute(copy.get_base_dir())
+	var f := FileAccess.open(copy, FileAccess.WRITE)
+	f.store_string(tunnel + text + bed)
+	f.close()
+	check(LiveSculpt3d.split_log(tunnel + text + bed) == PackedStringArray([text, tunnel + bed]), "a build's log comes apart: the project's strokes, the roads'")
+	r.link.lines.clear()
+	r.svc._begin_sync()
+	var said: Array = r.link.lines_with("s3d roads")
+	check(said.size() == 1 and str(said[0]).begins_with("s3d roads --load ") and r.link.roads == tunnel + bed, "a connect: the build's strokes for the roads, kept for the load: %s" % str(said).left(200))
+	check(r.link.lines.find(said[0]) < r.link.lines.find(r.link.lines_with("s3d load")[0]) and r.link.held == [1], "...before the log, which has the project's own only")
+	check(not FileAccess.file_exists(str(said[0]).trim_prefix("s3d roads --load ")), "the file is gone again")
+
+	var live := tmp().path_join("live_roads3d_x.jsonl")
+	var told: Array = []
+	var give := func(t: String) -> int:
+		f = FileAccess.open(live, FileAccess.WRITE)
+		f.store_string(t)
+		f.close()
+		var n: int = r.link.lines_with("s3d roads").size()
+		r.svc.show_roads(live, func(meshed: bool) -> void: told.append(meshed))
+		return r.link.lines_with("s3d roads").size() - n
+	check(give.call(tunnel + bed) == 0 and told == [false], "the live roads need the same: nothing is sent")
+	var moved := bed.replace("r2", "r2b")
+	check(give.call(tunnel + moved) == 1 and told == [false, true] and r.link.lines.back() == "s3d roads %s" % live and r.link.roads == tunnel + moved, "a road moved: its strokes go in at once")
+	check(give.call(tunnel + moved) == 0, "...once")
+	r.link.roads_queue = true
+	check(give.call(tunnel) == 1 and told.back() == false, "a stroke is drawn: they wait in the game, no patch is made yet")
+	r.link.roads_queue = false
+	r.link.fail_all = "timeout"
+	check(give.call(bed) == 1 and told.back() == false, "no answer")
+	r.link.fail_all = ""
+	check(give.call(bed) == 1 and told.back() == true, "...the next cycle sends them again")
+	check(give.call("") == 1 and r.link.roads == "", "the last road went: the game has none")
+	r.link.no_roads = true
+	check(give.call(bed) == 1 and told.back() == false and not r.svc.old_mod and r.svc.reason() == "", "a mod without it: the sculpt goes on as before")
+	r.link.lines.clear()
+	r.svc._begin_sync()
+	check(give.call(bed) == 0 and told.back() == false, "...and it is not asked again")
 	done(r)
 
 

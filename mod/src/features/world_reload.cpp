@@ -30,7 +30,8 @@
 //   locpos <title> x y z     SL-B6: absolute: m_WorldPos = (x, y, z), m_AABB shifted by the same, for the infos whose title is <title>
 //                            or ends in /<title>; then reset. Idempotent, so a live far drag and Sync's index plan never add up.
 //                            `locpos status` answers ok (sync_plan's probe)
-//   locbox <title> minx miny minz maxx maxy maxz load moving   LO: the whole row (box, centre, both distances), title as locpos; reset
+//   locbox <title> minx miny minz maxx maxy maxz near far   LO: the whole row (box, centre, distances; 0 0 = keep those), title as locpos;
+//                            reset. `locbox status` answers ok (sync_plan's probe)
 //   locdist <sub> load moving  set m_LoadDistance / m_LoadDistanceMoving, then reset
 //   locenable <sub> 0|1      clear / set m_Enabled (+0x9e bit 0x10), then reset
 //   locloaded                log the titles of the loaded locations (ctx+0x1068)
@@ -362,21 +363,27 @@ void LocPos(const std::string& title, float x, float y, float z) {
 }
 
 // LO: a whole index row as the next build writes it (tools/editor/live_ee.py --where: objects_place.world_entry over the location's
-// objects incl. the ones placed live): m_AABB = box, m_WorldPos = its centre, m_LoadDistance / m_LoadDistanceMoving; then reset (the
-// strip grid is rebuilt from the boxes). A location then streams where its live objects are, before the build.
-void LocBox(const std::string& title, const float lo[3], const float hi[3], float load, float moving) {
+// objects incl. the ones placed live; sync_plan: every row a build changed): m_AABB = box, m_WorldPos = its centre, the distances as
+// AddLocationInfo stores them (near info: near, far info: max(near, far); both also "moving", where a minimum the engine raised for this
+// location stays); near 0 = the distances stay. Then reset (the strip grid is rebuilt from the boxes). The box matters beyond streaming:
+// a location that loads takes it as the box its whole model collection is culled by, so an old one makes a house in plain view vanish.
+void LocBox(const std::string& title, const float lo[3], const float hi[3], float near_, float far_) {
     const int n = ForTitle(title, [&](uint8_t* info) {
         float* wp = reinterpret_cast<float*>(info + 0x58);
         float* bb = reinterpret_cast<float*>(info + 0x64);
         for (int k = 0; k < 3; ++k) bb[k] = lo[k], bb[3 + k] = hi[k], wp[k] = 0.5f * (lo[k] + hi[k]);
-        *reinterpret_cast<float*>(info + 0x7c) = load;
-        *reinterpret_cast<float*>(info + 0x80) = moving;
+        if (!(near_ > 0)) return;
+        float& load = *reinterpret_cast<float*>(info + 0x7c);
+        float& moving = *reinterpret_cast<float*>(info + 0x80);
+        const float raised = moving > load ? moving : 0.0f;
+        load = (info[0x9d] & 0x02) && far_ > near_ ? far_ : near_;
+        moving = load > raised ? load : raised;
     });
     if (n < 0) return void(g_fail = "no location system");
     if (!n) return void(g_fail = "no index row titled " + title);
     Fn<void (*)()>(kLocationReset)();
-    Say("world_reload: locbox '%s' (%.1f %.1f %.1f)-(%.1f %.1f %.1f) load %.0f moving %.0f: %d info(s), reset called", title.c_str(), lo[0],
-        lo[1], lo[2], hi[0], hi[1], hi[2], load, moving, n);
+    Say("world_reload: locbox '%s' (%.1f %.1f %.1f)-(%.1f %.1f %.1f) near %.0f far %.0f: %d info(s), reset called", title.c_str(), lo[0],
+        lo[1], lo[2], hi[0], hi[1], hi[2], near_, far_, n);
 }
 
 void LocDist(const std::string& sub, float load, float moving) {
@@ -813,11 +820,14 @@ bool Run(const Cmd& c) {
     } else if (!strcmp(op, "locbox")) {
         char t[300] = {};
         float lo[3] = {}, hi[3] = {}, a = 0, b = 0;
-        if (sscanf_s(arg, "%299s %f %f %f %f %f %f %f %f", t, static_cast<unsigned>(sizeof t), &lo[0], &lo[1], &lo[2], &hi[0], &hi[1],
-                     &hi[2], &a, &b) != 9 || !(a > 0) || b < a)
-            g_fail = "usage: world locbox <title> minx miny minz maxx maxy maxz load moving (load > 0, moving >= load)";
-        else
+        if (!strcmp(arg, "status")) {  // sync_plan's probe: this DLL sets whole rows (an older one mixed up the two distances)
+            Say("world_reload: locbox available");
+        } else if (sscanf_s(arg, "%299s %f %f %f %f %f %f %f %f", t, static_cast<unsigned>(sizeof t), &lo[0], &lo[1], &lo[2], &hi[0], &hi[1],
+                     &hi[2], &a, &b) != 9 || a < 0 || b < a) {
+            g_fail = "usage: world locbox <title> minx miny minz maxx maxy maxz near far (far >= near; 0 0 = keep) | world locbox status";
+        } else {
             LocBox(t, lo, hi, a, b);
+        }
     } else if (!strcmp(op, "locdist")) {
         char sub[200] = {};
         float a = 0, b = 0;

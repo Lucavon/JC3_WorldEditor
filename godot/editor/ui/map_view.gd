@@ -40,6 +40,7 @@ var tool: MapTool:
 		return tools.active
 var gizmos: MapGizmos  ## yaw ring + height handle of the primary selection
 var handles: ShapeHandles  ## point handles of a selected border
+var boxes: BoxHandles  ## edge and corner handles of a selected box (water box, pad, ...)
 var layers: Array[MapLayer] = []
 var polygon_layer: PolygonLayer
 var label_layer: LabelLayer
@@ -74,6 +75,7 @@ func setup(p_doc: Document, ctx: EditorContext = null) -> void:
 	game_overlay.setup(self, doc, ctx)
 	gizmos = MapGizmos.new(self)
 	handles = ShapeHandles.new(self)
+	boxes = BoxHandles.new(self)
 	polygon_layer = PolygonLayer.new()
 	label_layer = LabelLayer.new()
 	detail_layer = DetailLayer.new()

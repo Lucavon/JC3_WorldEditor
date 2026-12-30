@@ -3,8 +3,9 @@
 
 use crate::climate::{Raster, ZoneTables};
 use crate::coast::{DistWindow, KindWindow};
-use crate::kernel::{BlockIn, ClimateTables, Ground, PatchData, Tables};
+use crate::kernel::{BlockIn, ClimateTables, Ground, PatchData, RockTables, Tables};
 use crate::paint::{Look, PaintLayer, PaintStack, PaintTables};
+use crate::rock::RockRule;
 use crate::sites::{Corridor, Shape, Site, SitePrep, Sites};
 use crate::waters::Waters;
 use crate::{Palette, N_CLASSES, ZONE_CLASSES};
@@ -111,6 +112,7 @@ pub struct CtxTables {
     waters: Option<Waters>,
     climate: Option<CtxClimate>,
     paint: Option<CtxPaint>,
+    rock: Option<Arc<RockTables>>,
 }
 
 struct CtxClimate {
@@ -162,16 +164,19 @@ impl CtxTables {
                 })
                 .collect();
             let (cf, ci, pts) = (ctx.f("cor_f"), ctx.i("cor_i"), ctx.f("cor_pts"));
+            let flats = if ctx.0.has("cor_flat") { ctx.f("cor_flat") } else { Vec::new() }; // (a case written before there were any)
             let mut at = 0;
             let corridors = cf
                 .chunks(4)
                 .zip(ci.chunks(3))
-                .map(|(f, i)| {
+                .enumerate()
+                .map(|(k, (f, i))| {
                     let n = i[2] as usize;
                     let points = pts[at * 2..(at + n) * 2].chunks(2).map(|p| [p[0], p[1]]).collect();
                     at += n;
                     let opt = |v: f64| (!v.is_nan()).then_some(v);
-                    Corridor { points, clear: f[0], half: opt(f[1]), road_half: opt(f[2]), ramp: opt(f[3]), pad: i[0] != 0, yard: i[1] != 0 }
+                    let flat = flats.chunks(5).filter(|e| e[0] == k as f64).map(|e| [e[1], e[2], e[3], e[4]]).collect();
+                    Corridor { points, clear: f[0], half: opt(f[1]), road_half: opt(f[2]), ramp: opt(f[3]), pad: i[0] != 0, yard: i[1] != 0, flat }
                 })
                 .collect();
             let st = Sites { sites, corridors };
@@ -220,6 +225,14 @@ impl CtxTables {
             gt: ctx.f("pt_gtot"),
             geo: ctx.f("pt_geo"),
         });
+        // `rock_mat`: a row of 12 for the layer's own rock class and for each zone's: the open and the bare materials of the six forms (-1: no rule)
+        let rock = ctx.0.has("rock_mat").then(|| {
+            let kinds = ctx.0.array::<u8>("rock_kinds").data;
+            let six = |r: &[i64]| std::array::from_fn(|k| r[k]);
+            let mut rows: Vec<Option<RockRule>> = ctx.i("rock_mat").chunks(12).map(|r| (r[0] >= 0).then(|| RockRule { open: six(&r[..6]), bare: six(&r[6..]) })).collect();
+            let zones = rows.split_off(1);
+            Arc::new(RockTables { grows: kinds.iter().map(|k| k & 1 != 0).collect(), rock: kinds.iter().map(|k| k & 2 != 0).collect(), base: rows.pop().flatten(), zones })
+        });
         CtxTables {
             n101: ctx.f("n101"),
             n202: ctx.f("n202"),
@@ -231,6 +244,7 @@ impl CtxTables {
             waters: ctx.flag("has_waters").then(|| Waters { boxes: ctx.f("waters").chunks(5).map(|b| [b[0], b[1], b[2], b[3], b[4]]).collect() }),
             climate,
             paint,
+            rock,
         }
     }
 
@@ -260,6 +274,7 @@ impl CtxTables {
             t.set_sites(st.clone(), prep.clone());
         }
         t.waters = self.waters.clone();
+        t.rock = self.rock.clone();
         if let Some(c) = &self.climate {
             let nz = c.zones.len();
             let cf = &c.per_zone;
@@ -381,10 +396,10 @@ pub fn with_case<R>(path: &Path, cache: &mut CtxCache, f: impl FnOnce(&CaseRun<'
         for (b, &len) in blk_len.iter().enumerate() {
             let len = len as usize;
             let w = |k: usize| if blk_win[b * 3 + k] < 0 { u32::MAX } else { blk_win[b * 3 + k] as u32 };
-            blocks.push(BlockIn { x: &x[at..at + len], z: &z[at..at + len], y: &y[at..at + len], ny: &ny[at..at + len], off: at, roofed: &[], coast: w(0), boxes: w(1), kinds: w(2) });
+            blocks.push(BlockIn { x: &x[at..at + len], z: &z[at..at + len], y: &y[at..at + len], ny: &ny[at..at + len], off: at, roofed: &[], rock: &[], coast: w(0), boxes: w(1), kinds: w(2) });
             at += len;
         }
-        let pd = PatchData { mats: &mats, active: &active, coast: &cwin, boxes: &bwin, kinds: &kwin };
+        let pd = PatchData { mats: &mats, active: &active, coast: &cwin, boxes: &bwin, kinds: &kwin, rock: false };
         f(&CaseRun { case: &c, tables: t, patch: &pd, blocks: &blocks, total, nm, soft, forest })
     })
 }

@@ -21,7 +21,7 @@ use jc3_patch::{assemble, encode_physics, encode_terrain_patch, Bucket, MeshFiel
 use jc3_texel::coast::{DistWindow, KindWindow};
 use jc3_texel::seamio::RasterWin;
 use jc3_texel::waters::Waters;
-use jc3_texel::{BlockIn, Ground, Kernel, PatchData};
+use jc3_texel::{rock, BlockIn, Ground, Kernel, PatchData};
 use rayon::prelude::*;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -190,6 +190,8 @@ pub struct TaskDesc {
 pub const FLAG_MATERIAL: i64 = 1;
 /// Only the calls whose texels reach `live_box` get their classes; the others stay 0 (`LIVE_BOX`).
 pub const FLAG_LIVE_BOX: i64 = 2;
+/// `TaskDesc::flags`: `mats` holds the materials of the rock rule (`PatchData::rock`).
+pub const FLAG_ROCK: i64 = 4;
 
 #[derive(PartialEq)]
 struct RungOwned {
@@ -229,6 +231,7 @@ pub struct TaskOwned {
     rungs: Vec<RungOwned>,
     parts: Vec<PartOwned>,
     material: bool,
+    rock: bool,
     live_box: Option<[f64; 4]>,
     hard_colour: Vec<[u8; 4]>,
     hard_code: Vec<u32>,
@@ -290,6 +293,7 @@ unsafe fn own(t: &TaskDesc) -> Result<TaskOwned, KernelError> {
         rungs,
         parts,
         material: t.flags & FLAG_MATERIAL != 0,
+        rock: t.flags & FLAG_ROCK != 0,
         live_box: (t.flags & FLAG_LIVE_BOX != 0).then_some(t.live_box),
         hard_colour: colour.chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect(),
         hard_code: code.to_vec(),
@@ -364,6 +368,8 @@ fn lap(t: &mut Instant, slot: &mut f64) {
 struct Half {
     mem: Vec<f32>,
     cls: Vec<u8>,
+    /// The rock rule's factor on the colour (`TexIn::shade`); empty: no sculpt in the patch.
+    shade: Vec<[f32; 3]>,
 }
 
 /// The texel classes of the kept calls into the half-resolution arrays `write_textures` reads. Tiles are written in call order, so a later call of a group overwrites the shared
@@ -390,10 +396,11 @@ fn classes_half(w: &Worker, res: &PatchRes, t: &TaskOwned, win: &coastwin::Windo
     let ny: Vec<f64> = st.n.iter().map(|n| n[1]).collect();
     let first = |l: usize| if l > 0 { 0u32 } else { u32::MAX };
     let (wc, wb, wk) = (first(cw.len()), first(bw.len()), first(kw.len()));
-    // S3D: the texels under a roof of sculpted rock (bore floors and walls, the ground under an overhang) take the bare class: no near vegetation there
-    let roof: Vec<bool> = match hs.solid {
+    // S3D: which texels lie under a roof of sculpted rock (bore floors and walls, the ground under an overhang: nothing grows there), and what the rock rule says of each. Only
+    // the texels the half-resolution maps read
+    let (roof, rock): (Vec<bool>, Vec<rock::Texel>) = match hs.solid {
         Some(s) => {
-            let under: Vec<(usize, Vec<bool>)> = st
+            let under: Vec<(usize, Vec<(bool, rock::Texel)>)> = st
                 .tiles
                 .par_iter()
                 .enumerate()
@@ -402,18 +409,27 @@ fn classes_half(w: &Worker, res: &PatchRes, t: &TaskOwned, win: &coastwin::Windo
                     !skip(*i) && s.changed(b[0], b[1], b[2], b[3])
                 })
                 .map(|(_, tile)| {
-                    let a = tile.at as usize;
-                    let of = |j: usize| jc3_core::solid::roofed(s, &hs, st.xw[j], st.y[j], st.zw[j]);
-                    (a, (a..a + tile.pl as usize * tile.pl as usize).map(of).collect())
+                    let (a, pl) = (tile.at as usize, tile.pl as usize);
+                    let of = |j: usize| {
+                        if (tile.t as usize + j / pl) % 2 != 0 || (tile.s as usize + j % pl) % 2 != 0 {
+                            return Default::default();
+                        }
+                        let j = a + j;
+                        rock::row(s, &hs, [st.xw[j], st.y[j], st.zw[j]], st.n[j])
+                    };
+                    (a, (0..pl * pl).map(of).collect())
                 })
                 .collect();
-            let mut r = vec![false; st.y.len()];
+            let n = if under.is_empty() { 0 } else { st.y.len() };
+            let (mut r, mut k) = (vec![false; n], vec![rock::Texel::default(); n]);
             for (a, t) in under {
-                r[a..a + t.len()].copy_from_slice(&t);
+                for (j, (roofed, of)) in t.into_iter().enumerate() {
+                    (r[a + j], k[a + j]) = (roofed, of);
+                }
             }
-            r
+            (r, k)
         }
-        None => Vec::new(),
+        None => Default::default(),
     };
     let mut blocks: Vec<BlockIn<'_>> = Vec::with_capacity(st.tiles.len());
     let mut which: Vec<usize> = Vec::with_capacity(st.tiles.len());
@@ -423,7 +439,8 @@ fn classes_half(w: &Worker, res: &PatchRes, t: &TaskOwned, win: &coastwin::Windo
             continue;
         }
         let (a, b) = (tile.at as usize, tile.at as usize + tile.pl as usize * tile.pl as usize);
-        blocks.push(BlockIn { x: &st.xw[a..b], z: &st.zw[a..b], y: &st.y[a..b], ny: &ny[a..b], off: total, roofed: if roof.is_empty() { &[] } else { &roof[a..b] }, coast: wc, boxes: wb, kinds: wk });
+        let (roofed, of): (&[bool], &[rock::Texel]) = if roof.is_empty() { (&[], &[]) } else { (&roof[a..b], &rock[a..b]) };
+        blocks.push(BlockIn { x: &st.xw[a..b], z: &st.zw[a..b], y: &st.y[a..b], ny: &ny[a..b], off: total, roofed, rock: of, coast: wc, boxes: wb, kinds: wk });
         which.push(i);
         total += b - a;
     }
@@ -443,7 +460,7 @@ fn classes_half(w: &Worker, res: &PatchRes, t: &TaskOwned, win: &coastwin::Windo
     KERNEL.with(|k| {
         let mut kernel = k.borrow_mut();
         tables.with(ground, *forest, *soft, rw, |tb| {
-            let pd = PatchData { mats: &t.mats, active: &active, coast: &cw, boxes: &bw, kinds: &kw };
+            let pd = PatchData { mats: &t.mats, active: &active, coast: &cw, boxes: &bw, kinds: &kw, rock: t.rock };
             kernel.texel_classes(tb, &pd, &blocks, &mut cls, &mut mem)
         })?
     })?;
@@ -451,6 +468,7 @@ fn classes_half(w: &Worker, res: &PatchRes, t: &TaskOwned, win: &coastwin::Windo
     let (hw, hh_) = (aw.div_ceil(2), ah.div_ceil(2));
     let mut half = vec![0.0f32; if *soft { hh_ * hw * nm } else { 0 }];
     let mut hcls = vec![255u8; if *soft { 0 } else { hh_ * hw }];
+    let mut shade = vec![[1.0f32; 3]; if *soft && !rock.is_empty() { hh_ * hw } else { 0 }];
     let mut at = 0usize;
     for &i in &which {
         let tile = &st.tiles[i];
@@ -477,11 +495,14 @@ fn classes_half(w: &Worker, res: &PatchRes, t: &TaskOwned, win: &coastwin::Windo
                 for m in 0..nm {
                     half[dst * nm + m] = mem[src + m] as f32;
                 }
+                if !shade.is_empty() {
+                    shade[dst] = rock[tile.at as usize + r * pl + q].shade.map(|v| v as f32);
+                }
             }
         }
         at += pl * pl;
     }
-    Ok(Half { mem: half, cls: hcls })
+    Ok(Half { mem: half, cls: hcls, shade })
 }
 
 fn bytes_to<T: bytemuck::Pod>(b: &[u8]) -> Vec<T> {
@@ -593,6 +614,7 @@ fn run_rung(w: &Worker, t: &TaskOwned, r: &RungOwned, times: &mut [f64; N_TIMES]
         normal: &res.blobs[ID_NORMAL as usize],
         tmap: &res.blobs[ID_TMAP as usize],
         mem: &half.mem,
+        shade: &half.shade,
         nm: t.mats.len(),
         mats: &mats,
         albedo: &t.albedo,

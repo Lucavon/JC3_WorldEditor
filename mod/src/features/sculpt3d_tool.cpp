@@ -285,6 +285,7 @@ struct Hover {
 struct Swap {  // the last hand-over to sculpt3d_live
     uint64_t ticket = 0;
     int patches = 0;
+    int same = 0;       // patches the last call left alone: their mesh stays what it is
     uint32_t tris = 0;  // of the fullest patch
     uint32_t quads = 0; // the engine's quads after conversion (sculpt3d_live Status; the batch's), against its 8192 per patch
     int px = -1, pz = -1;
@@ -313,6 +314,7 @@ struct KState {  // the kernel as the status / HUD see it (copied under g_m by t
     bool loaded = false, ground = false;
     std::string why;
     double voxel = 0.5;
+    size_t roads = 0;  // strokes of the roads under and over the log (`s3d roads`)
 };
 
 std::mutex g_m;  // everything below
@@ -389,8 +391,17 @@ void PushState() {  // g_m held
     editor_link::PushEvent(StateEvent());
 }
 
+// The strokes the build makes for the roads (`s3d roads`), each a line with the road's name: their tunnels are replayed before the log, their beds (tunnel strokes with the
+// kernel's flag 4) lie over it. They are no strokes of the log: no undo, no number, not exported. Worker.
+struct RoadStrokes {
+    std::string bores, beds;
+    std::vector<LogRec> recs;
+};
+RoadStrokes g_roads;
+
 void PublishKernel() {
     std::lock_guard<std::mutex> l(g_m);
+    g_ks.roads = g_roads.recs.size();
     g_ks.loaded = g_k.vol != nullptr, g_ks.ground = g_k.ground, g_ks.why = g_k.why, g_ks.voxel = g_k.voxel;
 }
 
@@ -476,12 +487,12 @@ int32_t GroundTexels(void* user, uint32_t op, uint64_t n, uint64_t ntiles, const
     return g_k.a.s3d_ground_texels(static_cast<s3d_volume*>(user), op, n, ntiles, off, ox, oz, a, b, out);
 }
 
-// The LOD 9 patches holding any sculpted chunk column (32 m) of the volume now. Worker.
-std::set<PatchKey> SculptedPatches() {
+// The LOD 9 patches holding any of the volume's chunk columns (32 m) that `list` (s3d_sculpted_chunks, s3d_changed_chunks) names. Worker.
+std::set<PatchKey> PatchesOfChunks(int32_t (*list)(s3d_volume*, int32_t*, int64_t, int64_t*)) {
     std::set<PatchKey> out;
     std::vector<int32_t> cols(2 * 65536);
     int64_t n = 0;
-    if (g_k.a.s3d_sculpted_chunks(g_k.vol, cols.data(), static_cast<int64_t>(cols.size() / 2), &n) != 0) return out;
+    if (list(g_k.vol, cols.data(), static_cast<int64_t>(cols.size() / 2), &n) != 0) return out;
     n = std::min<int64_t>(n, static_cast<int64_t>(cols.size() / 2));
     for (int64_t i = 0; i < n; ++i) {
         const float x = cols[2 * i] * 32.0f, z = cols[2 * i + 1] * 32.0f;
@@ -489,6 +500,7 @@ std::set<PatchKey> SculptedPatches() {
     }
     return out;
 }
+std::set<PatchKey> SculptedPatches() { return PatchesOfChunks(g_k.a.s3d_sculpted_chunks); }
 
 // One patch's preview (the build's mesher; LOD 10 = the bake's kind 3: the four LOD 9 children, the ring = the LOD 10 grid) as sculpt3d_live
 // takes it: quads in the outward polygon order (engine 00, 10, 01, 11 -> 00, 01, 11, 10), the mesher's directions and tiles and the sculpt
@@ -536,7 +548,28 @@ sculpt3d_live::PatchMesh MeshOf(int lod, const PatchKey& k, const PreviewArrays&
     return p;
 }
 
-// Meshes the patches and hands them to sculpt3d_live as one batch (all swap in the same frame). A patch the kernel has nothing of
+// VolLock: the LOD 9 patches whose last mesh the game did not take: to hand over again even where nothing changed since. And the batches it has not swapped in yet.
+std::set<PatchKey> g_owed;
+std::vector<std::pair<uint64_t, std::vector<PatchKey>>> g_handed;
+
+void LookAtHanded() {
+    std::erase_if(g_handed, [](const auto& h) {
+        const auto s = sculpt3d_live::Status(h.first).state;
+        if (s == sculpt3d_live::SwapState::kQueued || s == sculpt3d_live::SwapState::kRender) return false;
+        if (s == sculpt3d_live::SwapState::kRefused || s == sculpt3d_live::SwapState::kUnknown) g_owed.insert(h.second.begin(), h.second.end());
+        return true;
+    });
+}
+
+// Does the game show the patch as it is, so there is nothing to mesh? A step at the foot of tall rock asks for patches hundreds of metres along it (MeshedPatches) and mostly
+// leaves them as they are. Only what was meshed since the ground and the log came can tell (g_meshed); a patch put back to its file since is meshed again. Reads only.
+bool StaysAsItIs(const PatchKey& k, double x0, double z0) {
+    if (!g_meshed.count(k) || g_owed.count(k) || (g_touched.count(k) && !sculpt3d_live::ShowsSwap(9, k.first, k.second))) return false;
+    int32_t same = 0;
+    return g_k.a.s3d_patch_same(g_k.vol, x0, z0, &same) == 0 && same;
+}
+
+// Meshes the patches and hands them to sculpt3d_live as one batch (all swap in the same frame), but for the ones that stay as they are. A patch the kernel has nothing of
 // its own in any more goes back to its file. VolLock held (worker or mesher).
 void SubmitPatches(const std::set<PatchKey>& keys) {
     if (keys.empty() || !g_k.vol) return;
@@ -551,15 +584,25 @@ void SubmitPatches(const std::set<PatchKey>& keys) {
     sw.ms_update = (NowS() - tu) * 1000.0;
     std::vector<PatchKey> mesh;
     for (const auto& k : keys) (sculpted.count(k) ? mesh : revert).push_back(k);  // (revert: nothing of the kernel's own there any more)
+    LookAtHanded();
     std::vector<PreviewArrays> owned(mesh.size());
     std::vector<std::string> why(mesh.size());
+    std::vector<char> same(mesh.size(), 0);
     if (!ParallelFor(mesh.size(), [&](size_t i) {
-            ReadPreview(9, mesh[i], sq.origin_x + 512.0 * mesh[i].first, sq.origin_z + 512.0 * mesh[i].second, &owned[i], &why[i]);
-        }))
+            const double x0 = sq.origin_x + 512.0 * mesh[i].first, z0 = sq.origin_z + 512.0 * mesh[i].second;
+            same[i] = StaysAsItIs(mesh[i], x0, z0);
+            if (!same[i]) ReadPreview(9, mesh[i], x0, z0, &owned[i], &why[i]);
+        })) {
         refused = "exception in the mesher (caught)";
+        g_owed.insert(mesh.begin(), mesh.end());
+    }
     for (size_t i = 0; i < mesh.size(); ++i) {
+        if (same[i]) {
+            ++sw.same;
+            continue;
+        }
         g_meshed.insert(mesh[i]);
-        if (!why[i].empty()) refused = why[i];
+        if (!why[i].empty()) refused = why[i], g_owed.insert(mesh[i]);
         if (owned[i].idx.empty()) continue;
         pm.push_back(MeshOf(9, mesh[i], owned[i]));
         const uint32_t nq = pm.back().nquads;
@@ -572,8 +615,10 @@ void SubmitPatches(const std::set<PatchKey>& keys) {
         sw.ticket = sculpt3d_live::SubmitBatch(pm, &err);
         if (!sw.ticket) {
             refused = err.empty() ? "refused" : err;
+            for (const auto& p : pm) g_owed.insert({p.px, p.pz});
         } else {
-            for (const auto& p : pm) g_touched.insert({p.px, p.pz});
+            g_handed.push_back({sw.ticket, {}});
+            for (const auto& p : pm) g_touched.insert({p.px, p.pz}), g_owed.erase({p.px, p.pz}), g_handed.back().second.push_back({p.px, p.pz});
             sw.quads = sculpt3d_live::Status(sw.ticket).quads;  // converted inside SubmitBatch
         }
     }
@@ -584,6 +629,10 @@ void SubmitPatches(const std::set<PatchKey>& keys) {
     sw.patches = static_cast<int>(pm.size());
     sw.refused = refused;
     std::lock_guard<std::mutex> l(g_m);
+    if (sw.same && pm.empty() && revert.empty() && refused.empty()) {  // (nothing went over: what is said of the last batch stays)
+        g_swap.same = sw.same;
+        return;
+    }
     g_swap = sw;
     for (const auto& p : pm) g_patchQuads[{p.px, p.pz}] = p.nquads;
     for (const auto& k : revert) g_patchQuads.erase(k);
@@ -1045,8 +1094,7 @@ void EndStroke() {
         if (rc != 0) WarnLocked("KERNEL: " + KernelError());
         int32_t moved = 1;  // (optimize changes the mesh, not the rock)
         if (rc == 0 && !g_st.dabs.empty() && g_st.op != Op::kOptimize) {
-            if (line.empty()) moved = 0;
-            else if (g_k.a.s3d_stroke_moved(g_k.vol, s3d::LeastSeen(g_st.op, g_st.set.radius), &moved) != 0) moved = 1;
+            if (g_k.a.s3d_stroke_moved(g_k.vol, s3d::LeastSeen(g_st.op, g_st.set.radius), &moved) != 0) moved = 1;
         }
         // (a stroke that changes no rock, e.g. optimize, has only its dabs)
         bool have_box = s3d::DabsBox(g_st.dabs, g_st.op, s3d::OpRadius(g_st.op, g_st.set.radius), lr.bbox);
@@ -1057,7 +1105,7 @@ void EndStroke() {
         {
             std::lock_guard<std::mutex> l(g_m);
             g_stroking = false;
-            if (!moved) Warn(s3d::NoChangeWarning(g_st.op, g_st.dabs[0].n.y), 6000);
+            if (moved != 1) Warn(s3d::NoChangeWarning(g_st.op, g_st.dabs[0].n.y, moved == 2), 6000);
             if (line.empty() || !have_box) return;  // no dab, or no rock changed: the kernel recorded nothing
             lr.n = g_nextN++;
             lr.json = s3d::WithMeta(line, lr.n, lr.bbox);
@@ -1103,7 +1151,7 @@ std::vector<LogRec> LinesOf(const std::string& text, int* skipped) {
             out.push_back(r);
         } else if (line[0] == '{' && line.find("\"dabs\"") != std::string::npos) {  // the kernel's own record (a corpus / Python log): numbered in order
             r.n = (out.empty() ? 0 : out.back().n) + 1;
-            r.bbox[0] = r.bbox[1] = r.bbox[2] = r.bbox[3] = 0;  // a load meshes every sculpted patch anyway
+            RawBox(line, "bbox", r.bbox);  // (without one a load meshes the patches the strokes changed, not those that only see them)
             r.json = line;
             out.push_back(r);
         } else {
@@ -1111,6 +1159,40 @@ std::vector<LogRec> LinesOf(const std::string& text, int* skipped) {
         }
     }
     return out;
+}
+
+std::string ReadRoads(const std::string& path, RoadStrokes* out) {
+    std::string text;
+    const std::string e = ReadFileText(path, &text);
+    if (!e.empty()) return e;
+    int skipped = 0;
+    out->recs = LinesOf(text, &skipped);
+    if (skipped) return std::to_string(skipped) + " line(s) of " + path + " are no strokes";
+    for (const auto& r : out->recs) {
+        double flags = 0;
+        (RawNum(r.json, "flags", &flags) && (static_cast<int>(flags) & 4) ? out->beds : out->bores) += r.json + "\n";
+    }
+    return "";
+}
+
+std::string LogText() {
+    std::string text;
+    std::lock_guard<std::mutex> l(g_m);
+    for (const auto& r : g_log) text += r.json + "\n";
+    return text;
+}
+
+// The volume anew: the roads' tunnels, the strokes of `log`, the roads' beds over them (the build's order: a bed is laid on whatever stroke comes under it).
+// `own`: the patches the strokes of `log` changed. Returns why it failed (the strokes before that one are in), "" = done.
+std::string Replay(const std::string& log, std::set<PatchKey>* own = nullptr) {
+    std::string e;
+    g_k.a.s3d_clear(g_k.vol);
+    if (g_k.a.s3d_replay(g_k.vol, g_roads.bores.c_str(), nullptr) != 0) e = "the roads' tunnels: " + KernelError();
+    if (g_k.a.s3d_beds(g_k.vol, g_roads.beds.c_str()) != 0) e = "the roads' beds: " + KernelError();
+    PatchesOfChunks(g_k.a.s3d_changed_chunks);  // (what the roads changed is told)
+    if (g_k.a.s3d_replay(g_k.vol, log.c_str(), nullptr) != 0) e = KernelError();
+    if (own) *own = PatchesOfChunks(g_k.a.s3d_changed_chunks);
+    return e;
 }
 
 std::string Ok(const std::string& fields) { return "{\"ok\":true" + (fields.empty() ? "" : "," + fields) + "}"; }
@@ -1176,14 +1258,8 @@ std::string GroundRegion(const std::string& arg) {
         };
         reached();
         if (stale) {  // the bricks near the change were made over the old ground: the whole log again over the new one (the bake's order)
-            std::string text;
-            {
-                std::lock_guard<std::mutex> l(g_m);
-                for (const auto& r : g_log) text += r.json + "\n";
-            }
-            g_k.a.s3d_clear(g_k.vol);
-            uint32_t applied = 0;
-            if (g_k.a.s3d_replay(g_k.vol, text.c_str(), &applied) != 0) return Err("replay over the new ground: " + KernelError());
+            const std::string e = Replay(LogText());
+            if (!e.empty()) return Err("replay over the new ground: " + e);
             replayed = true;
             std::lock_guard<std::mutex> l(g_m);
             if (!g_editorOwned) g_redo.clear();  // (the kernel's redo stack went with the replay; the editor redoes with `apply`)
@@ -1208,6 +1284,55 @@ std::string GroundRegion(const std::string& arg) {
               PatchList(meshed) + ",\"held\":" + PatchList(held) + t);
 }
 
+// `roads [--load] PATH`: the roads' strokes as they are now, in place of the last ones. `--load`: the terrain files the game has are made with them, and a `load` follows:
+// kept for that. Without it they go in at once, and what they change is meshed: a road that moved, or a stroke that changed the ground under it.
+std::string Roads(std::string arg) {
+    const bool load = arg.rfind("--load ", 0) == 0;
+    if (load) arg.erase(0, 7);
+    const double t0 = NowS();
+    RoadStrokes now;
+    std::string e = ReadRoads(arg, &now);
+    if (!e.empty()) return Err(e);
+    std::set<PatchKey> keys;
+    if (!load) {
+        std::set<std::string> was;  // the lines only one of the two has: what they reach, before and after
+        for (const auto& r : g_roads.recs) was.insert(r.json);
+        std::vector<LogRec> moved;
+        for (const auto& r : now.recs) {
+            if (!was.erase(r.json)) moved.push_back(r);
+        }
+        for (const auto& r : g_roads.recs) {
+            if (was.count(r.json)) moved.push_back(r);
+        }
+        const bool bores = now.bores != g_roads.bores;
+        if (bores) {  // (the strokes lie on the tunnels: all of them again)
+            std::lock_guard<std::mutex> l(g_m);
+            moved.insert(moved.end(), g_log.begin(), g_log.end());
+        }
+        const auto reached = [&] {
+            for (const auto& r : moved) MeshedPatches(r.bbox[0], r.bbox[1], r.bbox[2], r.bbox[3], &keys);
+        };
+        reached();
+        if (bores) {
+            g_roads = now;
+            g_meshed.clear();
+            e = Replay(LogText());
+            std::lock_guard<std::mutex> l(g_m);
+            if (!g_editorOwned) g_redo.clear();
+        } else if (now.beds != g_roads.beds && g_k.a.s3d_beds(g_k.vol, now.beds.c_str()) != 0) {
+            e = "the roads' beds: " + KernelError();
+        }
+        if (!e.empty()) return Err(e);
+        reached();
+        Refresh(keys);
+        QueueLod10(keys);
+        LOG("sculpt3d_tool: roads: %zu stroke(s), %zu changed%s, %zu patch(es), %.1f ms", now.recs.size(), moved.size(), bores ? " (log replayed)" : "", keys.size(),
+            (NowS() - t0) * 1000.0);
+    }
+    g_roads = std::move(now);
+    return Ok("\"roads\":" + std::to_string(g_roads.recs.size()) + ",\"patches\":" + std::to_string(keys.size()));
+}
+
 std::string RunCommand(const std::string& c) {
     std::istringstream is(c);
     std::string verb, arg;
@@ -1217,6 +1342,7 @@ std::string RunCommand(const std::string& c) {
     if (!KernelLoad()) return Err(g_k.why);
     if (g_st.on) EndStroke();
     VolLock vl(VolLock::kChange);
+    if (verb == "roads") return Roads(arg);
     if (verb != "undo" && verb != "redo") g_meshed.clear();  // (another ground, another log: the searches kept are not those of the patches now)
     if (verb == "ground") {  // ground PATH COLS ROWS X0 Z0 STEP NORTH_UP KEY [VOXEL]
         // the numbers are the last 7 (or 8 with VOXEL) words; everything before them is the path (it may hold spaces)
@@ -1312,7 +1438,8 @@ std::string RunCommand(const std::string& c) {
         std::set<PatchKey> extra = g_touched;
         const std::set<PatchKey> was = SculptedPatches();
         extra.insert(was.begin(), was.end());
-        if (g_k.a.s3d_clear(g_k.vol) != 0) return Err("s3d_clear: " + KernelError());
+        const std::string e = Replay("");  // (the roads stay)
+        if (!e.empty()) return Err("clear: " + e);
         size_t dropped;
         {
             std::lock_guard<std::mutex> l(g_m);
@@ -1340,10 +1467,10 @@ std::string RunCommand(const std::string& c) {
         std::set<PatchKey> extra = g_touched;  // a load may leave patches without sculpt: they go back to their file
         int failed = 0;
         std::string first;
+        std::set<PatchKey> own;  // (a patch with nothing but the roads' strokes shows its file)
         if (verb == "load") {
-            g_k.a.s3d_clear(g_k.vol);
-            uint32_t applied = 0;
-            if (g_k.a.s3d_replay(g_k.vol, text.c_str(), &applied) != 0) failed = 1, first = KernelError();
+            first = Replay(text, &own);
+            failed = !first.empty();
         } else {
             for (const auto& r : recs) {
                 if (g_k.a.s3d_apply_json(g_k.vol, r.json.c_str()) != 0 && !failed++) first = KernelError();
@@ -1380,10 +1507,7 @@ std::string RunCommand(const std::string& c) {
             LOG("sculpt3d_tool: load of %zu strokes, baked in the installed files: nothing swapped, %zu earlier swap(s) back to their files", total,
                 reverted);
         } else {
-            if (verb == "load") {
-                const std::set<PatchKey> now = SculptedPatches();
-                extra.insert(now.begin(), now.end());
-            }
+            extra.insert(own.begin(), own.end());
             Refresh(extra);
             QueueLod10(extra);  // the LOD 10 parents (S3D far LODs)
         }
@@ -1528,7 +1652,8 @@ void MesherRound(void*) {
             if (!sculpted.count(k) || !g_meshed.insert(k).second) continue;
             PreviewArrays o;
             std::string why;
-            ReadPreview(9, k, sq.origin_x + 512.0 * k.first, sq.origin_z + 512.0 * k.second, &o, &why);  // (for its searches alone)
+            ReadPreview(9, k, sq.origin_x + 512.0 * k.first, sq.origin_z + 512.0 * k.second, &o, &why);  // (for its searches, and to know the patch again: StaysAsItIs)
+            if (!why.empty()) g_owed.insert(k);
             std::lock_guard<std::mutex> l(g_workM);
             g_work.hover = true;  // one a round: a stroke that starts now waits for one patch at most
             break;
@@ -1554,6 +1679,9 @@ void Mesher() {
     }
 }
 
+// `s3d roads PATH`: it comes while the user goes on sculpting.
+bool WaitsForStroke(const std::string& cmd) { return cmd.rfind("roads ", 0) == 0 && cmd.rfind("roads --load ", 0) != 0; }
+
 void Worker() {
     LOG("sculpt3d_tool: worker thread %lu", GetCurrentThreadId());
     double next = NowS();
@@ -1569,11 +1697,14 @@ void Worker() {
             std::unique_lock<std::mutex> l(g_m);
             const double hz = std::max(5.0, static_cast<double>(config::Get().sculpt3d.rate_hz));
             const double wait = std::max(0.0, next - NowS());
-            g_cv.wait_for(l, std::chrono::microseconds(static_cast<long long>((g_on ? wait : 0.25) * 1e6)), [] { return !g_cmds.empty(); });
-            if (!g_cmds.empty()) {
-                id = g_cmds.front().first;
-                cmd = g_cmds.front().second;
-                g_cmds.pop_front();
+            const auto due = [] {  // (a command ends the stroke that is drawn; the roads' strokes wait for its end)
+                return std::find_if(g_cmds.begin(), g_cmds.end(), [](const auto& c) { return !g_st.on || !WaitsForStroke(c.second); });
+            };
+            g_cv.wait_for(l, std::chrono::microseconds(static_cast<long long>((g_on ? wait : 0.25) * 1e6)), [&] { return due() != g_cmds.end(); });
+            if (const auto c = due(); c != g_cmds.end()) {
+                id = c->first;
+                cmd = c->second;
+                g_cmds.erase(c);
                 have_cmd = true;
             }
             in = g_in;
@@ -1587,6 +1718,7 @@ void Worker() {
             PublishKernel();
             std::lock_guard<std::mutex> l(g_m);
             if (id) g_replies[id] = io.reply;
+            else if (WaitsForStroke(cmd) && io.reply.rfind("{\"ok\":false", 0) == 0) LOG("sculpt3d_tool: %s: %s", cmd.c_str(), io.reply.c_str()), Warn("THE ROADS' GROUND IS NOT SHOWN: SEE JC3MOD.LOG", 6000);
             g_cv.notify_all();
             continue;
         }
@@ -1756,8 +1888,8 @@ std::string StateJson() {  // g_m held
     snprintf(b, sizeof b,
              "{\"ok\":true,\"enabled\":%s,\"on\":%s,\"ld\":%s,\"tool\":\"%s\",\"inv\":%s,\"op\":\"%s\",\"radius\":%.3f,\"strength\":%.3f,"
              "\"falloff\":\"%s\",\"hover\":{\"hit\":%s,\"pos\":%s,\"normal\":%s,\"src\":\"%s\"},\"stroke\":{\"active\":%s,\"dabs\":%d},"
-             "\"history\":{\"strokes\":%zu,\"redo\":%zu,\"next_n\":%llu,\"editor\":%s},\"kernel\":{\"loaded\":%s,\"ground\":%s,\"why\":%s,\"voxel\":%.3f},"
-             "\"swap\":{\"ticket\":%llu,\"patches\":%d,\"tris\":%u,\"quads\":%u,\"patch\":[%d,%d],\"refused\":%s,\"ms_update\":%.2f,\"ms_mesh\":%.2f,\"ms_submit\":%.2f},"
+             "\"history\":{\"strokes\":%zu,\"redo\":%zu,\"next_n\":%llu,\"editor\":%s},\"kernel\":{\"loaded\":%s,\"ground\":%s,\"why\":%s,\"voxel\":%.3f,\"roads\":%zu},"
+             "\"swap\":{\"ticket\":%llu,\"patches\":%d,\"same\":%d,\"tris\":%u,\"quads\":%u,\"patch\":[%d,%d],\"refused\":%s,\"ms_update\":%.2f,\"ms_mesh\":%.2f,\"ms_submit\":%.2f},"
              "\"lod10\":{\"swaps\":%d,\"kept\":%d,\"ms\":%.1f},"
              "\"times\":{\"tick_ms\":%.2f,\"tick_max\":%.2f,\"step_ms\":%.2f,\"step_max\":%.2f,\"steps\":%d,\"kernel_ms\":%.2f,\"frame_avg\":%.2f,\"frame_max\":%.2f,\"frame_max_stroke\":%.2f,"
              "\"ticks\":%d,\"strokes\":%d},\"warning\":%s}",
@@ -1765,7 +1897,7 @@ std::string StateJson() {  // g_m held
              g_set.inv ? "true" : "false", s3d::OpName(CurrentOp(g_set, g_in.ctrl)), g_set.radius, g_set.strength, s3d::FalloffName(g_set.falloff),
              g_hover.valid ? "true" : "false", F3(g_hover.p).c_str(), F3(g_hover.n).c_str(), g_hover.src, g_stroking ? "true" : "false", g_strokeDabs,
              g_log.size(), g_redo.size(), static_cast<unsigned long long>(g_nextN), g_editorOwned ? "true" : "false", g_ks.loaded ? "true" : "false",
-             g_ks.ground ? "true" : "false", Q(g_ks.why).c_str(), g_ks.voxel, static_cast<unsigned long long>(g_swap.ticket), g_swap.patches,
+             g_ks.ground ? "true" : "false", Q(g_ks.why).c_str(), g_ks.voxel, g_ks.roads, static_cast<unsigned long long>(g_swap.ticket), g_swap.patches, g_swap.same,
              g_swap.tris, g_swap.quads, g_swap.px, g_swap.pz, Q(g_swap.refused).c_str(), g_swap.ms_update, g_swap.ms_mesh, g_swap.ms_submit, g_lod10Swaps.load(), g_lod10Kept.load(), g_lod10Ms.load(), g_tickMs, g_tickMax, g_stepMs, g_stepMax, g_steps, g_kernelMs, fsum / 120.0, fmax, g_frameMaxStroke,
              g_ticks, g_strokes, Q(GetTickCount64() < g_warnUntil ? g_warn : "").c_str());
     std::string o = b;  // + the last stroke's object check
@@ -2391,7 +2523,7 @@ void OnOwnerLost() {
 
 bool Handles(const std::vector<std::string>& a) {
     static const char* const kMine[] = {"mode", "set", "load", "apply", "undo", "redo", "state", "stroke", "export", "tool", "ground", "ground_region", "preview", "clear",
-                                        "note", "paint"};
+                                        "note", "paint", "roads"};
     if (a.size() < 2 || a[0] != "s3d") return false;
     for (const char* m : kMine) {
         if (a[1] == m) return true;
@@ -2457,6 +2589,20 @@ std::string Handle(const std::vector<std::string>& a) {
         std::string path = a[baked ? 3 : 2];
         for (size_t i = baked ? 4 : 3; i < a.size(); ++i) path += " " + a[i];
         return WorkerCall(v + (baked ? " --baked " : " ") + path);
+    }
+    if (v == "roads") {
+        const bool load = a.size() >= 4 && a[2] == "--load";
+        if (a.size() < (load ? 4u : 3u)) return Err("usage: s3d roads [--load] PATH");
+        std::string line = "roads";
+        for (size_t i = 2; i < a.size(); ++i) line += " " + a[i];
+        {
+            std::lock_guard<std::mutex> l(g_m);
+            if (!load && g_stroking) {  // it waits for the stroke's end: the editor's other commands do not wait with it
+                g_cmds.push_back({0, line});
+                return Ok("\"queued\":true");
+            }
+        }
+        return WorkerCall(line);
     }
     if (v == "preview") {
         if (a.size() < 3) return Err("usage: s3d preview PATH_TO_preview.json | s3d preview off");

@@ -273,11 +273,11 @@ struct SolveMemo {
     std::mutex m;
     std::vector<double> b, dv, d, nrm, res;
     bool done = false;
-    struct Ground {  // one kept call per op (0 = displace, 1 = normals): inputs and output
+    struct Ground {  // one kept call per op (MemoGround): inputs and output
         std::vector<uint64_t> off;
         std::vector<double> a, b, out;
         bool done = false;
-    } g[3];
+    } g[4];
 };
 
 namespace {
@@ -310,18 +310,19 @@ int32_t MemoSolve(void* u, uint64_t n, uint64_t nquads, const uint64_t* off, con
 int32_t MemoGround(void* u, uint32_t op, uint64_t n, uint64_t ntiles, const uint64_t* off, double ox, double oz, const double* a, const double* b,
                    double* out) {
     auto* s = static_cast<SolveMemo*>(u);
-    if (op > 2) return 3;  // 0 displace, 1 normals, 2 colours (LOD 10+)
+    if (op > 3) return 3;  // 0 displace, 1 normals, 2 colours (LOD 10+), 3 the rock of sculpted faces
     std::lock_guard<std::mutex> l(s->m);
     auto& k = s->g[op];
-    // a = n points; b: op 0 n directions, op 1 n eps, op 2 n flags (3 each); out: op 0 / 2 n values, op 1 n normals
-    const size_t n3 = 3 * static_cast<size_t>(n), nb = op == 1 ? static_cast<size_t>(n) : n3, no = op == 1 ? n3 : static_cast<size_t>(n);
+    // a = n points; b: op 0 n directions, op 1 n eps, op 2 n flags, op 3 n normals (3 each); out per point: 1 value, op 1 a normal, op 3 the 11 of the rock
+    constexpr size_t kOut[4] = {1, 3, 1, 11};
+    const size_t n3 = 3 * static_cast<size_t>(n), nb = op == 1 ? static_cast<size_t>(n) : n3, no = kOut[op] * static_cast<size_t>(n);
     const size_t noff = op == 0 ? static_cast<size_t>(ntiles) + 1 : 0;
     if (k.done && k.a.size() == n3 && k.b.size() == nb && k.off.size() == noff && !memcmp(k.a.data(), a, n3 * sizeof(double)) &&
         !memcmp(k.b.data(), b, nb * sizeof(double)) && (!noff || !memcmp(k.off.data(), off, noff * sizeof(uint64_t)))) {
         memcpy(out, k.out.data(), no * sizeof(double));
         return 0;
     }
-    if (!s->gfn && op == 2) return 3;  // no colours: the converter keeps its neutral colour
+    if (!s->gfn && op >= 2) return 3;  // no colours, no rock: the converter keeps its neutral colour and the file's materials
     if (!s->gfn) {  // not the mesh it displaced (should not happen): displacement 0, normals up
         for (size_t i = 0; i < no; ++i) out[i] = op == 1 && i % 3 == 1 ? 1.0 : 0.0;
         return 0;
@@ -1927,7 +1928,7 @@ void EnsureVegWorker() {
 }
 
 // Per vertex: under a ceiling of this mesh (kRoofed), or with a normal y < 0.7 (kSteep, the builder's rock class; vertex normal from the mesh's own
-// normals, else the area-weighted faces) -> the rock material.
+// normals, else the area-weighted faces) -> the rock material. The converter takes it only where the build's rock rule says nothing (MemoGround op 3).
 void RockMaterials(const PatchMesh& m, uint32_t rock, std::vector<uint32_t>* mat, std::vector<uint8_t>* bare) {
     bare->assign(m.nverts, 0);
     const auto sq = world_size::WorldSquare();
@@ -2370,6 +2371,11 @@ bool ShowsLiveMesh(int lod, int px, int pz) {
     std::lock_guard<std::mutex> l(g_lock);
     const auto it = g_kept_swap.find({lod, px, pz});
     return it != g_kept_swap.end() && it->second.p->sha1.empty();
+}
+
+bool ShowsSwap(int lod, int px, int pz) {
+    std::lock_guard<std::mutex> l(g_lock);
+    return g_kept_swap.count({lod, px, pz}) != 0;
 }
 
 SwapStatus Status(SwapTicket t) {

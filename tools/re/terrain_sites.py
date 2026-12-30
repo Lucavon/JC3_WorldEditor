@@ -20,7 +20,8 @@ material, else the bare pad ground; a site without "building" is a pad without a
 "corridors" (optional, R6 roads/rails): [{"name", "points": [[x, z], ...] (dense centre line, closed loop), "half" (m: bare
 ground "pad" up to this distance), "clear" (m: no trees up to this distance), "road_half" (optional, m: asphalt material
 276 up to this distance, for roads), "ramp" (optional, m: the pad and asphalt edges become linear ramps this wide, centred on
-half + 0.5 / road_half), "pad" (optional, false: no bare ground at all, a road on the natural ground)}]}. Corridors only clear and paint; their heights are baked by tools/re/r6_track.py bake.
+half + 0.5 / road_half), "pad" (optional, false: no bare ground at all, a road on the natural ground), "flat" (optional, [[x, z, dx, dz], ...]: ends of
+the line, with the direction out of it, that nothing reaches past: a road's round end would be painted on the hill over a tunnel's mouth)}]}. Corridors only clear and paint; their heights are baked by tools/re/r6_track.py bake.
 Why "ramp": the terrain shader picks materials by bilinear-weighted sums of the 4 nearest duplex texels (2.67 m at LOD 9, grid
 24). A step edge (0.5 m smoothstep) makes every texel all-or-nothing, so the border snaps to the texel grid (stair steps along
 the road, docs/roads.md §6). A linear ramp at least ~2 texels wide keeps the weights linear in the distance across the border,
@@ -58,6 +59,7 @@ def smoothstep(e0, e1, x):
 # * a rectangle further from every point than its clearing (and than 1 m, floor's reach) gives exactly +0.0 as well (`_site_far`).
 # tools/native/crates/texel/src/sites.rs holds the same reasoning for the terrain's texels.
 
+FLAT_FALL = 4.0  # m of distance per metre past a corridor's flat end: its asphalt is gone 1.4 m past it, its clearing 3 m (tools/native texel/src/sites.rs: the same)
 _SEG = {}       # id(P) -> (weakref to P, (A, B, min(A, B), max(A, B), box of P or None)): what corridor_dist needs of a corridor's points, made once
 
 
@@ -148,6 +150,10 @@ class Sites:
             L2 = max(float(ab[0] * ab[0] + ab[1] * ab[1]), 1e-9)   # written out: `@` goes through BLAS (terrain_gen.dot3)
             t = np.clip(((x - a[0]) * ab[0] + (z - a[1]) * ab[1]) / L2, 0, 1)
             d = np.minimum(d, np.hypot(x - a[0] - t * ab[0], z - a[1] - t * ab[1]))
+        line = d
+        for x0, z0, dx, dz in c.get("flat", ()):    # past a flat end, where that end is the nearest of the line
+            past = (x - x0) * dx + (z - z0) * dz
+            d = np.where((past > 0) & (np.hypot(x - x0, z - z0) <= line + 1e-6), d + FLAT_FALL * past, d)
         return d
 
     def digest(self, box, margin=0.0):

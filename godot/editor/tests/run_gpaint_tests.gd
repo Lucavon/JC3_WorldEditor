@@ -315,6 +315,11 @@ func test_on_sculpt(r: Rig) -> void:
 	check(last.call()[3] == "steep", "its side is too steep")
 	r.hover(Vector2(3300, 1050), 5.0, 1.0, 1)
 	check(last.call()[3] == "roof" and last.call()[4] == "-" and "roof of rock" in last.call()[5].uri_decode(), "under it nothing grows: " + str(last.call()))
+	var was := sc.active
+	r.ev("pick", {"layer": "+sand"})
+	r.hover(Vector2(3300, 1050), 5.0, 1.0, 1)
+	check(last.call()[3] == "-", "sand shows under it: " + str(last.call()))
+	r.ev("pick", {"layer": was})
 	r.link.lines.clear()
 	r.stroke([Vector2(3290, 1050), Vector2(3310, 1050)], 45.0)
 	check(sc.shares_at(at).has(sc.active) and r.link.got("s3d note").is_empty(), "painting the top: no warning")

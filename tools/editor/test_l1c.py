@@ -52,10 +52,21 @@ def make_build(d, files, steps=None):
 
 
 def island_index():
+    """The location index of build/l1c_island, or a small made one with the same titles (the plan reads only its rows)."""
     p = os.path.join(ISLAND, "out", *INDEX.split("/"))
-    if not os.path.exists(p):
-        raise unittest.SkipTest("needs build/l1c_island")
-    return open(p, "rb").read()
+    if os.path.exists(p):
+        with open(p, "rb") as f:
+            return f.read()
+    import objects_place as op
+    import propfile
+    rows = {}
+    for i, name in enumerate(("island_props", "island_church", "island_church_fountain", "island_house_a")):
+        c, r = [1000.0 + 300 * i, 1060.0, -500.0], [20.0 + i, 9.0, 15.0]
+        rows["%08X" % (op.H(FOLDER + name) & 0xFFFFFFFF)] = {"values": {
+            sync_plan.ROW_FILE: (3, FOLDER + name), sync_plan.ROW_POS: (5, c),
+            sync_plan.ROW_MAX: (5, [x + y for x, y in zip(c, r)]), sync_plan.ROW_MIN: (5, [x - y for x, y in zip(c, r)]),
+            sync_plan.ROW_NEAR: (2, 520.0), sync_plan.ROW_FAR: (2, 1020.0)}, "children": {}}
+    return propfile.write_node({"values": {}, "children": rows})
 
 
 def index_variant(fn):
@@ -330,6 +341,39 @@ class TestPlanIndex(Plan):
         doc = sync_plan.plan(*self.dirs({INDEX: old_ix}, {INDEX: near}))
         self.assertEqual(self.cmds(doc), [])
         self.assertTrue(any("keeps the old row" in x for x in doc["notes"]))
+
+    def test_changed_row_is_sent_whole(self):
+        """Any change of a row reaches the game, however small: the engine culls the location by the row's box."""
+        import copy
+        old_ix = island_index()
+
+        def turned(ch):                              # turned on the spot: the centre stays, the box changes
+            r = copy.deepcopy(ch[key_of(ch, PROPS)])
+            for k, s in ((sync_plan.ROW_MIN, -1), (sync_plan.ROW_MAX, 1)):
+                t, v = r["values"][k]
+                r["values"][k] = (t, [v[0] + s * 4.0, v[1], v[2] - s * 4.0])
+            ch[key_of(ch, PROPS)] = r
+
+        def farther(ch):
+            r = copy.deepcopy(ch[key_of(ch, PROPS)])
+            r["values"][sync_plan.ROW_NEAR], r["values"][sync_plan.ROW_FAR] = (2, 700.0), (2, 1300.0)
+            ch[key_of(ch, PROPS)] = r
+
+        up = lambda ch: ch.__setitem__(key_of(ch, PROPS), moved_row(ch[key_of(ch, PROPS)], [0, 3, 0]))
+        old = sync_plan.DLL_PROBE
+        try:
+            sync_plan.DLL_PROBE = lambda cmd: cmd == "locbox"
+            for fn, tail in ((up, "0.00 0.00"), (turned, "0.00 0.00"), (farther, "700.00 1300.00")):
+                ix = index_variant(fn)
+                doc = sync_plan.plan(*self.dirs({INDEX: old_ix, PROPS + ".nl": b"P"}, {INDEX: ix, PROPS + ".nl": b"Q"}))
+                _, rows = sync_plan.index_rows(ix)
+                r = rows[key_of(rows, PROPS)]
+                box = sync_plan.row_vec(r, sync_plan.ROW_MIN) + sync_plan.row_vec(r, sync_plan.ROW_MAX)
+                self.assertEqual(self.cmds(doc)[0], "world locbox %s %s %s" % (PROPS, " ".join("%.2f" % v for v in box), tail))
+                self.assertTrue(self.cmds(doc)[1].startswith("reload locations " + PROPS), "the row first, then what is loaded with it")
+                self.assertFalse(any("keeps the old row" in x for x in doc["notes"]))
+        finally:
+            sync_plan.DLL_PROBE = old
 
     def test_ambiguous_title_refused(self):
         old_ix = island_index()

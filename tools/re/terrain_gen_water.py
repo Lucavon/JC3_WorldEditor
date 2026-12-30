@@ -42,6 +42,7 @@ MAX_BOXES = 128                 # per project; vanilla ships 23 (21 global/lakes
 SIZE = (1.0, 8192.0)            # m per side (vanilla 134 .. 2,333)
 DEPTH = (0.5, 1000.0)           # m from the surface to the box bottom (vanilla 1 .. 274)
 Y_RANGE = (-128.0, 4224.0)      # world Y the terrain format covers
+SAME_LEVEL, JOIN = 0.05, 0.5    # m: boxes this close in height and side by side are one lake (the editor's WaterCheck)
 CLASS, NAME, NAME_HASH, WORLD, OID, TAGS = (H(s) for s in (b"_class", b"name", b"name_hash", b"world", b"_object_id", b"tags"))
 
 
@@ -133,13 +134,32 @@ def all_boxes(spec, banks=None):
     return out
 
 
+def goes_on(rim, box, boxes):
+    """Which rim points of `box` (z0, z1, x0, x1 edge, as ground_warnings takes them) have a joined box just outside: the water goes on there."""
+    import numpy as np
+    _, _, cx, y, cz, sx, sz, _ = box
+    r = 0.01
+    px = np.where(rim[:, 0] <= cx - sx / 2, -JOIN, np.where(rim[:, 0] >= cx + sx / 2, JOIN, 0.0))
+    pz = np.where(rim[:, 1] <= cz - sz / 2, -JOIN, np.where(rim[:, 1] >= cz + sz / 2, JOIN, 0.0))
+    out = np.zeros(len(rim), bool)
+    for b in boxes:
+        if b is box or abs(b[3] - y) > SAME_LEVEL:
+            continue
+        in_x = lambda x: abs(x - b[2]) <= b[5] / 2 + r
+        in_z = lambda z: abs(z - b[4]) <= b[6] / 2 + r
+        out |= (px != 0) & in_x(rim[:, 0] + px) & in_z(rim[:, 1]) | (pz != 0) & in_x(rim[:, 0]) & in_z(rim[:, 1] + pz)
+    return out
+
+
 def ground_warnings(boxes, heightmap, cell, banks=None):
-    """Warnings from the layer's baked heightmap: rim ground below the surface, or the whole box under the ground."""
+    """Warnings from the layer's baked heightmap: rim ground below the surface, or the whole box under the ground. Where a box joined to it
+    (touching, at the same level) goes on, the water does not end: a lake made of several boxes."""
     import numpy as np
     import terrain_gen
     Hf = terrain_gen.heightfield(cell[0], cell[1], heightmap=heightmap)
     out = []
-    for nm, _, cx, y, cz, sx, sz, d in boxes:
+    for box in boxes:
+        nm, _, cx, y, cz, sx, sz, d = box
         x0, x1, z0, z1 = cx - sx / 2, cx + sx / 2, cz - sz / 2, cz + sz / 2
         if x1 < Hf.x0 or x0 > Hf.x0 + Hf.w or z1 < Hf.z0 or z0 > Hf.z0 + Hf.d:
             continue
@@ -147,11 +167,12 @@ def ground_warnings(boxes, heightmap, cell, banks=None):
         rim = np.asarray(banks[nm]) if banks and nm in banks else np.concatenate([np.stack([x0 + (x1 - x0) * t, np.full_like(t, z0)], -1), np.stack([x0 + (x1 - x0) * t, np.full_like(t, z1)], -1),
                               np.stack([np.full_like(t, x0), z0 + (z1 - z0) * t], -1), np.stack([np.full_like(t, x1), z0 + (z1 - z0) * t], -1)])
         g = Hf(rim[:, 0], rim[:, 1])
-        low = float((g < y).mean())
+        ends = ~goes_on(rim, box, () if banks and nm in banks else boxes)
+        low = float(((g < y) & ends).mean())
         if low > 0.02:
             what = "banks are" if banks and nm in banks else "rim is"
             out.append("%s: %.0f %% of its %s ground below the water surface %.1f m (lowest %.1f m): the water ends in mid-air "
-                       "there; dig the basin wider or lower the surface" % (nm, 100 * low, what, y - SEA, float(g.min()) - SEA))
+                       "there; dig the basin wider or lower the surface" % (nm, 100 * low, what, y - SEA, float(g[ends].min()) - SEA))
         X, Z = np.meshgrid(np.linspace(x0, x1, 17), np.linspace(z0, z1, 17))
         if (Hf(X, Z) >= y).all():
             out.append("%s: the ground is above the water surface everywhere in the box (nothing to see; a buried box still makes "

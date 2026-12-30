@@ -4,12 +4,17 @@ of the buildings step and the build frame in objects.json. The library parts run
 
 python -m unittest tools.editor.test_hl
 """
+import contextlib
+import io
 import json
 import math
 import os
 import sys
 import tempfile
+import types
 import unittest
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WS = os.path.dirname(os.path.dirname(HERE))
@@ -19,7 +24,7 @@ sys.path.insert(0, os.path.join(WS, "tools", "editor"))
 import location_clone as lc  # noqa: E402
 import objects_map  # noqa: E402
 from asset_test import sarc_write  # noqa: E402
-from steps import buildings  # noqa: E402
+from steps import buildings, landmarks  # noqa: E402
 from steps.context import StepError  # noqa: E402
 
 LIB = buildings.HOUSE_LIB
@@ -101,6 +106,73 @@ class TestLiveHouse(unittest.TestCase):
             (lo, hi) = r["aabb"]
             self.assertTrue(lo[0] < -9600 < hi[0] and lo[2] < 5850 < hi[2], r["aabb"])   # placed round the pose
             self.assertEqual(len(live_house.remove("lh_test_001", dz)["removed"]), 3)
+
+
+@unittest.skipUnless(os.path.isfile(os.path.join(LIB, "index.json")), "no house library (python tools/re/house_lib.py export)")
+class TestFarStandIns(unittest.TestCase):
+    """A building without a landmark gets a far stand-in by itself; copies of one house share its model."""
+    FOLDER = "locations/world_locations/jc3mod_hltest/"
+    UNIT = "rural_rural_building_c_01_edcfb6"
+    POSES = {"a": ([-5600.0, 1100.0, 11200.0], 0.0), "b": ([-5500.0, 1130.0, 11300.0], 71.0)}
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        src = buildings.unit_source(self.UNIT)[0]
+        self.items = [dict({k: src[k] for k in ("source", "boxes", "match", "unit", "row_source")}, name=n, pivot=[0.0, 0.0, 0.0], yaw=yaw,
+                           target=at) for n, (at, yaw) in self.POSES.items()]
+        self.flat = [{"id": "ent_" + n, "name": n, "kind": "building", "props": {"unit": self.UNIT}} for n in self.POSES]
+        self.spec = os.path.join(self.dir.name, "buildings", "buildings.json")
+        os.makedirs(os.path.dirname(self.spec))
+        with open(self.spec, "w") as f:
+            json.dump({"folder": self.FOLDER, "index": "dlc/x/x_world.bin", "items": self.items, "library": LIB}, f)
+        self.b = types.SimpleNamespace(
+            of=lambda *k: [f for f in self.flat if f["kind"] in k], d=lambda *p: os.path.join(self.dir.name, *p), folder=self.FOLDER,
+            names=types.SimpleNamespace(legacy=False, landmark_name=lambda n: "hltest_%s_landmark" % n))
+
+    def test_which_buildings_get_one(self):
+        self.assertEqual([e["name"] for e in landmarks.houses(self.b, set())], ["hltest_a_landmark", "hltest_b_landmark"])
+        self.assertEqual([e["name"] for e in landmarks.houses(self.b, {"ent_a"})], ["hltest_b_landmark"])   # has a landmark entity
+        self.flat[1]["props"]["stand_in"] = False
+        self.assertEqual(landmarks.houses(self.b, {"ent_a"}), [])
+        self.flat[1]["props"]["stand_in"] = True
+        self.b.names.legacy = True
+        self.assertEqual(landmarks.houses(self.b, set()), [])
+
+    def test_copies_share_a_model_and_stand_where_the_house_stands(self):
+        import landmark
+        import rtpc
+        stage, out, cache, sp = (os.path.join(self.dir.name, n) for n in ("stage", "out", "cache", "spec.json"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            lc.build(self.spec, stage)
+
+        def stand_ins():
+            with open(sp, "w") as f:
+                json.dump({"tag": "hltest", "mode": "toc", "add": landmarks.houses(self.b, set())}, f)
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                landmark.build(sp, out, root=stage, jobs=1, cache_dir=cache)
+            with open(os.path.join(out, "global", "landmarks_gen.blo"), "rb") as f:
+                infos = [landmark.lm_info(n) for n in rtpc.parse(f.read()).children]
+            return {i["name"]: i for i in infos if i["name"].startswith("hltest_")}, said.getvalue()
+        got, _ = stand_ins()
+        a, b = got["hltest_a_landmark"], got["hltest_b_landmark"]
+        self.assertEqual(a["filename"], b["filename"])
+        Ma, Mb = (lc.placement(i["pivot"], i["target"], i["yaw"])[0] for i in self.items)
+        self.assertLess(np.abs(b["world"] - a["world"].astype(np.float64) @ np.linalg.inv(Ma) @ Mb).max(), 1e-2)
+        st = landmark.DzStore(lc.store_for({}), root=stage)
+        for i in (a, b):                                                  # the model's box lies in the box of the house's own pieces
+            with open(os.path.join(out, landmark.stem_of(i["filename"]) + "_lod1.rbm"), "rb") as f:
+                P = landmark.mesh(landmark.parse_model(f.read()))[0] @ i["world"][:3, :3] + i["world"][3, :3]
+            near, far = lc.Location(st, i["location"]).statics()[:2]
+            box = np.vstack([m["box"] for m in (near, far) if len(m["idx"])])
+            self.assertTrue((P.min(0) > box[:, :3].min(0) - 2).all() and (P.max(0) < box[:, 3:].max(0) + 2).all(), i["name"])
+        # moved: the model is not made again, the stand-in follows
+        self.items[0]["target"] = [-5590.0, 1105.0, 11200.0]
+        with open(self.spec, "w") as f:
+            json.dump({"items": self.items, "library": LIB}, f)
+        moved, said = stand_ins()
+        self.assertIn("cached", said)
+        self.assertLess(np.abs(moved["hltest_a_landmark"]["world"][3, :3] - a["world"][3, :3] - [10.0, 5.0, 0.0]).max(), 1e-2)
 
 
 class TestUnitMissing(unittest.TestCase):

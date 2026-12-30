@@ -4,7 +4,7 @@ import math
 import os
 import re
 
-from .context import WS, StepError, ground_sig, jp, strip, vanilla_collision, wj, worldlayout
+from .context import WS, StepError, ground_sig, issue, jp, strip, vanilla_collision, wj, worldlayout
 from . import distant_lights, heightmap, models
 
 NAME = "props"
@@ -60,7 +60,7 @@ _CAPABLE = {}
 def chaos_capable(model, catalogue=CATALOGUE):
     """R3-f: can a prop of this model be a chaos object? True: a vanilla copy can be destroyed (model_catalog `dmg` > 0) or it is
     the model of a whole vanilla chaos object (schema options chaos_types.json `model`: objects_place builds that object with its
-    damage controllers); False: never (objects_place.add_chaos refuses it); None: not known (no catalogue, one without `dmg`, a
+    damage controllers); False: never (objects_place.NotChaos: a plain prop); None: not known (no catalogue, one without `dmg`, a
     model it does not list). Same rule as the editor's ModelCatalog.chaos_capable."""
     if catalogue not in _CAPABLE:
         dmg = {}
@@ -75,14 +75,27 @@ def chaos_capable(model, catalogue=CATALOGUE):
 
 
 def check(b):
-    """R3-e / R3-f pre-check: a chaos prop whose model can never be destroyed (the build's 'chaos needs the vanilla prefab')."""
-    err = []
+    """R3-e / R3-f pre-check: a chaos prop whose model can never be destroyed is a plain prop in the game (objects_place.NotChaos)."""
+    warn = []
     for f in b.of("prop"):
         if f["props"].get("chaos") and chaos_capable(str(f["props"].get("asset", ""))) is False:
             x, z = f["world"].pos[0], f["world"].pos[2]
-            err.append("chaos object %s at (%.0f, %.0f) can never be destroyed (no vanilla copy of the model has a damage "
-                       "controller): pick a Chaos object preset or a destructible model" % (f["props"]["asset"].rsplit("/", 1)[-1], x, z))
-    return err, []
+            warn.append("chaos object %s at (%.0f, %.0f) can never be destroyed: the build places it as a plain prop that counts for no "
+                        "settlement. Place a Chaos object instead (Assets > Chaos object)" % (f["props"]["asset"].rsplit("/", 1)[-1], x, z))
+    return [], warn
+
+
+def not_chaos(b, path):
+    """The props the build made plain though they have a `chaos` (objects_place's sidecar `path`) and check() did not name."""
+    with open(path, encoding="utf-8") as fh:
+        rows = json.load(fh).get("plain", [])
+    ents = [f for f in b.of("prop") if f["props"].get("chaos")]
+    for r in rows:
+        x, _, z = r["pos"]
+        f = min(ents, key=lambda f: math.dist((f["world"].pos[0], f["world"].pos[2]), (x, z)))
+        if chaos_capable(str(f["props"].get("asset", ""))) is not False:
+            issue("warning", "props", "chaos object %s at (%.0f, %.0f) can never be destroyed (%s): it is a plain prop in the game and counts for no "
+                  "settlement. Place a Chaos object instead (Assets > Chaos object)" % (r["asset"].rsplit("/", 1)[-1], x, z, r["why"]), entity=f["id"], pos=[x, z])
 
 
 def objects(b):
@@ -137,5 +150,6 @@ def plan(b):
             wj(b.d("props", "objects.json"), ospec)
             b.run("props", ["objects_place.py", "build", b.d("props", "objects.json"), b.stage("props")] +
                   (["--index-from", prev] if prev else []))
+            not_chaos(b, b.d("props", name + "_chaos.json"))
         b.step("props", dict(ospec, ground=ground_sig(H, (cx, cz), objs)), ([os.path.join(prev, b.index)] if prev else []) + models.files(imp),
                ["objects_place.py", "population_place.py", "terrain_gen_vanilla.py"], do_props)  # SP: seat_npc lives there

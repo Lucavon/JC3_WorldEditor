@@ -163,6 +163,7 @@ def kernel_strokes(strokes_in, vs=VS):
     d.s3d_stroke_begin.argtypes, d.s3d_stroke_begin.restype = (vp, ctypes.POINTER(_Brush)), ctypes.c_int32
     d.s3d_stroke_dab.argtypes, d.s3d_stroke_dab.restype = (vp, ctypes.POINTER(_Dab)), ctypes.c_int32
     d.s3d_stroke_end.argtypes, d.s3d_stroke_end.restype = (vp, ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)), ctypes.c_int32
+    d.s3d_last_stroke_json.argtypes, d.s3d_last_stroke_json.restype = (ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)), ctypes.c_int32
     d.s3d_destroy.argtypes, d.s3d_destroy.restype = (vp,), None
     v = vp()
     if d.s3d_create(vs, ctypes.byref(v)):
@@ -178,7 +179,8 @@ def kernel_strokes(strokes_in, vs=VS):
                 if d.s3d_stroke_dab(v, ctypes.byref(_Dab(p=(ctypes.c_double * 3)(*p), n=(ctypes.c_double * 3)(*n)))):
                     raise RuntimeError("s3d_stroke_dab failed")
             buf, n_ = ctypes.create_string_buffer(1 << 20), ctypes.c_size_t()
-            if d.s3d_stroke_end(v, buf, len(buf), ctypes.byref(n_)):
+            # (the line of a stroke that changes nothing here, too: the caller's ground is another one)
+            if d.s3d_stroke_end(v, None, 0, None) or d.s3d_last_stroke_json(buf, len(buf), ctypes.byref(n_)):
                 raise RuntimeError("s3d_stroke_end failed")
             out.append(buf.value.decode("utf-8"))
     finally:
@@ -345,6 +347,7 @@ def preview(build_dir, out_dir, step=2.0, cell=None):
                      "grid_lod10": grid10}}
     ptype, lists, lens = native_patch.projections(tg)           # the build's limit of 4 materials per texel cell, for the live patches
     spec["projections"] = {"types": ptype.tolist(), "lists": lists.ravel().tolist(), "lens": lens.tolist()}
+    spec["rock"] = tg.rock_look(getattr(H, "climate", None))    # the rock on sculpted faces, for the live patches (crates/patchmesh `RockLook`)
     c10 = colour10(build_dir, out_dir)                          # live LOD 10 colour (S3D-ENG): the build's own LOD 10 colour
     if c10 is not None:
         spec["colour10"] = dict(zip(("path", "cols", "rows", "x0", "z0", "step"), c10))

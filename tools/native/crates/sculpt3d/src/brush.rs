@@ -8,7 +8,7 @@
 //! That is a stroke without `WHOLE_STROKE`; with it (and always for extrude) the stroke is one shape: `whole.rs`.
 
 use crate::ground::quant;
-use crate::volume::{OptRegion, Volume};
+use crate::volume::{Dense, OptRegion, Volume};
 use crate::{add, dot, fdiv, len, norm, scale, sub, B, B3, V3};
 use rayon::prelude::*;
 
@@ -303,6 +303,7 @@ fn along(p: V3, a: V3, b: V3) -> f64 {
 }
 
 /// What one dab does: the segment it acts along, the reach, the read margin.
+#[derive(Clone, Copy)]
 struct Geo {
     a: V3,
     b: V3,
@@ -352,91 +353,141 @@ pub fn apply(vol: &mut Volume, brush: &Brush, dab: &Dab, prev: Option<&Dab>) -> 
             }
             Ok(())
         }
-        _ => {
-            let a = match (brush.shape, prev) {
-                (Shape::Capsule, Some(p)) => p.p,
-                _ => dab.p,
-            };
-            let n = dab.normal();
-            let vs = vol.vs;
-            let k = match brush.tool {
-                Tool::Fill | Tool::Carve => r * (1.0 - brush.hardness.clamp(0.0, 1.0)) * 0.5,
-                Tool::Tunnel => r * (1.0 - brush.hardness.clamp(0.0, 1.0)) * 0.25,
-                _ => 0.0,
-            };
-            // (as f64 first: a huge strength must reach the size check, not wrap in i32)
-            let margin = match brush.tool {
-                Tool::Add | Tool::Dig => (brush.strength.abs() / vs).ceil() + 2.0,
-                Tool::Pinch | Tool::Crease => (brush.strength.clamp(0.0, 0.5) * r / vs).ceil() + 2.0,
-                Tool::Smooth => 1.0,
-                _ => 0.0,
-            };
-            if margin > MAX_COORD / vs {
-                return Err(format!("{}: strength {} m moves the surface too far for one dab", brush.tool.name(), brush.strength));
-            }
-            let mut reach = r + k;
-            if brush.tool == Tool::Tunnel && brush.flags & TUNNEL_BED != 0 {
-                let f = brush.param.clamp(0.0, 1.0);
-                reach = reach.max(r * ((1.0 - f * f) + (1.0 + f) * (1.0 + f)).sqrt()); // (the keel's corner from the axis)
-            }
-            run(vol, brush, dab, Geo { a, b: dab.p, n, reach, k, margin: margin as i32 })
-        }
+        _ => run(vol, brush, dab, geo(vol.vs, brush, dab, prev)?),
     }
 }
 
+/// The geometry of a dab of every tool but grab and optimize.
+fn geo(vs: f64, brush: &Brush, dab: &Dab, prev: Option<&Dab>) -> Result<Geo, String> {
+    let r = brush.radius;
+    let a = match (brush.shape, prev) {
+        (Shape::Capsule, Some(p)) => p.p,
+        _ => dab.p,
+    };
+    let k = match brush.tool {
+        Tool::Fill | Tool::Carve => r * (1.0 - brush.hardness.clamp(0.0, 1.0)) * 0.5,
+        Tool::Tunnel => r * (1.0 - brush.hardness.clamp(0.0, 1.0)) * 0.25,
+        _ => 0.0,
+    };
+    // (as f64 first: a huge strength must reach the size check, not wrap in i32)
+    let margin = match brush.tool {
+        Tool::Add | Tool::Dig => (brush.strength.abs() / vs).ceil() + 2.0,
+        Tool::Pinch | Tool::Crease => (brush.strength.clamp(0.0, 0.5) * r / vs).ceil() + 2.0,
+        Tool::Smooth => 1.0,
+        _ => 0.0,
+    };
+    if margin > MAX_COORD / vs {
+        return Err(format!("{}: strength {} m moves the surface too far for one dab", brush.tool.name(), brush.strength));
+    }
+    let mut reach = r + k;
+    if brush.tool == Tool::Tunnel && brush.flags & TUNNEL_BED != 0 {
+        let f = brush.param.clamp(0.0, 1.0);
+        reach = reach.max(r * ((1.0 - f * f) + (1.0 + f) * (1.0 + f)).sqrt()); // (the keel's corner from the axis)
+    }
+    Ok(Geo { a, b: dab.p, n: dab.normal(), reach, k, margin: margin as i32 })
+}
+
+/// The dabs of a tunnel stroke, for the roads' beds (`beds.rs`): a tunnel reads nothing beside the sample it writes, so each works on one brick at a time.
+pub(crate) fn tunnel_dabs(vs: f64, brush: &Brush, dabs: &[Dab]) -> Result<Vec<Work>, String> {
+    brush.check()?;
+    if brush.tool != Tool::Tunnel || brush.whole() {
+        return Err(format!("{}: only a tunnel's dabs work on one brick alone", brush.tool.name()));
+    }
+    let mut prev = None;
+    dabs.iter()
+        .map(|d| {
+            d.check()?;
+            let g = geo(vs, brush, d, prev.replace(d))?;
+            Ok(Work::new(vs, brush, d, g))
+        })
+        .collect()
+}
+
 fn run(vol: &mut Volume, brush: &Brush, dab: &Dab, g: Geo) -> Result<(), String> {
-    let vs = vol.vs;
-    let lo = [g.a[0].min(g.b[0]) - g.reach, g.a[1].min(g.b[1]) - g.reach, g.a[2].min(g.b[2]) - g.reach];
-    let hi = [g.a[0].max(g.b[0]) + g.reach, g.a[1].max(g.b[1]) + g.reach, g.a[2].max(g.b[2]) + g.reach];
-    let lat = |v: f64, up: bool| if up { (v / vs).ceil() as i32 } else { (v / vs).floor() as i32 };
-    let (bx0, by0, bz0) = (fdiv(lat(lo[0], false), B), fdiv(lat(lo[1], false), B), fdiv(lat(lo[2], false), B));
-    let (bx1, by1, bz1) = (fdiv(lat(hi[0], true), B), fdiv(lat(hi[1], true), B), fdiv(lat(hi[2], true), B));
-    // a dab past these is an input error (a radius or a capsule of kilometres, a huge strength), not a sculpt: refuse it before
-    // allocating (an allocation failure aborts the process, which no catch_unwind stops)
-    let span = ((bx1 - bx0 + 1) as i64) * ((by1 - by0 + 1) as i64) * ((bz1 - bz0 + 1) as i64);
-    let m = g.margin as i64;
-    let samples = ((bx1 - bx0 + 1) as i64 * B as i64 + 2 * m) * ((by1 - by0 + 1) as i64 * B as i64 + 2 * m) * ((bz1 - bz0 + 1) as i64 * B as i64 + 2 * m);
-    if span > MAX_DAB_BRICKS || samples > MAX_DAB_SAMPLES {
-        return Err(format!(
-            "{}: dab too large ({span} bricks, {samples} samples; at most {MAX_DAB_BRICKS} and {MAX_DAB_SAMPLES}): radius {} m, capsule {:.1} m, strength {}",
-            brush.tool.name(),
-            brush.radius,
-            len(sub(g.b, g.a)),
-            brush.strength
-        ));
-    }
-    // the bricks the shape (plus its reach) can touch
-    let half = (B as f64) * vs * 0.5;
-    let diag = half * 3f64.sqrt();
-    let mut keys = Vec::new();
-    for bz in bz0..=bz1 {
-        for by in by0..=by1 {
-            for bx in bx0..=bx1 {
-                let c = [(bx * B) as f64 * vs + half - 0.5 * vs, (by * B) as f64 * vs + half - 0.5 * vs, (bz * B) as f64 * vs + half - 0.5 * vs];
-                let (q, _) = closest(c, g.a, g.b);
-                if len(sub(c, q)) <= g.reach + diag {
-                    keys.push([bx, by, bz]);
-                }
-            }
-        }
-    }
+    let w = Work::new(vol.vs, brush, dab, g);
+    let (keys, [bx0, by0, bz0, bx1, by1, bz1]) = w.keys()?;
     if keys.is_empty() {
         return Ok(());
     }
     let m = g.margin;
     let (i0, j0, k0) = (bx0 * B - m, by0 * B - m, bz0 * B - m);
     let (nx, ny, nz) = (((bx1 - bx0 + 1) * B + 2 * m) as usize, ((by1 - by0 + 1) * B + 2 * m) as usize, ((bz1 - bz0 + 1) * B + 2 * m) as usize);
-    let old = vol.gather(i0, j0, k0, nx, ny, nz, 1);
-    let qs = vs / crate::Q; // stored unit → m
-    let tool = brush.tool;
-    let r = brush.radius;
-    let s = brush.strength;
-    let frac = s.clamp(0.0, 1.0);
-    let plane = brush.plane_at(dab);
-    let crease_depth = if brush.param > 0.0 { brush.param } else { 0.1 * r * s };
-    let noise_size = brush.feature();
-    let bed_len = (g.b[0] - g.a[0]).hypot(g.b[2] - g.a[2]);
-    let one = |key: &[i32; 3]| -> Option<([i32; 3], Vec<i16>)> {
+    let old = vol.gather_own(i0, j0, k0, nx, ny, nz);
+    let one = |key: &[i32; 3]| w.brick(*key, &old).map(|v| (*key, Some(crate::volume::Brick::from_values(&v))));
+    let made: Vec<_> = vol.run(|| keys.par_iter().with_min_len(4).filter_map(one).collect());
+    vol.put(made);
+    Ok(())
+}
+
+/// One dab, ready to work out the bricks it reaches.
+#[derive(Clone, Copy)]
+pub(crate) struct Work {
+    brush: Brush,
+    dab: Dab,
+    g: Geo,
+    vs: f64,
+    plane: (V3, f64),
+    crease_depth: f64,
+    noise_size: f64,
+    bed_len: f64,
+}
+
+impl Work {
+    fn new(vs: f64, brush: &Brush, dab: &Dab, g: Geo) -> Work {
+        let crease_depth = if brush.param > 0.0 { brush.param } else { 0.1 * brush.radius * brush.strength };
+        let bed_len = (g.b[0] - g.a[0]).hypot(g.b[2] - g.a[2]);
+        Work { brush: *brush, dab: *dab, g, vs, plane: brush.plane_at(dab), crease_depth, noise_size: brush.feature(), bed_len }
+    }
+
+    /// The bricks the dab can change, and the brick box around them (inclusive).
+    pub(crate) fn keys(&self) -> Result<(Vec<[i32; 3]>, [i32; 6]), String> {
+        let Work { brush, g, vs, .. } = *self;
+        let lo = [g.a[0].min(g.b[0]) - g.reach, g.a[1].min(g.b[1]) - g.reach, g.a[2].min(g.b[2]) - g.reach];
+        let hi = [g.a[0].max(g.b[0]) + g.reach, g.a[1].max(g.b[1]) + g.reach, g.a[2].max(g.b[2]) + g.reach];
+        let lat = |v: f64, up: bool| if up { (v / vs).ceil() as i32 } else { (v / vs).floor() as i32 };
+        let (bx0, by0, bz0) = (fdiv(lat(lo[0], false), B), fdiv(lat(lo[1], false), B), fdiv(lat(lo[2], false), B));
+        let (bx1, by1, bz1) = (fdiv(lat(hi[0], true), B), fdiv(lat(hi[1], true), B), fdiv(lat(hi[2], true), B));
+        // a dab past these is an input error (a radius or a capsule of kilometres, a huge strength), not a sculpt: refuse it before
+        // allocating (an allocation failure aborts the process, which no catch_unwind stops)
+        let span = ((bx1 - bx0 + 1) as i64) * ((by1 - by0 + 1) as i64) * ((bz1 - bz0 + 1) as i64);
+        let m = g.margin as i64;
+        let samples = ((bx1 - bx0 + 1) as i64 * B as i64 + 2 * m) * ((by1 - by0 + 1) as i64 * B as i64 + 2 * m) * ((bz1 - bz0 + 1) as i64 * B as i64 + 2 * m);
+        if span > MAX_DAB_BRICKS || samples > MAX_DAB_SAMPLES {
+            return Err(format!(
+                "{}: dab too large ({span} bricks, {samples} samples; at most {MAX_DAB_BRICKS} and {MAX_DAB_SAMPLES}): radius {} m, capsule {:.1} m, strength {}",
+                brush.tool.name(),
+                brush.radius,
+                len(sub(g.b, g.a)),
+                brush.strength
+            ));
+        }
+        // the bricks the shape (plus its reach) can touch
+        let half = (B as f64) * vs * 0.5;
+        let diag = half * 3f64.sqrt();
+        let mut keys = Vec::new();
+        for bz in bz0..=bz1 {
+            for by in by0..=by1 {
+                for bx in bx0..=bx1 {
+                    let c = [(bx * B) as f64 * vs + half - 0.5 * vs, (by * B) as f64 * vs + half - 0.5 * vs, (bz * B) as f64 * vs + half - 0.5 * vs];
+                    let (q, _) = closest(c, g.a, g.b);
+                    if len(sub(c, q)) <= g.reach + diag {
+                        keys.push([bx, by, bz]);
+                    }
+                }
+            }
+        }
+        Ok((keys, [bx0, by0, bz0, bx1, by1, bz1]))
+    }
+
+    /// The samples of brick `key` after the dab, from `old` (the field before it, the brick and the dab's margin around it at least); None: it changes none.
+    pub(crate) fn brick(&self, key: [i32; 3], old: &Dense) -> Option<Vec<i16>> {
+        let Work { brush, dab, g, vs, plane, crease_depth, noise_size, bed_len } = *self;
+        let (i0, j0, k0) = (old.i0, old.j0, old.k0);
+        let qs = vs / crate::Q; // stored unit → m
+        let tool = brush.tool;
+        let r = brush.radius;
+        let s = brush.strength;
+        let frac = s.clamp(0.0, 1.0);
         let mut out = vec![0i16; B3];
         let mut changed = false;
         for z in 0..B {
@@ -558,11 +609,6 @@ fn run(vol: &mut Volume, brush: &Brush, dab: &Dab, g: Geo) -> Result<(), String>
                 }
             }
         }
-        changed.then_some((*key, out))
-    };
-    let results: Vec<Option<([i32; 3], Vec<i16>)>> = vol.run(|| keys.par_iter().with_min_len(4).map(one).collect());
-    for (key, vals) in results.into_iter().flatten() {
-        vol.put(key, Some(crate::volume::Brick::from_values(&vals)));
+        changed.then_some(out)
     }
-    Ok(())
 }

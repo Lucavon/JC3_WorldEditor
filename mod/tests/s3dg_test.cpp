@@ -508,8 +508,10 @@ void Rest() {
     Check(s3d::NoChangeWarning(s3d::Op::kWall, 0.95).find("START ON A SLOPE") != std::string::npos, "no change: the wall says where to start");
     Check(s3d::NoChangeWarning(s3d::Op::kWall, 0.05).find("UPRIGHT HERE ALREADY") != std::string::npos, "no change: the wall stands already");
     Check(s3d::NoChangeWarning(s3d::Op::kFlatten, 1.0).find("FLAT HERE ALREADY") != std::string::npos, "no change: flatten on flat ground");
-    for (int i = 0; i < static_cast<int>(s3d::Op::kCount); ++i)
+    for (int i = 0; i < static_cast<int>(s3d::Op::kCount); ++i) {
         Check(!s3d::NoChangeWarning(static_cast<s3d::Op>(i), 1.0).empty(), "no change: every tool says something");
+        Check(s3d::NoChangeWarning(static_cast<s3d::Op>(i), 1.0, true).find("THE ROAD KEEPS ITS GROUND") == 0, "no change: a road's bed over it is named");
+    }
 }
 
 // The ground's extent: strokes start inside the grid the kernel has (one cell on a 65 km world).

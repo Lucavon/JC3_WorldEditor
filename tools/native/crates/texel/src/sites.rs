@@ -48,7 +48,12 @@ pub struct Corridor {
     pub pad: bool,
     /// `k.get("yard", True)`.
     pub yard: bool,
+    /// `k.get("flat", ())`: ends of the line that nothing reaches past, `[x, z, dx, dz]` (the direction out of it).
+    pub flat: Vec<[f64; 4]>,
 }
+
+/// `terrain_sites.FLAT_FALL`: metres of distance per metre past a flat end.
+const FLAT_FALL: f64 = 4.0;
 
 #[derive(Clone, Debug, Default)]
 pub struct Sites {
@@ -511,5 +516,27 @@ pub fn corridor_dist_at(k: &Corridor, near: &[u32], x: f64, z: f64) -> f64 {
         let t = clip_np(((x - a[0]) * ab[0] + (z - a[1]) * ab[1]) / l2, 0.0, 1.0);
         d = min_np(d, crt::hypot(x - a[0] - t * ab[0], z - a[1] - t * ab[1]));
     }
+    let line = d;
+    for &[x0, z0, dx, dz] in &k.flat {
+        let past = (x - x0) * dx + (z - z0) * dz;
+        if past > 0.0 && crt::hypot(x - x0, z - z0) <= line + 1e-6 {
+            d += FLAT_FALL * past;
+        }
+    }
     d
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The numbers of `test_follow_sculpt.test_flat_end` (terrain_sites.Sites.corridor_dist).
+    #[test]
+    fn flat_end() {
+        let points = vec![[0.0, 0.0], [20.0, 0.0], [40.0, 0.0], [20.0, 0.0]];
+        let k = Corridor { points, clear: 14.0, half: None, road_half: None, ramp: None, pad: false, yard: true, flat: vec![[40.0, 0.0, 1.0, 0.0]] };
+        let d = |x, z| corridor_dist_at(&k, &[0, 1, 2, 3], x, z);
+        assert_eq!([d(39.0, 6.0), d(43.0, 4.0), d(41.0, 0.0), d(-3.0, 4.0)], [6.0, 17.0, 5.0, 5.0]);
+        assert_eq!(corridor_dist_at(&k, &[], 43.0, 4.0), f64::INFINITY);
+    }
 }

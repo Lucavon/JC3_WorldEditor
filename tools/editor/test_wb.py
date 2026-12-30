@@ -134,6 +134,29 @@ class StepTests(unittest.TestCase):
         box["world"] = W([X0 + 1000, tg.SEA + 100, Z0 + 1000], 25.0)
         self.assertIsNone(terrain.waters_spec(b_of([box])), "a refused box: the maps step reports it")
 
+    def test_joined_boxes_are_one_lake(self):
+        """Two boxes that touch at one level: the rim they share is no open end (terrain_gen_water.goes_on); at two levels, or apart, it is."""
+        import types
+        from unittest import mock
+        import terrain_gen_water as gw
+
+        class Trough:                                            # a 400 x 100 m bath, its walls 10 m above the water
+            x0, z0, w, d = -1000.0, -1000.0, 2000.0, 2000.0
+
+            def __call__(self, x, z):
+                x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
+                return np.where((np.abs(x) < 200) & (np.abs(z) < 50), 1100.0, 1130.0)
+
+        def warn(x, y):
+            a, b = ("a", "a", -105.0, 1120.0, 0.0, 210.0, 120.0, 30.0), ("b", "b", x, y, 0.0, 210.0, 120.0, 30.0)
+            stub = types.ModuleType("terrain_gen")
+            stub.heightfield = lambda cx, cz, heightmap=None: Trough()
+            with mock.patch.dict(sys.modules, terrain_gen=stub):
+                return gw.ground_warnings([a, b], "x.npy", (0, 0))
+        self.assertEqual(warn(105.0, 1120.0), [])
+        self.assertEqual(len(warn(105.0, 1119.0)), 2)
+        self.assertEqual(len(warn(108.0, 1120.0)), 2)
+
     def test_schema_yaw(self):
         k = json.load(open(os.path.join(HERE, "schema", "kinds", "water_box.json"), encoding="utf-8"))
         yaw = next(p for p in k["props"] if p["name"] == "yaw")

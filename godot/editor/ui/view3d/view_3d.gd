@@ -4,7 +4,8 @@ extends VBoxContainer
 ## the ground (View3DTerrain: paged heights, LOD around the camera, colours approximated by GroundColours), the sea and water boxes
 ## (View3DWater), roads and rails (View3DRoads), placed objects as their preview models or boxes (View3DObjects) and the 3-D sculpt
 ## surface (View3DSculpt, when the layer has strokes). The selection is the editor's one (ctx.selection): a click here selects, and
-## what the map or the Outliner selects is outlined here. It reads only; nothing here changes the project.
+## what the map or the Outliner selects is outlined here. One thing can be changed here: the level of the selected water box, by the arrow
+## on it (Shift = whole metres, Esc = back). The whole lake follows, and takes the shape of its new level on release (WaterFit).
 ## Camera (View3DCamera): middle drag (or Alt + left drag) orbits, Shift + middle drag pans, the wheel moves towards the cursor,
 ## right button held = fly (W A S D, Q / E down / up, Shift faster, wheel = speed), F frames the selection, Home the island.
 ## Nothing is built or drawn while the view is hidden: a 65 km project opens as fast as without it.
@@ -46,6 +47,8 @@ var _all_dirty := false
 var _sources_ms := -SOURCES_EVERY_MS
 var _press: Dictionary = {}  ## {button, at, moved}
 var _flying := false
+var _level: Dictionary = {}  ## the running level drag: {ids, id, grab}
+var level_note := ""  ## why the last level change left the lake's shape as it was
 var _last_game_ms := -GAME_FOLLOW_MS
 var _framed_once := false
 var picks := 0  ## clicks that selected something (tests)
@@ -218,6 +221,7 @@ func _apply_dirty() -> void:
 	_dirty.clear()
 	roads.set_selected(sel)
 	objects.set_selected(sel)
+	water.set_selected(ctx.selection.ids)
 
 
 func _refresh_sources() -> void:
@@ -263,6 +267,9 @@ func _update_info(e: Vector3, above: float) -> void:
 		t += " · " + sculpt.last_error
 	if follow_game:
 		t += " · following the game camera"
+	if water.selected != "":
+		t = "%s: water at %.1f m · drag the arrow to set the level%s" % [ctx.doc.display_name(water.selected),
+			WaterCheck.surface(ctx.doc, water.selected) - GroundColours.SEA, " · " + level_note if level_note != "" else ""]
 	info.text = t
 	info.tooltip_text = t
 	note.visible = (info.get_parent() as Control).size.x > 480.0  # narrow (side panels open at 1280x720): the position line only
@@ -283,12 +290,15 @@ func _on_selection() -> void:
 	var sel := _sel_ids()
 	roads.set_selected(sel)
 	objects.set_selected(sel)
+	water.set_selected(ctx.selection.ids)
+	level_note = ""
 
 
 # --- camera -------------------------------------------------------------------------------------------
 
 ## Frames the selection (its drawn boxes, else GameFollow's frame of it); nothing selected: the island.
 func frame_selection() -> void:
+	water.set_selected(ctx.selection.ids)  # (the view may just have been opened)
 	var box := AABB()
 	var any := false
 	for id: String in _sel_ids():
@@ -304,6 +314,8 @@ func frame_selection() -> void:
 		box = b if not any else box.merge(b)
 		any = true
 	if any:
+		if water.selected != "":  # from high enough to look over the shore
+			cam.pitch = minf(cam.pitch, -55.0)
 		cam.frame(box)
 		_framed_once = true
 	else:
@@ -417,6 +429,9 @@ func _on_input(ev: InputEvent) -> void:
 			return
 		if mb.pressed:
 			container.grab_focus()
+			if mb.button_index == MOUSE_BUTTON_LEFT and not mb.alt_pressed and level_press(mb.position):
+				container.accept_event()
+				return
 			_press = {"button": mb.button_index, "at": mb.position, "moved": false, "alt": mb.alt_pressed, "shift": mb.shift_pressed}
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				_flying = true
@@ -431,6 +446,10 @@ func _on_input(ev: InputEvent) -> void:
 					cam.pitch = rad_to_deg(asin(clampf(d.y, -1.0, 1.0)))
 				_press = {}
 		else:
+			if mb.button_index == MOUSE_BUTTON_LEFT and not _level.is_empty():
+				level_release(false)
+				container.accept_event()
+				return
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				_flying = false
 			if not _press.is_empty() and int(_press["button"]) == mb.button_index and not bool(_press["moved"]) \
@@ -440,6 +459,10 @@ func _on_input(ev: InputEvent) -> void:
 		container.accept_event()
 	elif ev is InputEventMouseMotion:
 		var mm := ev as InputEventMouseMotion
+		if not _level.is_empty():
+			level_motion(mm.position, mm.shift_pressed)
+			container.accept_event()
+			return
 		if _press.is_empty():
 			return
 		if (mm.position - (_press["at"] as Vector2)).length() > DRAG_PX:
@@ -455,7 +478,10 @@ func _on_input(ev: InputEvent) -> void:
 			cam.orbit(rel.x * 0.3, -rel.y * 0.3)
 		container.accept_event()
 	elif ev is InputEventKey and ev.pressed:
-		if _flying and (ev as InputEventKey).physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E]:
+		if not _level.is_empty() and (ev as InputEventKey).keycode == KEY_ESCAPE:
+			level_release(true)
+			container.accept_event()
+		elif _flying and (ev as InputEventKey).physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E]:
 			container.accept_event()
 		elif ctx.shortcuts.matches("view.frame_selection", ev):
 			frame_selection()
@@ -463,6 +489,54 @@ func _on_input(ev: InputEvent) -> void:
 		elif ctx.shortcuts.matches("view.fit_world", ev):
 			frame_home()
 			container.accept_event()
+
+
+## A press on the selected water box's arrow starts a level drag (one undo step). True = it did.
+func level_press(at: Vector2) -> bool:
+	if water.selected == "" or not show_water or container.size.x <= 0.0:
+		return false
+	camera.transform = cam.transform()
+	var p := water.handle_at()
+	if camera.is_position_behind(p):
+		return false
+	var h := water.arrow(cam.eye())
+	var sc := container.size / Vector2(viewport.size)
+	var a := camera.unproject_position(p + Vector3(0, h, 0)) * sc
+	var b := camera.unproject_position(p - Vector3(0, h, 0)) * sc
+	if Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at) > 12.0:
+		return false
+	var id := water.selected
+	ctx.doc.begin_interaction("Set the water level of %s" % ctx.doc.display_name(id))
+	_level = {"id": id, "ids": WaterFit.lake_of(ctx.doc, id), "grab": p.y - _height_on_line(at, p)}
+	level_note = ""
+	return true
+
+
+func level_motion(at: Vector2, whole: bool) -> void:
+	var y := _height_on_line(at, water.handle_at()) + float(_level["grab"])
+	WaterFit.set_level(ctx.doc, _level["ids"], HeightField.SEA + snappedf(y - HeightField.SEA, 1.0 if whole else 0.1))
+
+
+func level_release(cancel: bool) -> void:
+	var id: String = _level["id"]
+	_level = {}
+	if cancel:
+		ctx.doc.cancel_interaction()
+		return
+	var res := WaterFit.refit(ctx.doc, id, probe.heights)
+	level_note = WaterFit.describe(res)
+	ctx.doc.end_interaction()
+
+
+## The height at which the ray through a view position passes closest to the vertical line at `p`.
+func _height_on_line(at: Vector2, p: Vector3) -> float:
+	var r := ray_at(at)
+	var o: Vector3 = r[0]
+	var d: Vector3 = r[1]
+	var flat := Vector2(d.x, d.z)
+	if flat.length_squared() < 1e-6:  # looking straight down: the line is a point
+		return p.y
+	return o.y + d.y * (Vector2(p.x - o.x, p.z - o.z).dot(flat) / flat.length_squared())
 
 
 ## A click at a view position: the object or road under it becomes the selection (`add`: toggled into it); empty ground clears it.
@@ -481,6 +555,8 @@ func click(at: Vector2, add: bool = false) -> String:
 		var r := roads.pick(o, d, max_t)
 		if not r.is_empty() and (best.is_empty() or float(r["t"]) < float(best["t"]) - 2.0):
 			best = r
+	if show_water and best.is_empty():  # (what stands in the water comes first)
+		best = water.pick(o, d, max_t)
 	var id := str(best.get("id", ""))
 	if id == "":
 		if not add:
@@ -586,7 +662,7 @@ func _register() -> void:
 	var sh := shell
 	sh.bind_action("view.3d_view", func() -> void: sh.show_centre("map" if sh.centre_view() == ID else ID), {"label": "3D view", "icon": "view_3d",
 		"checked": func() -> bool: return sh.centre_view() == ID, "keywords": ["3d", "three d", "perspective", "fly", "orbit", "terrain", "preview"],
-		"tooltip": "The project in 3D in the centre: ground, water, roads, objects, 3D sculpt (again: the map). Reads only; colours approximate the game's"})
+		"tooltip": "The project in 3D in the centre: ground, water, roads, objects, 3D sculpt (again: the map). A selected water box has an arrow that sets its level; colours approximate the game's"})
 	var need_game := func() -> String: return "" if game_connected() else NEED_GAME
 	sh.bind_action("view3d.frame_selection", func() -> void: frame_selection(), {"label": "Frame the selection in 3D",
 		"available": func() -> String: return "" if sh.centre_view() == ID or sh.is_side_by_side() else "Works in the 3D view (View > 3D view)",
@@ -612,5 +688,6 @@ func _register() -> void:
 	for id: String in ["view3d.frame_selection", "view3d.camera_from_game", "view3d.follow_game", "view3d.go_to_in_game",
 			"view3d.show_roads", "view3d.show_objects", "view3d.show_water", "view3d.show_sculpt"]:
 		sh.add_action_item("View/3D view options", ctx.actions.label(id), id)
-	# TODO(ui-redesign): target the viewport header's Map | Game tabs (plan §4.5 / §4.11): a "3D" tab there needs a row in the
-	# plan's table and the user's OK; until then View > 3D view, Ctrl+3 and F3 reach it.
+	# the toggle left of ▶ Play (plan §4.3, asked for by the user 2026-12-29); pressed while the 3D view is in the centre
+	var play := sh.bar.get_node_or_null("play")
+	sh.add_action_button("3D", "view.3d_view", "", play.get_index() if play != null else -1, "view_3d", 2).name = "view_3d"

@@ -711,7 +711,7 @@ def soup(store, loc_path, budget=4000, sources=("fl", "nl", "blo"), min_size=1.5
         sT.append((V @ M[:3, :3] + M[3, :3] - origin)[F]), sU.append(U), sC.append(C), sB.append(np.full(len(F), bit))
         sP.append(T), sN.append(N @ M[:3, :3])
     if not items:
-        raise ValueError("%s: nothing to draw (sources %s)" % (loc_path, sources))
+        raise NothingToDraw("%s: nothing to draw (sources %s)" % (loc_path, sources))
     V, F, C, B, FW, KF = np.vstack(Vs), np.vstack(Fs), np.vstack(Cs), np.concatenate(Bs), np.concatenate(Ws), np.concatenate(Ks)
     paths = np.concatenate(sP)
     tex, tidx = np.unique(paths.astype(str), return_inverse=True)
@@ -1405,6 +1405,18 @@ def translation(t):
     return M
 
 
+class NothingToDraw(ValueError):
+    """Every part of the location is too small to be seen from where a stand-in shows."""
+
+
+def shared_key(a):
+    """What makes two `add` entries with "placed" show the same model: the type of thing they place and the generator's options. None = its own."""
+    import json
+    if "placed" not in a:
+        return None
+    return json.dumps([a["placed"]["type"], {k: v for k, v in a.items() if k not in ("location", "name", "placed")}], sort_keys=True)
+
+
 _LW = {}
 HERE_TOOLS = os.path.dirname(os.path.abspath(__file__))
 
@@ -1416,25 +1428,32 @@ def _lm_init(root):
 
 
 def _lm_job(a):
-    return generate(_LW["store"], a["location"], a)
+    """generate() of one `add` entry + the placement it was made at ("placed", else None); None = an "optional" one with nothing to draw."""
+    try:
+        return generate(_LW["store"], a["location"], a) + (a.get("placed", {}).get("M"),)
+    except NothingToDraw:
+        if a.get("optional"):
+            return None
+        raise
 
 
 def _lm_key(a, root):
-    """Cache key of one `add` entry's generate() result: its options, the location's files in `root`, every tool source."""
+    """Cache key of one `add` entry's _lm_job() result: its options, the location's files in `root` (with "placed": what it places, wherever it
+    stands: a moved house keeps its model), every tool source."""
     import glob
     import hashlib
     import json
-    h = hashlib.sha1(json.dumps(a, sort_keys=True).encode())
+    h = hashlib.sha1((shared_key(a) or json.dumps(a, sort_keys=True)).encode())
     for base in (HERE_TOOLS, os.path.join(HERE_TOOLS, "..", "adf")):
         for f in sorted(glob.glob(os.path.join(base, "**", "*.py"), recursive=True)):
             h.update(f.encode() + hashlib.sha1(open(f, "rb").read()).digest())
-    for f in sorted(glob.glob(os.path.join(root or os.path.join(WS, "..", "dropzone"), a["location"] + "*"))):
+    for f in sorted(glob.glob(os.path.join(root or os.path.join(WS, "..", "dropzone"), a["location"] + "*"))) if "placed" not in a else ():
         h.update(f.encode() + hashlib.sha1(open(f, "rb").read()).digest())
     return h.hexdigest()
 
 
 def generate_all(adds, root, jobs, cache_dir=None):
-    """[generate() result per `add` entry], in order. jobs > 1 (0 = all cores) runs them in a process pool; cache_dir keeps
+    """[_lm_job() result per `add` entry], in order. jobs > 1 (0 = all cores) runs them in a process pool; cache_dir keeps
     each result (plaincache) keyed by _lm_key, so only the changed landmark is regenerated (docs/sync-speed.md)."""
     import plaincache
     res = [None] * len(adds)
@@ -1469,6 +1488,8 @@ def build(spec_path, out, root=None, jobs=1, cache_dir=None):
                                                regenerate from its location (or re-emit the vanilla mesh) under a new path;
                                                v2 also rewrites the landmark's m_GameObjectIDs (0, chaos rewards, -1)
       "add":     [{"location": <path>, "budget": ..., "tint": ...}],   a landmark for a location that has none
+                   "placed": {"type": <what it is a copy of>, "M": 16 floats (row-vector placement)}: entries of one type (and options)
+                   share one model, made once and placed by each one's M; "optional": true = none when every part is too small
       "copy":    [{"landmark": <vanilla name>, "location": <new path>, "name": <new name>, "M": 16 floats (row-vector placement
                    of the copied location), "fallback": {add options}}]   a placed copy of a vanilla location (B1 bridges)
                                                keeps the vanilla stand-in model: new CLandmark, world = vanilla world @ M,
@@ -1481,6 +1502,7 @@ def build(spec_path, out, root=None, jobs=1, cache_dir=None):
     (gen 2, default true): bake a 256² _dif atlas like vanilla's (white vertex colour); false = per-face vertex colour.
     mode full = the whole .bl (plain SARC: vanilla entries + new ones) + .toc + .blo; mode toc = only .toc + .blo + the new
     files as top-level files (.toc offset 0), the vanilla .bl stays."""
+    import hashlib
     import json
     from asset_closure import Store
     from location_clone import DB
@@ -1572,26 +1594,41 @@ def build(spec_path, out, root=None, jobs=1, cache_dir=None):
         nodes[name] = node
         log.append("copy %s: vanilla %s at %s (model %s)" % (name, c["landmark"], np.round(W[3, :3], 2).tolist(), i["filename"]))
     adds = spec.get("add", [])
-    gens = generate_all(adds, root, jobs, cache_dir) if jobs != 1 or cache_dir else None
+    slot, uniq = {}, []                                  # shared_key (or the entry's own index) -> its place in uniq
     for k, a in enumerate(adds):
-        if gens:
-            V, F, C, bits, ids, origin, st, atlas = gens[k]
-        else:
-            store = store or DzStore(Store(DB), **({'root': root} if root else {}))
-            V, F, C, bits, ids, origin, st, atlas = generate(store, a["location"], a)
-        centre = np.array([(V[:, 0].min() + V[:, 0].max()) / 2, V[:, 1].min(), (V[:, 2].min() + V[:, 2].max()) / 2])
-        V, origin = V - centre, origin + centre          # an added landmark's frame is ours: bottom centre of its geometry
+        if slot.setdefault(shared_key(a) or k, len(uniq)) == len(uniq):
+            uniq.append(a)
+    gens, made = generate_all(uniq, root, jobs, cache_dir), {}
+    for k, a in enumerate(adds):
+        key = shared_key(a)
+        g = gens[slot[key or k]]
         name = a.get("name", a["location"].rstrip("/").split("/")[-1] + "_landmark")
         assert name not in nodes, name
-        m = model(V, F, C, bits, atlas, name, a["location"], a)
-        if "tint" in a:
-            m = tinted(m, a["tint"])
-        node = new_node(tmpl_node, name, emit(name, m, a["location"]), a["location"], translation(origin), ids)
+        if g is None:
+            log.append("no landmark for %s: all of it is too small to be seen that far" % a["location"])
+            continue
+        V, F, C, bits, ids, origin, st, atlas, M0 = g
+        centre = np.array([(V[:, 0].min() + V[:, 0].max()) / 2, V[:, 1].min(), (V[:, 2].min() + V[:, 2].max()) / 2])
+        V, origin = V - centre, origin + centre          # an added landmark's frame is ours: bottom centre of its geometry
+        world = translation(origin)
+        if key is None or key not in made:
+            stem = name if key is None else "shared_" + hashlib.sha1(key.encode()).hexdigest()[:12]
+            m = model(V, F, C, bits, atlas, stem, a["location"], a)
+            if "tint" in a:
+                m = tinted(m, a["tint"])
+            made[key or k] = (emit(stem, m, a["location"]), len(m["idx"]) // 3)
+        file, tris = made[key or k]
+        if key is not None:                              # made at M0 (the first of its type, maybe in an earlier build), stands at M
+            M0, M = (np.asarray(x, np.float64).reshape(4, 4) for x in (M0, a["placed"]["M"]))
+            world = world @ np.linalg.inv(M0) @ M
+            ids = [i if i in (0, -1) else 0 for i in ids]    # chaos rewards belong to one copy
+            st = "shared model"
+        node = new_node(tmpl_node, name, file, a["location"], world, ids)
         import bisect                                   # the .blo children are sorted by node name, as in vanilla
         at = bisect.bisect([c.name for c in v.blo.children], node.name)
         v.blo.children.insert(at, node)
         nodes[name] = node
-        log.append("add %s at %s: %s, %d tris" % (name, np.round(origin, 2).tolist(), st, len(m["idx"]) // 3))
+        log.append("add %s at %s: %s, %d tris" % (name, np.round(world[3, :3], 2).tolist(), st, tris))
     for mv in spec.get("move", []):
         i = lm_info(nodes[mv["landmark"]])
         w = i["world"].copy()

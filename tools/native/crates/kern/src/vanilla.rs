@@ -10,7 +10,9 @@ use jc3_buffers::{assemble, collision, plan_adaptive, uv, PatchOut};
 use jc3_core::{ControlVertex, KernelError, QuadInfoRaw, VertexRaw, VertexRef};
 use jc3_mesher::stitch::{self, Edge, Outer};
 use jc3_mesher::{Diagonal, Directions, MeshParams, Patch};
+use jc3_patch::textures::{rock_word, shaded, Consts, ProjLists};
 use jc3_surface::{disp_range, fan_polygon_lists, mesh_loop, mesh_loop_given, Given, MeshOpts, NoSink, Plan, TileStore, V3};
+use jc3_texel::rock;
 use std::collections::{HashMap, HashSet};
 
 /// The patch's arrays as the caller decoded them (`terrain_gen_vanilla.py`), and what the fill needs. Pointers stay the caller's for the call.
@@ -73,9 +75,15 @@ pub struct VFillIn {
     pub mat_xz: *const f64,
     pub mat_word: *const u32,
     pub n_mat: i64,
-    /// The duplex word of bare ground (under rock, on the sculpt) and the colour of a new texel.
+    /// The duplex word of a texel the old surface gives none, and the colour of a new texel.
     pub bare: u32,
     pub grey: u32,
+    /// The rock on the sculpt's own faces and under a roof (`terrain_gen.rock_rule`: the open and the bare materials of the six forms, `jc3_texel::rock`), and what a
+    /// duplex word needs: the projection type of each of the 1,024 materials, `WEIGHT_MAX`, `GRADE_K`.
+    pub rule: *const i64,
+    pub ptype: *const i64,
+    pub weight_max: f64,
+    pub grade_k: f64,
     /// The patch's displaced surface as the caller decoded it (terrain_gen_vanilla `Mesh.texels` + `surface`): per entry its atlas texel (s, t), its point
     /// (patch-local X / Z, world Y) and its triangle. The band is solved onto it (3-D ground: a cliff stays a cliff). Empty: the 2-D heightmap.
     pub surf_st: *const i32,
@@ -1279,7 +1287,16 @@ pub(crate) fn run(w: &Worker, a: &VFillIn, gap: f64, step_aim: Option<f64>) -> R
         }
     }
     let nhh = new_ah / 2;
-    // materials of the fill: the old surface's nearest word, bare on the sculpt's new faces and under rock
+    // materials of the fill: the old surface's nearest word; the rock rule's on the sculpt's new faces and under rock
+    if a.rule.is_null() || a.ptype.is_null() {
+        return Err(KernelError::BadInput("vanilla fill: no rock rule".into()));
+    }
+    let (rule, ptype) = unsafe { (&*(a.rule as *const [[i64; rock::FORMS]; 2]), std::slice::from_raw_parts(a.ptype, 1024)) };
+    if rule.iter().flatten().any(|m| !(0..1023).contains(m)) {
+        return Err(KernelError::BadInput("vanilla fill: a rock material outside the table".into()));
+    }
+    let lists = ProjLists::new(&[0.0, 1.0, 0.0], &[1])?; // (the 4-key limit's: not asked here)
+    let consts = Consts { ptype, lists: &lists, weight_max: a.weight_max as f32, grade_k: a.grade_k as f32 };
     let words = jc3_core::matwords::NearestWords::new(mat_xz, &[], mat_word);
     let nearest = |x: f64, z: f64| words.nearest(x, z);
     let mut o_dup: Vec<u32> = duplex.to_vec();
@@ -1321,9 +1338,16 @@ pub(crate) fn run(w: &Worker, a: &VFillIn, gap: f64, step_aim: Option<f64>) -> R
                     let bin = if dg < -3.0 { 0 } else if dg < -1.0 { 1 } else if dg <= 1.0 { 2 } else if dg <= 3.0 { 3 } else { 4 };
                     mstat[kind][rf][bin] += 1;
                 }
-                let word = if bare { None } else { nearest(x, z) };
-                o_dup[at] = word.unwrap_or(a.bare);
-                bare_n += word.is_none() as usize;
+                if bare {
+                    let of = rock::texel(s, &hs, [x, y, z], v.n[idx_m], roof);
+                    o_dup[at] = rock_word(&of.w, &rule[roof as usize], &consts);
+                    let g = a.grey.to_le_bytes();
+                    let c = shaded([g[0], g[1], g[2]].map(f32::from), of.shade.map(|v| v as f32));
+                    o_col[at] = u32::from_le_bytes([c[0], c[1], c[2], g[3]]);
+                } else {
+                    o_dup[at] = nearest(x, z).unwrap_or(a.bare);
+                }
+                bare_n += bare as usize;
             }
         }
     }

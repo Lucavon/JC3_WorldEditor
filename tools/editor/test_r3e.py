@@ -124,7 +124,7 @@ class PreCheck(unittest.TestCase):
                            capture_output=True, text=True, encoding="utf-8")
         res = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(r.returncode, 1)
-        self.assertGreaterEqual(res["errors"], 3)
+        self.assertGreaterEqual(res["errors"], 2)                # (the chaos object outside every settlement is a warning)
 
     def test_refused_build_writes_nothing(self):
         d = os.path.join(WS, "build", "r3e", "proj.jc3proj")

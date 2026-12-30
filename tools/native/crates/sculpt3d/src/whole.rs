@@ -124,9 +124,7 @@ impl Volume {
         }
         s.raw.extend(raw);
         s.whole = Some(w);
-        for (k, b) in made {
-            self.put(k, b);
-        }
+        self.put(made);
         res
     }
 
@@ -137,11 +135,11 @@ impl Volume {
         Some(std::array::from_fn(|c| if c < 3 { (b[c] * B - 1) as f64 * self.vs } else { ((b[c] + 1) * B) as f64 * self.vs }))
     }
 
-    /// Brick `k` as it was before the stroke being drawn (None = not stored, the ground).
+    /// The strokes' own brick `k` as it was before the one being drawn (None = not stored, the ground).
     pub(crate) fn brick_before(&self, k: &[i32; 3]) -> Option<&Brick> {
         match self.stroke.as_ref().and_then(|s| s.before.get(k)) {
             Some(b) => b.as_ref(),
-            None => self.bricks.get(k),
+            None => self.own(k),
         }
     }
 
@@ -149,11 +147,11 @@ impl Volume {
     pub(crate) fn brick_raw(&self, k: &[i32; 3]) -> Option<&Brick> {
         match self.stroke.as_ref().and_then(|s| s.raw.get(k)) {
             Some(b) => b.as_ref(),
-            None => self.bricks.get(k),
+            None => self.own(k),
         }
     }
 
-    /// `gather` as it was before the stroke being drawn.
+    /// `gather` of the strokes' own field as it was before the one being drawn.
     pub(crate) fn gather_before(&self, lo: [i32; 3], n: [usize; 3], st: i32) -> Dense {
         let cols = Columns::strided(&self.ground, self.vs, lo[0], lo[2], n[0], n[2], st);
         // (a stroke's `put` drops no brick that stood before it, so the column index still names them all)
@@ -295,6 +293,11 @@ impl Cols {
 enum MaybeOwned<'a> {
     Kept(&'a Col),
     Made(Box<Col>),
+}
+
+/// The samples of brick `k` that is stored as `b` (None: the ground).
+pub(crate) fn unpacked(vol: &Volume, k: [i32; 3], b: Option<&Brick>) -> [i16; B3] {
+    Before { k, vs: vol.vs, brick: b, col: MaybeOwned::Made(Box::new(Col::new(&vol.ground, vol.vs, [k[0], k[2]]))) }.samples()
 }
 
 /// One brick before the stroke.

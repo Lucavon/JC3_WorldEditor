@@ -20,7 +20,6 @@ import datetime
 import json
 import os
 import shutil
-import subprocess
 import sys
 
 from steps.context import WS, sha1, tree_files, wj
@@ -29,19 +28,12 @@ import naming
 if os.path.join(WS, "tools") not in sys.path:
     sys.path.append(os.path.join(WS, "tools"))
 from modmerge.zipin import UnsafeZip, safe_member_path  # noqa: E402  (the rule for the files of a mod)
+from procs import game_running  # noqa: E402
 
 DROPZONE = os.path.normpath(os.path.join(WS, "..", "dropzone"))
 RECORDS = os.path.join(WS, "build", "dropzone_records")
 LEGACY_RECORD = os.path.join(WS, "build", "dropzone_manifest.json")
 BACKUPS = os.path.join(WS, "build", "dropzone_backup_install")
-
-
-def game_running():
-    try:
-        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq JustCause3.exe"], capture_output=True, text=True)
-        return "JustCause3.exe" in r.stdout
-    except OSError:
-        return False
 
 
 def load_manifest(p):

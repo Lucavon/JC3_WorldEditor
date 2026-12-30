@@ -125,8 +125,10 @@ class Checks(unittest.TestCase):
         self.assertTrue(any("used twice" in e for e in err), err)
 
     def test_chaos_outside_every_settlement(self):
-        err, _ = self.prep([settlement()], [chaos_row(-11000, 5200)])
-        self.assertTrue(any("inside no settlement" in e for e in err), err)
+        rows = [chaos_row(-11000, 5200), chaos_row(-11470, 4650)]           # a warning: it can be destroyed but counts for nothing (2026-12-29)
+        err, warn = self.prep([settlement()], rows)
+        self.assertEqual(err, [])
+        self.assertTrue(any("inside no settlement" in w for w in warn), warn)
 
     def test_more_than_60_chaos(self):
         err, _ = self.prep([settlement()], [chaos_row(-11470 + (i % 6), 4650 + i // 6) for i in range(61)])
@@ -338,15 +340,22 @@ class ChaosProps(unittest.TestCase):
         chans = [op.pairs_of(r.get(op.DO_REWARD))[0] for r in rewards]
         self.assertEqual(len(set(chans)), 3)
 
-    def test_a_prop_without_damage_controller_is_refused(self):
-        spec = {"name": "g4u", "folder": "locations/world_locations/jc3mod_g4u/", "index": "x.bin",
-                "objects": [{"asset": "models/jc_environments/biome_global/rocks/rock_boulders/rock_boulder_03.lod",
-                             "pos": [0, 1100, 0], "yaw": 0, "chaos": {"type": "FUEL_TANK"}}]}
+    def test_a_prop_that_cannot_be_destroyed_is_a_plain_prop_and_stops_nothing(self):
+        # user, 2026-12-29: "models/.../sandbags_hesco_01.lod: chaos needs the vanilla prefab" stopped the whole build. The sandbags have
+        # 4,005 destructible vanilla copies, in none of the six smallest bundles (_template_plan); a rock really has none
+        rock = "models/jc_environments/biome_global/rocks/rock_boulders/rock_boulder_03.lod"
+        sand = "models/jc_environments/structures/military/sandbags/sandbags_hesco_01.lod"
+        spec = {"name": "g4u", "folder": "locations/world_locations/jc3mod_g4u/", "index": "dlc/w901_scorpiongun/w901_scorpiongun_world.bin",
+                "objects": [{"asset": rock, "pos": [0, 1100, 0], "yaw": 0, "with": "prefab", "chaos": {"type": "FUEL_TANK"}},
+                            {"asset": sand, "pos": [40, 1100, 0], "yaw": 0, "with": "prefab", "chaos": {"type": "WATER_TOWER", "required": True}}]}
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "s.json")
             json.dump(spec, open(p, "w"))
-            with self.assertRaises(SystemExit):
+            for _ in range(2):                                          # the second build takes the location from its cache: the same rows
                 self.op.build(p, os.path.join(d, "o", "out"))
+                side = json.load(open(os.path.join(d, "o", "g4u_chaos.json")))
+                self.assertEqual([(r["type_name"], r["asset"]) for r in side["chaos"]], [("WATER_TOWER", sand)])
+                self.assertEqual([(r["asset"], r["pos"]) for r in side["plain"]], [(rock, [0, 1100, 0])])
 
     def test_unknown_type_refused(self):
         with self.assertRaises(SystemExit):

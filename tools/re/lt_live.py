@@ -42,7 +42,8 @@ Usage (from workspace/):
             are the plain sculpt; the road beds there wait for the settle).
             "warm": true (a road selected): binds and replies "warm": [[PX, PZ], ...], the LOD 9 patches along the `changed` roads, for
             the `warm` op (one per request), and edits nothing; it also plans the binding's junctions at those roads' nodes now
-            ("warm_junctions": roads planned; RL-9: the first final op of the road does not wait for them). Every reply carries "material_pending": true when a final op moved a
+            ("warm_junctions": roads planned; RL-9: the first final op of the road does not wait for them). Every reply carries "beds": true when the floors
+            of roads on sculpted ground are others than the finished patches have (no payload brings them), and "material_pending": true when a final op moved a
             corridor whose material no `roads_material` op has made yet (RL-4).
             Every reply (previews, "warm", an edit that waits for the settle) also has "heights": where the terrain-following roads named in the
             request's "heights" lie, {id: {"at": [[x, z] of its points as sent], "y": [their world heights], "via": [the road's own world points
@@ -724,8 +725,8 @@ class Worker:
 
     def bake_inputs(self, req):
         """`bake_inputs` op: the live state as the files a build pass reads, for lt_bake.py (LiveRoads.bake_inputs), and what changed since the last
-        call. Reply {"ok", "inputs": {...} | null, "settle": why there is none}: a vanilla-base layer (its live edit is the build's own math
-        already), a build without a saved pass, a build of the folder running."""
+        call. Reply {"ok", "inputs": {...} | null, "roads" (LiveRoads.road_strokes), "settle": why there is none}: a vanilla-base layer (its live edit
+        is the build's own math already), a build without a saved pass, a build of the folder running."""
         if self.released:
             return dict(self.refuse(), inputs=None)
         os.makedirs(req["out"], exist_ok=True)
@@ -735,7 +736,7 @@ class Worker:
                 bound = self.roads is not None and self.roads.build == bd      # (its layer stays: another one would drop its live roads)
                 r, extra = self.bind(bd, None if bound else req.get("layer"))
             self.owed |= extra                                # (tiles a new binding composed: the next payloads carry them)
-            return {"ok": True, "inputs": r.bake_inputs(req["out"], req.get("log")), "settle": None}
+            return {"ok": True, "inputs": r.bake_inputs(req["out"], req.get("log")), "roads": r.road_strokes(req["out"]), "settle": None}
         except Settle as e:
             return {"ok": True, "inputs": None, "settle": str(e)}
 
@@ -891,6 +892,7 @@ class Worker:
             rep["heights"] = self.road_heights(req)
         rep["material_pending"] = bool(self.roads is not None and self.roads.material_rects)   # RL-4: send `roads_material` next
         rep["graph"] = self.roads.graph_state() if self.roads is not None else None            # RL-7: "reload" -> `roads_graph`
+        rep["beds"] = self.roads is not None and not req.get("preview") and self.roads.beds_moved()    # (the finished patches bring them: no payload here does)
         if extra:
             em = self.emit(sorted({(x + dx, z + dz) for x, z in extra for dx in (-1, 0, 1) for dz in (-1, 0, 1)
                                    if 0 <= x + dx < self.grid and 0 <= z + dz < self.grid}), stroke, out, time.perf_counter())
@@ -1083,7 +1085,7 @@ class Worker:
         files, skipped = [], []
         for px, pz in sorted(cand):
             if self.sculpted(px, pz):                           # (its mesh is not this run's: the material would not fit it, and making it takes seconds)
-                skipped.append({"x": px, "z": pz, "skipped": "sculpted in 3D since the build: the finished patch brings its material"})
+                skipped.append({"x": px, "z": pz, "skipped": "sculpted in 3D since the build: the finished patch brings its material", "sculpted": True})
                 continue
             st = self.state(px, pz)
             if st is None or st.mat_base is None:
@@ -1815,6 +1817,7 @@ class LiveRoads:
         self.seq = 0
         self.ground_v = None
         self._beds = None         # (the curves they are of, log bytes): beds()
+        self.beds_out = None      # the beds of the last bake_inputs() (None: none yet, the build's)
         self._surf = None         # (key, sculpt3d_surface.Surfaces) of the follow roads' 3D sculpt (surfaces())
         self._s3d_text = None     # ((path, mtime, size), text) of the last log file the editor sent
         self._laid = None         # (request, sub-build, specs, curves) of the lines the last `roads` op laid: heights()
@@ -1860,6 +1863,7 @@ class LiveRoads:
         if not self.patch_keys:
             raise Settle("the build has no generated terrain passes (a vanilla-base layer, or built before the patch cache)")
         new, self.touched = [list(b) for b in self.touched], []
+        self.beds_out = self.beds()
         moved = [k for k in set(self.w.tiles) | set(self.seen) if self.w.tiles.get(k) is not self.seen.get(k)]
         for k in moved:                                       # the box of the nodes that moved (node [j, i] at x + 2 i, z + 2 j)
             d = np.asarray(self.w.tiles.get(k, 0.0), np.float64) - np.asarray(self.seen.get(k, 0.0), np.float64)
@@ -1869,7 +1873,7 @@ class LiveRoads:
                 new.append([ox + STEP * int(i[0]), oz + STEP * int(j[0]), ox + STEP * int(i[-1]), oz + STEP * int(j[-1])])
         log = self.s3d_log
         if log_path:                                          # (the logs in the order of steps/sculpt3d.py `logs`; the beds of the roads as they are now)
-            log = sculpt_log.joined([os.path.join(self.work, "heightmap", "tunnels.jsonl"), log_path, self.beds()])
+            log = sculpt_log.joined([self.tunnels(), log_path, self.beds()])
             a, b = ((self.s3d_built if self.s3d_log is None else self.s3d_log).splitlines(), log.splitlines())
             n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
             a, b = a[n:], b[n:]                               # (what the two have in common before and after a change is the same ground)
@@ -1919,18 +1923,32 @@ class LiveRoads:
                 inp[k] = v
         self.s3d_log = log
         if log is not None and log != self.s3d_built:
-            import hashlib
-            inp["sculpt3d"] = None
-            if log.strip():
-                inp["sculpt3d"] = os.path.join(out, "live_sculpt3d_%s.jsonl" % hashlib.sha1(log).hexdigest()[:12])
-                if not os.path.exists(inp["sculpt3d"]):
-                    with open(inp["sculpt3d"], "wb") as f:
-                        f.write(log)
+            inp["sculpt3d"] = self.log_file(out, "live_sculpt3d", log) if log.strip() else None
         self.snaps[self.bake_id] = self.seen
         for k in sorted(self.snaps)[:-8]:
             del self.snaps[k]
         self.bake_last = inp
         return inp
+
+    @staticmethod
+    def log_file(out, name, log):
+        """Path in `out` of the strokes `log` (bytes), one file per content."""
+        import hashlib
+        p = os.path.join(out, "%s_%s.jsonl" % (name, hashlib.sha1(log).hexdigest()[:12]))
+        if not os.path.exists(p):
+            with open(p, "wb") as f:
+                f.write(log)
+        return p
+
+    def road_strokes(self, out):
+        """The strokes a build adds to the layer's own for the roads as they are live, as a file in `out`: what the game's sculpt has under and over its
+        log (`s3d roads`)."""
+        import sculpt_log
+        return self.log_file(out, "live_roads3d", sculpt_log.joined([self.tunnels(), self.beds()]))
+
+    def tunnels(self):
+        """The strokes that bore the roads' own tunnels (RD-11): the build's file, until a build bores them anew."""
+        return os.path.join(self.work, "heightmap", "tunnels.jsonl")
 
     def beds(self):
         """The strokes that plane the live roads' strips into sculpted ground, as log bytes (r6_track.bed_strokes; as built: work/heightmap/beds.jsonl)."""
@@ -1938,6 +1956,13 @@ class LiveRoads:
         if self._beds is None or self._beds[0] is not self.cvs:
             self._beds = (self.cvs, r6_track.stroke_lines(r6_track.bed_strokes(self.cvs, self.nets)).encode("utf-8"))
         return self._beds[1]
+
+    def beds_moved(self):
+        """Whether the beds are others than the ones the finished patches have. In a tunnel a road that moves changes nothing else of the ground."""
+        if self.beds_out is None:
+            p = os.path.join(self.work, "heightmap", "beds.jsonl")
+            self.beds_out = open(p, "rb").read() if os.path.exists(p) else b""
+        return self.beds() != self.beds_out
 
     # -- the build's files (mapped while bound and shared: a build replaces them under the maps, decision #4)
     def open_files(self):

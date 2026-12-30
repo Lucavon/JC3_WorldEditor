@@ -230,8 +230,9 @@ inline std::string RestWarning(int buried, int floating) {
 
 // How far (m) a stroke has to move the surface somewhere for the user to see it (s3d_stroke_moved): a step much lower than the brush is no wall.
 constexpr double LeastSeen(Op op, double radius) { return op != Op::kWall ? 0.04 : radius > 4.0 ? 0.15 * radius : 0.6; }
-// The HUD warning for a stroke that did less: what to do instead.
-inline std::string NoChangeWarning(Op op, double up) {  // up: the first point's normal, y (0 = an upright face)
+// The HUD warning for a stroke that did less: what to do instead. up: the first point's normal, y (0 = an upright face); road: s3d_stroke_moved said that a road's bed lies there.
+inline std::string NoChangeWarning(Op op, double up, bool road = false) {
+    if (road) return "THE ROAD KEEPS ITS GROUND HERE: MOVE THE ROAD TO SHAPE THE ROCK UNDER IT";
     if (op == Op::kWall && std::abs(up) < 0.5) return "NOTHING CHANGED: IT IS UPRIGHT HERE ALREADY";
     if (op == Op::kWall) return "TOO LEVEL HERE FOR A WALL: START ON A SLOPE OR A CLIFF (THE FIRST POINT SETS WHERE THE WALL STANDS)";
     if (op == Op::kFlatten || op == Op::kSmooth) return "NOTHING CHANGED: IT IS " + std::string(op == Op::kSmooth ? "SMOOTH" : "FLAT") + " HERE ALREADY";

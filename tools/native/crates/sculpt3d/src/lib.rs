@@ -10,6 +10,7 @@
 //! - `brush`: the tools (add / dig, inflate / deflate, smooth, flatten, pinch / crease, grab, noise, fill / carve, tunnel,
 //!   optimize). Every dab reads the field as it was before the dab and writes whole bricks, so the result never depends on
 //!   the thread count and a replay of the op log gives bit-identical bricks.
+//! - `beds`: the roads' beds, laid over the strokes and kept apart from them.
 //! - `whole`: strokes that are one shape and not a row of dabs, made from all their points and the field as it was before the stroke (extrude always, most
 //!   other tools with `WHOLE_STROKE`): `tube`, `expose` and `grab`, over `nodes` (values on a coarser lattice), and
 //!   `loose` (no crumbs).
@@ -18,6 +19,7 @@
 //! - `io`: the op log (`strokes.jsonl`, one stroke per line) and the snapshot (`bricks.bin`).
 //! - `capi`: the `s3d_*` C ABI (header `mod/src/sdk/sculpt3d_api.h`).
 
+pub mod beds;
 pub mod brush;
 pub mod capi;
 mod expose;

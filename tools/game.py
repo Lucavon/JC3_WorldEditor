@@ -123,6 +123,10 @@ import subprocess
 import sys
 import time
 
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:      # python -P
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import procs  # noqa: E402
+
 GAME = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 INI = os.path.join(GAME, "jc3mod.ini")
 LOG = os.path.join(GAME, "jc3mod.log")
@@ -223,9 +227,7 @@ def link_send(line, timeout=5.0):
 
 
 def game_pid():
-    out = subprocess.run(["tasklist", "/fi", f"imagename eq {EXE}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
-    m = re.search(r'"%s","(\d+)"' % re.escape(EXE), out, re.I)
-    return int(m.group(1)) if m else None
+    return next(iter(procs.pids(EXE)), None)
 
 
 def log_size():

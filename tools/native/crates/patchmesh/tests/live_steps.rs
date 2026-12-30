@@ -1,6 +1,7 @@
 //! A project's strokes drawn again step by step, as the game's worker does: the dabs, the patches' meshes and their conversion for the engine, with the
 //! searches kept from step to step (`s3d_keep_searches`) and without: the same bits, and what a step costs.
-//! `live_steps_hill`: every tool on a small hill at the border of two patches, with undo, redo and a changed ground in between; no files needed.
+//! `live_steps_hill`, `live_steps_hill_whole`: every tool on a small hill at the border of two patches, with undo, redo and a changed ground in between; no files needed.
+//! `the_patches_left_alone_stay_as_they_are`: work under a long bridge whose layers reach three patches along it: what the volume calls unchanged is (`s3d_patch_same`).
 //! `live_steps_project`: `S3D_FAST_PREVIEW` = a preview.json, `S3D_FAST_STROKES` = its strokes.jsonl (read only), `S3D_STEP_LAST` = how many of the last
 //! strokes, `S3D_STEP_DABS` = path points a step, `S3D_STEP_UNCHECKED` = the times alone.
 //! `cargo test --release -p jc3-patchmesh --test live_steps -- --ignored --nocapture --test-threads 1`.
@@ -10,8 +11,9 @@ use jc3_patchmesh::capi::{pm_convert, pm_free, PmIn, PmOut, PmSolveFn, PM_ABI};
 use jc3_sculpt3d::brush::{Brush, Dab, Tool, TOOL_NAMES};
 use jc3_sculpt3d::ground::Ground;
 use jc3_sculpt3d::io;
-use jc3_sculpt3d::preview::{ground_sampler, patch_preview, PreviewMesh, PreviewOpts};
+use jc3_sculpt3d::preview::{ground_sampler, patch_preview, patch_same, PreviewMesh, PreviewOpts};
 use jc3_sculpt3d::volume::Volume;
+use std::collections::HashMap;
 use std::time::Instant;
 
 fn ms(t: Instant) -> f64 {
@@ -61,7 +63,7 @@ fn converted(v: &Volume, m: &PreviewMesh, (px, pz, ox, oz): (i32, i32, f64, f64)
         let all = [
             b(r.indices, (r.nindices * r.index_size) as usize), b(r.vertices, 8 * r.nrecords as usize), b(r.positions, 12 * r.npositions as usize),
             b(r.quad_infos, 24 * r.nquads as usize), b(r.prims, 4 * nt), b(r.buckets, 18 * r.nbuckets as usize), b(r.disp, at), b(r.normal, at), b(r.tmap, at),
-            b(r.material, mt), b(r.collision, r.collision_len as usize),
+            b(r.material, mt), b(r.color, mt), b(r.collision, r.collision_len as usize),
         ].concat();
         let t = (r.solve_ms, r.ground_ms);
         pm_free(o);
@@ -103,9 +105,27 @@ fn same(what: &str, keys: &[Key], got: &[Made], plain: &[Made]) {
     }
 }
 
+/// What the game shows of each patch: the mesh made last. It leaves a patch out of a step that the volume says stays the same (`patch_same`).
+type Shown = HashMap<(i32, i32), Made>;
+
+/// `made`, and that every patch the volume calls the same is.
+fn made_again(v: &Volume, keys: &[Key], o: &PreviewOpts, tpl: &[u8], shown: &mut Shown, what: &str) -> Vec<Made> {
+    let left: Vec<bool> = keys.iter().map(|k| patch_same(v, k.2, k.3).unwrap()).collect();
+    let mut got = made(v, keys, o, tpl);
+    for ((k, g), left) in keys.iter().zip(&mut got).zip(left) {
+        let was = shown.insert((k.0, k.1), g.clone());
+        if left {
+            let was = was.unwrap_or_else(|| panic!("{what}: 9_{}_{} was never made", k.0, k.1));
+            same(&format!("{what}, called unchanged"), &[*k], std::slice::from_ref(&was), std::slice::from_ref(g));
+            g.2 += " (unchanged)";
+        }
+    }
+    got
+}
+
 /// `brush` along `dabs`, `per` points a step, on a volume that keeps its searches and on one that does not; the steps' whole times (ms).
 #[allow(clippy::too_many_arguments)]
-fn steps(v: &mut Volume, plain: Option<&mut Volume>, (brush, dabs): (Brush, &[Dab]), per: usize, org: f64, o: &PreviewOpts, tpl: &[u8], say: bool) -> Vec<f64> {
+fn steps(v: &mut Volume, plain: Option<&mut Volume>, shown: &mut Shown, (brush, dabs): (Brush, &[Dab]), per: usize, org: f64, o: &PreviewOpts, tpl: &[u8], say: bool) -> Vec<f64> {
     let mut plain = plain;
     let mut out = Vec::new();
     let hashes = std::env::var_os("S3D_STEP_HASH").is_some(); // to compare two builds of the code
@@ -135,8 +155,9 @@ fn steps(v: &mut Volume, plain: Option<&mut Volume>, (brush, dabs): (Brush, &[Da
         let keys: Vec<Key> = (at(lo[0] - r)..=at(hi[0] + r))
             .flat_map(|px| (at(lo[2] - r)..=at(hi[2] + r)).map(move |pz| (px, pz, org + 512.0 * px as f64, org + 512.0 * pz as f64)))
             .collect();
+        let what = format!("{} step {n}", brush.tool.name());
         let t = Instant::now();
-        let got = made(v, &keys, o, tpl);
+        let got = if plain.is_some() { made_again(v, &keys, o, tpl, shown, &what) } else { made(v, &keys, o, tpl) };
         all += ms(t);
         line += &format!(", {:.1} ms in all", ms(t));
         for (k, (_, bytes, say)) in keys.iter().zip(&got) {
@@ -147,7 +168,7 @@ fn steps(v: &mut Volume, plain: Option<&mut Volume>, (brush, dabs): (Brush, &[Da
             }
         }
         if let Some(p) = &plain {
-            same(&format!("{} step {n}", brush.tool.name()), &keys, &got, &made(p, &keys, o, tpl));
+            same(&what, &keys, &got, &made(p, &keys, o, tpl));
         }
         if say {
             eprintln!("{line}");
@@ -205,6 +226,17 @@ fn asked(v: &Volume) -> Vec<u64> {
 /// Every tool draws a short stroke over the border, meshed after every two points; after each stroke undo and redo, now and then another ground.
 #[test]
 fn live_steps_hill() {
+    hill_strokes((0..TOOL_NAMES.len()).map(|t| (t, 0)));
+}
+
+/// ... and the tools whose stroke is one shape (flag 8, as the game draws; an extrude always is one, add, carve and optimize never are).
+#[test]
+fn live_steps_hill_whole() {
+    let whole = (0..TOOL_NAMES.len()).filter(|&t| ![Tool::Add, Tool::Carve, Tool::Optimize, Tool::Extrude].iter().any(|&o| o as usize == t));
+    hill_strokes(whole.map(|t| (t, 8)));
+}
+
+fn hill_strokes(strokes: impl Iterator<Item = (usize, u32)>) {
     let keys: [Key; 2] = [(0, 0, -512.0, -512.0), (1, 0, 0.0, -512.0)];
     let o = PreviewOpts::default();
     let mut two: Vec<Volume> = [true, false]
@@ -217,8 +249,9 @@ fn live_steps_hill() {
         })
         .into();
     // both volumes' patches: the same bits
+    let shown = std::cell::RefCell::new(Shown::new());
     let look = |two: &[Volume], what: &str| -> Vec<Made> {
-        let got = made(&two[0], &keys, &o, &[]);
+        let got = made_again(&two[0], &keys, &o, &[], &mut shown.borrow_mut(), what);
         same(what, &keys, &got, &made(&two[1], &keys, &o, &[]));
         // (the meshing dropped what the changes since the last one take: the answers asked now are the kept ones where they still hold)
         assert!(asked(&two[0]) == asked(&two[1]), "{what}: another answer with the searches kept");
@@ -227,9 +260,7 @@ fn live_steps_hill() {
     let differ = |a: &[Made], b: &[Made]| a.iter().zip(b).any(|(a, b)| a.1 != b.1);
     let mut log: Vec<String> = Vec::new();
     let mut before = look(&two, "the bare hill");
-    // (flag 8: one shape of the whole stroke, as the game draws; an extrude always is one, add, carve and optimize never are)
-    let whole = (0..TOOL_NAMES.len()).filter(|&t| ![Tool::Add, Tool::Carve, Tool::Optimize, Tool::Extrude].iter().any(|&o| o as usize == t));
-    for (t, flags) in (0..TOOL_NAMES.len()).map(|t| (t, 0)).chain(whole.map(|t| (t, 8))) {
+    for (t, flags) in strokes {
         let (tool, name) = (Tool::from_i32(t as i32).unwrap(), format!("{}{}", TOOL_NAMES[t], if flags == 0 { "" } else { ", whole" }));
         let (radius, strength, hardness, param) = match tool {
             Tool::Fill | Tool::Carve => (4.0, 1.0, 0.5, 0.0),
@@ -255,7 +286,7 @@ fn live_steps_hill() {
             })
             .collect();
         let (v, plain) = two.split_at_mut(1);
-        steps(&mut v[0], Some(&mut plain[0]), (brush, &dabs), 2, -512.0, &o, &[], false);
+        steps(&mut v[0], Some(&mut plain[0]), &mut shown.borrow_mut(), (brush, &dabs), 2, -512.0, &o, &[], false);
         log.push(io::stroke_json(0.5, &brush, &dabs));
         let after = look(&two, &format!("{name}, the stroke done"));
         assert!(differ(&before, &after), "{name}: the stroke changed nothing");
@@ -290,6 +321,65 @@ fn live_steps_hill() {
     assert!(before.iter().all(|m| m.0.solid.iter().filter(|&&s| s != 0).count() > 50));
 }
 
+/// Work under a bridge that spans three patches: its layers follow the lowest surface along it, so a change under one end is asked for in the patches of the other. The volume
+/// tells them apart: a patch it calls unchanged is, bit for bit, and it calls none so that another field, tolerance, bed or ground alters.
+#[test]
+fn the_patches_left_alone_stay_as_they_are() {
+    let o = PreviewOpts::default();
+    let keys: Vec<Key> = (-1..=1).map(|px| (px, 0, 512.0 * px as f64, 0.0)).collect();
+    let mut v = Volume::new(0.5, Ground::Flat(20.0)).unwrap();
+    v.keep_searches(true);
+    let line = |tool, r: f64, param: f64, path: &[[f64; 3]]| {
+        let b = Brush { tool, radius: r, strength: 1.0, param, ..Default::default() };
+        io::stroke_json(0.5, &b, &path.iter().map(|&p| Dab { p, ..Default::default() }).collect::<Vec<_>>())
+    };
+    // (from 100 m before the middle patch to 60 m past it, 60 m up)
+    io::apply_stroke(&mut v, &line(Tool::Extrude, 5.0, 2.5, &[[-100.0, 80.0, 250.0], [572.0, 80.0, 256.0]])).unwrap();
+    let mut shown = Shown::new();
+    let left = std::cell::Cell::new([0; 3]); // how often each patch was called unchanged
+    let far = std::cell::Cell::new(0); // how often the last one changed (no brick near it does before the end)
+    let mut look = |v: &Volume, what: &str| -> [bool; 3] {
+        let was = keys.iter().map(|k| shown.get(&(k.0, k.1)).map(|m| m.1.clone())).collect::<Vec<_>>();
+        let got = made_again(v, &keys, &o, &[], &mut shown, what);
+        let same: [bool; 3] = std::array::from_fn(|i| got[i].2.ends_with("(unchanged)"));
+        left.set(std::array::from_fn(|i| left.get()[i] + same[i] as i32));
+        far.set(far.get() + (was[2].is_some() && was[2].as_ref() != Some(&got[2].1)) as i32);
+        same
+    };
+    assert_eq!(look(&v, "the bridge"), [false; 3], "nothing was made before");
+    assert_eq!(look(&v, "again"), [true; 3], "nothing changed");
+    let bump = |x: f64, h: f64| line(Tool::Extrude, 5.0, 2.5, &[[x, 20.0, 252.0], [x, 20.0 + h, 252.0]]);
+    // under the west end: a bump that joins the bridge's columns lowers its layers there; how far along, the slope of the levels says
+    for (n, (x, h)) in [(-80.0, 4.0), (100.0, 6.0), (300.0, 4.0), (440.0, 4.0)].into_iter().enumerate() {
+        io::apply_stroke(&mut v, &bump(x, h)).unwrap();
+        look(&v, &format!("bump {n}"));
+        assert_eq!(look(&v, "again"), [true; 3]);
+    }
+    // a second one beside the first changes only what is near it
+    io::apply_stroke(&mut v, &bump(-84.0, 3.0)).unwrap();
+    assert_eq!(look(&v, "beside the first"), [false, true, true]);
+    assert!(v.undo());
+    assert_eq!(look(&v, "undone"), [false, true, true]);
+    assert!(v.redo());
+    assert_eq!(look(&v, "redone"), [false, true, true]);
+    // the tool Optimize moves no field
+    io::apply_stroke(&mut v, &line(Tool::Optimize, 12.0, 0.0, &[[-80.0, 78.0, 250.0]])).unwrap();
+    assert_eq!(look(&v, "optimized"), [false, true, true]);
+    assert!(v.undo());
+    assert_eq!(look(&v, "optimize undone"), [false, true, true]);
+    // a road's bed under the bridge
+    v.set_beds(&line(Tool::Tunnel, 6.0, 0.6, &[[-95.0, 22.0, 250.0], [-80.0, 22.0, 250.0]]).replace("\"flags\":0", "\"flags\":4")).unwrap();
+    let bed = look(&v, "a bed");
+    assert!(!bed[0] && bed[2], "a bed: {bed:?}");
+    v.set_beds("").unwrap();
+    assert!(!look(&v, "the bed gone")[0]);
+    assert!(left.get().iter().all(|&n| n > 4) && far.get() > 0, "left alone {left:?}, changed from afar {far:?}");
+    v.clear();
+    look(&v, "cleared");
+    v.keep_searches(false);
+    assert!(keys.iter().all(|k| !patch_same(&v, k.2, k.3).unwrap()), "a volume that keeps nothing cannot tell");
+}
+
 #[test]
 #[ignore]
 fn live_steps_project() {
@@ -313,9 +403,10 @@ fn live_steps_project() {
     };
     let (mut v, o) = load(true);
     let mut plain = std::env::var_os("S3D_STEP_UNCHECKED").is_none().then(|| load(false).0);
+    let mut shown = Shown::new();
     for line in new {
         let (_, brush, dabs) = io::parse_stroke(line).unwrap();
-        let mut t = steps(&mut v, plain.as_mut(), (brush, &dabs), per, org, &o, &tpl, true);
+        let mut t = steps(&mut v, plain.as_mut(), &mut shown, (brush, &dabs), per, org, &o, &tpl, true);
         let first = t[0];
         t.sort_by(f64::total_cmp);
         eprintln!("{:?}, {} points: first step {first:.0} ms, median {:.0}, worst {:.0}", brush.tool, dabs.len(), t[t.len() / 2], t[t.len() - 1]);

@@ -15,8 +15,9 @@ jc3-core.workspace = true
 rayon.workspace = true
 jc3-buffers = { path = "../buffers" }
 jc3-surface = { path = "../surface" }
-# the engine's limit of 4 materials per texel cell: the build's own function
+# the engine's limit of 4 materials per texel cell, the duplex words and the shade of sculpted rock: the build's own functions
 jc3-patch = { path = "../patch" }
+jc3-texel = { path = "../texel" }
 serde_json.workspace = true
 
 [dev-dependencies]

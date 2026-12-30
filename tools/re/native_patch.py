@@ -124,6 +124,9 @@ def _ctx_arrays(tg, H, forest, soft):
         arrays["coast_cfg"] = np.array([coast.level, boxes.level if boxes is not None else NAN], np.float64)
     arrays["class_mat"] = np.array([tg.MAT[c] for c in CLASSES], np.int64)
     arrays["pal_ptr"], arrays["pal_mat"], arrays["pal_logp"] = _pals([tg.VARIANTS.get(c) for c in CLASSES])
+    if getattr(H, "solid", None) is not None:               # the rock on sculpted faces: crates/texel/src/kernel.rs `RockTables`
+        arrays["rock_kinds"] = np.array([tg.living(m) + 2 * tg.is_rock(m) for m in range(1024)], np.uint8)
+        arrays["rock_mat"] = np.array([[*r[0], *r[1]] if r else [-1] * 12 for r in tg.rock_rules(climate)], np.int64).ravel()
     meta.update(has_sites=int(sites is not None), has_waters=int(waters is not None), has_coast=int(coast is not None), has_boxes=int(boxes is not None),
                 has_climate=int(climate is not None), has_paint=int(paint is not None))
     if sites is not None:
@@ -134,13 +137,15 @@ def _ctx_arrays(tg, H, forest, soft):
             si.append([SHAPES[shape] if "shape" in s else 0, int(s.get("surface") == "asphalt"), int(s.get("surface") == "gravel")])
         arrays["site_f"] = np.array(sf, np.float64).reshape(-1, 7)
         arrays["site_i"] = np.array(si, np.int64).reshape(-1, 3)
-        cf, ci, pts = [], [], []
-        for k in sites.corridors:
+        cf, ci, pts, flat = [], [], [], []
+        for n, k in enumerate(sites.corridors):
+            flat += [[n, *e] for e in k.get("flat", ())]
             cf.append([k["clear"], k.get("half", NAN), k.get("road_half", NAN), k["ramp"] if "ramp" in k else NAN])
             ci.append([int(k.get("pad", True)), int(k.get("yard", True)), len(k["P"])])
             pts.append(np.asarray(k["P"], np.float64))
         arrays["cor_f"] = np.array(cf, np.float64).reshape(-1, 4)
         arrays["cor_i"] = np.array(ci, np.int64).reshape(-1, 3)
+        arrays["cor_flat"] = np.array(flat, np.float64).reshape(-1, 5)
         arrays["cor_pts"] = np.concatenate(pts).reshape(-1, 2) if pts else np.zeros((0, 2))
     if waters is not None:
         arrays["waters"] = np.array(waters.boxes, np.float64).reshape(-1, 5)
@@ -368,7 +373,7 @@ class _TaskDesc(ctypes.Structure):
                 ("live_box", _f64 * 4), ("hard_colour", _vp), ("hard_code", _vp), ("nclasses", _i64)]
 
 
-_FLAG_MATERIAL, _FLAG_LIVE_BOX = 1, 2                          # whole.rs
+_FLAG_MATERIAL, _FLAG_LIVE_BOX, _FLAG_ROCK = 1, 2, 4                          # whole.rs
 
 
 class _DoneInfo(ctypes.Structure):
@@ -588,9 +593,11 @@ def _pack(st, a, lod, px, pz, H, split, token, ladder=True, live=None):
     ox, oz = worldlayout.patch_origin(px, pz, size)
     pk = _Pack()
     keep = pk.keep
-    mats = np.ascontiguousarray(tg.MATS, np.int64)
     tinted = bool(tg.LOD10_MATERIALS and lod == 10)
-    alb = np.ascontiguousarray([tg.lod10_tint(m) if tinted else tg.MAT_ALBEDO[m] for m in tg.MATS], np.float32).reshape(-1, 3)
+    # sculpted rock: its materials where the file stores materials; a far patch stores a colour, the rock palette's, darker in the hollows
+    rock = tg.rock_materials(H, (ox - 8.0, oz - 8.0, ox + size + 8.0, oz + size + 8.0)) if a["soft"] and (lod == 9 or tinted) else []
+    mats = np.array([*tg.MATS, *(m for m in rock if m not in tg.MATS)], np.int64)
+    alb = np.ascontiguousarray([tg.lod10_tint(m) if tinted else tg.MAT_ALBEDO.get(m) or tg._albedo(m) for m in mats.tolist()], np.float32).reshape(-1, 3)
     cl = getattr(H, "climate", None)
     active = np.ascontiguousarray(cl.active, np.uint8) if cl is not None else np.zeros(0, np.uint8)
     keep += [mats, alb, active]
@@ -624,8 +631,10 @@ def _pack(st, a, lod, px, pz, H, split, token, ladder=True, live=None):
     t = _TaskDesc(token=token, lod=lod, px=px, pz=pz, variant=variant, ox=ox, oz=oz, mats=mats.ctypes.data, nm=len(mats), albedo=alb.ctypes.data, tinted=int(tinted),
                   active=active.ctypes.data, nz=len(active), rungs=ctypes.addressof(rd), nrungs=len(rd), parts=ctypes.addressof(parts) if parts is not None else None, nparts=nparts)
     t.patch_box[:] = [ox - 8.0, oz - 8.0, ox + size + 8.0, oz + size + 8.0]
+    if rock:
+        t.flags |= _FLAG_ROCK
     if live is not None:
-        t.flags = _FLAG_MATERIAL
+        t.flags |= _FLAG_MATERIAL
         if live[0] is not None:
             t.flags |= _FLAG_LIVE_BOX
             t.live_box[:] = [float(v) for v in live[0]]
@@ -834,6 +843,7 @@ class _VFillIn(ctypes.Structure):
                 ("bbox", _vp), ("tri_boxes", _vp), ("aw", _i64), ("ah", _i64), ("disp", _vp), ("normal", _vp), ("tmap", _vp), ("duplex", _vp), ("color", _vp),
                 ("baked", _vp), ("indir", _vp), ("indir_w", _i64), ("indir_h", _i64), ("indir_new", ctypes.c_float), ("_pad2", _i32), ("mat_xz", _vp),
                 ("mat_word", _vp), ("n_mat", _i64), ("bare", ctypes.c_uint32), ("grey", ctypes.c_uint32),
+                ("rule", _vp), ("ptype", _vp), ("weight_max", _f64), ("grade_k", _f64),
                 ("surf_st", _vp), ("surf_p", _vp), ("surf_t", _vp), ("n_surf", _i64)]
 
 
@@ -875,6 +885,7 @@ def bare_worker(H):
 def vanilla_fill(H, px, pz, ox, oz, arrays, gap=8.0, budget=2048, tol=0.5, directions=1):
     """`jc3_vanilla_fill`: H's 3D sculpt baked into the vanilla LOD 9 patch whose decoded arrays are `arrays` (terrain_gen_vanilla.sculpt_fill). Returns
     the kernel's named parts as numpy arrays, {} when the patch has no sculpt quad. A refusal raises SystemExit with the kernel's text."""
+    import terrain_gen as tg
     w = bare_worker(H)
     keep = []
 
@@ -898,6 +909,8 @@ def vanilla_fill(H, px, pz, ox, oz, arrays, gap=8.0, budget=2048, tol=0.5, direc
     a.aw, a.ah = arrays["aw"], arrays["ah"]
     a.indir_w, a.indir_h, a.indir_new = arrays["indir_w"], arrays["indir_h"], arrays["indir_new"]
     a.bare, a.grey = arrays["bare"], arrays["grey"]
+    c, (a.rule, _rule) = _tex_consts(tg), ptr("rule", np.int64)
+    a.ptype, a.weight_max, a.grade_k = c.ptype, c.weight_max, c.grade_k
     a.n_surf = arrays["surf_t"].size
     d = _vp()
     try:

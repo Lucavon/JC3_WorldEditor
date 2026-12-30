@@ -37,7 +37,7 @@ func height(w: Vector2) -> float:
 
 ## World heights of many points (NAN = unknown): what height() gives one by one. A layer is looked up once for all its points, and a
 ## baked heightmap too big to load is read for just those points (HeightField.heights). A layer with sculpt answers point by point
-## (the sculpted ground is not in the baked field).
+## (the sculpted ground is not in the baked field), its store looked up once.
 func heights(pts: PackedVector2Array) -> PackedFloat64Array:
 	var doc := ctx.doc
 	var out := PackedFloat64Array()
@@ -59,19 +59,18 @@ func heights(pts: PackedVector2Array) -> PackedFloat64Array:
 	_sculpt.project_dir = str(ctx.project.get("dir", ""))
 	for layer: String in groups:
 		var idx: Array = groups[layer]
-		if _sculpt.store_of(doc, layer) != null:
-			for i: int in idx:
-				out[i] = height(pts[i])
-			continue
-		var hf := HeightField.for_layer(doc, layer, str(ctx.project.get("build", "")))
-		if hf == null:
-			continue
 		var sub := PackedVector2Array()
 		for i: int in idx:
 			sub.append(pts[i])
-		var hs := hf.heights(sub)
+		var hf := HeightField.for_layer(doc, layer, str(ctx.project.get("build", "")))
+		var hs := _sculpt.heights(doc, layer, sub) if _sculpt.store_of(doc, layer) != null else PackedFloat64Array()
+		if hs.is_empty():
+			if hf == null:
+				continue
+			hs = hf.heights(sub)
 		for k in idx.size():
-			out[idx[k]] = HeightField.SEA + hs[k]  # NAN stays NAN
+			var h := hs[k] if not is_nan(hs[k]) or hf == null else hf.height(sub[k])  # past the sculpted ground: the baked one, as height()
+			out[idx[k]] = HeightField.SEA + h  # NAN stays NAN
 	return out
 
 

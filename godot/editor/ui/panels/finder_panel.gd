@@ -19,7 +19,7 @@ const LIMIT_ENTITIES := 50
 const LIMIT_VANILLA := 50
 const LIMIT_PLACES := 12
 const DEBOUNCE_S := 0.2
-const MODEL_KINDS := ["prop", "building"]
+const MODEL_KINDS := ["chaos_object", "prop", "building"]
 
 var ctx: EditorContext
 var map: MapView
@@ -178,7 +178,7 @@ func _fill_models(text: String) -> void:
 	if text != "":
 		for k: String in MODEL_KINDS:
 			for e: Dictionary in ModelCatalog.filter(ModelCatalog.entries(k), text, "", k == "prop", false, LIMIT_MODELS, true):
-				var lab := "%s %s" % [k, e["label"]]
+				var lab := ModelCatalog.pick_label(k, e)
 				if not seen.has(lab):
 					seen[lab] = true
 					rows.append({"kind": k, "preset": ModelCatalog.preset_of(k, e), "label": lab, "n": int(e.get("n", 0))})
@@ -188,7 +188,7 @@ func _fill_models(text: String) -> void:
 	for r: Dictionary in rows.slice(0, LIMIT_MODELS + 16):
 		var it := tree.create_item(s)
 		var stem := str(r["label"]).substr(str(r["label"]).find(" ") + 1)
-		it.set_text(0, ModelCatalog.pretty_name(stem.get_file().get_basename()) if r["kind"] != "building" else stem)
+		it.set_text(0, ModelCatalog.pretty_name(stem.get_file().get_basename()) if not r["kind"] in ModelCatalog.NAMED else (stem if r["kind"] == "building" else stem + " (chaos object)"))
 		it.set_tooltip_text(0, "%s\n%s%s" % [r["label"], "used %d times in vanilla" % r["n"] if r.has("n") and int(r["n"]) > 0 else "",
 			"" if r["kind"] != "building" else "a vanilla building to clone"])
 		r["type"] = "model"

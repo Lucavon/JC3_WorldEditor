@@ -927,7 +927,10 @@ func _on_calc(reply: Dictionary, key := "patches") -> void:
 	if reply.get("full", false):  # (a layer came, went or got other limits: every map starts anew)
 		_paint_warmed.clear()
 	var patches: Array = reply.get(key, [])
-	_agg["painted"] = _round_paint != "" and not (patches.is_empty() and (reply.get("skipped", []) as Array).is_empty())
+	var skips: Array = reply.get("skipped", [])
+	# (roads too: their material on sculpted ground, and `beds`, the floor of a road that moved in a tunnel)
+	_agg["painted"] = (_round_paint != "" and not (patches.is_empty() and skips.is_empty())) or reply.get("beds", false) \
+		or skips.any(func(s: Dictionary) -> bool: return s.get("sculpted", false))
 	_send_regions(reply.get("s3d_regions", []), _send_payloads.bind(patches))
 
 
@@ -1102,6 +1105,7 @@ func _finish() -> void:
 	_busy = false
 	_resending = 0
 	_agg["paint"] = _round_paint != "" or _round_veg
+	var before: bool = _round_once and last.get("painted", false)  # (a road's material round: the ground its road left to the finished patches still follows)
 	_round_paint = ""
 	_round_once = false
 	_round_veg = false
@@ -1126,7 +1130,7 @@ func _finish() -> void:
 		"" if final_fail.is_empty() else ", first refusal: " + str((final_fail[0] as Array)[2]).left(140)])
 	last = {"kind": kind, "patches": ok_n, "waiting": wait_n, "refused": final_fail,
 		"dll_ms": float(_agg["dll_ms"]), "calc_ms": float(_agg["calc_ms"]), "total_ms": _now() - int(_agg["t0"]), "paint": bool(_agg["paint"]),
-		"painted": painted}
+		"painted": painted or before}
 	_first_ms = 0
 	if kind == "refused" and _dll_off != "":
 		if hook_old():  # a mod older than this editor: the ONE message of the whole live link (the Game link problem), not a Live terrain one
@@ -1397,7 +1401,7 @@ func chip_tooltip() -> String:
 			lines.append("A settle is building the files in the background. An edit now makes that build out of date: it is cancelled at once, your edit goes live, and the settle builds again %d s after you stop editing." % (SETTLE_IDLE_MS / 1000))
 		"applied":
 			if int(last["patches"]) == 0 and last.get("painted", false):
-				lines.append("Painted ground that was sculpted in 3D reaches the game with the finished terrain, a few seconds after you stop painting.")
+				lines.append("Ground that was sculpted in 3D gets its paint and its roads with the finished terrain, a few seconds after your last edit.")
 			else:
 				lines.append("Applied %d patch(es): worker %s ms, game %s ms, edit to screen %s ms." % [int(last["patches"]), _ms(float(last["calc_ms"])),
 					_ms(float(last["dll_ms"])), _ms(float(last["total_ms"]))])

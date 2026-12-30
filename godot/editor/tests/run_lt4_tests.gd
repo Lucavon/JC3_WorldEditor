@@ -677,7 +677,7 @@ func test_bake() -> void:
 	wk.responder = func(req: Dictionary) -> Dictionary:
 		if req["op"] == "bake_inputs":
 			id[0] += 1
-			return {"ok": true, "inputs": {"id": id[0], "hash": "h", "dir": "BUILD", "boxes": [], "all": [], "keys": "k.json"}, "settle": null}
+			return {"ok": true, "inputs": {"id": id[0], "hash": "h", "dir": "BUILD", "boxes": [], "all": [], "keys": "k.json"}, "roads": "OUT/roads.jsonl", "settle": null}
 		return old_wk.call(req)
 	stub.responder = func(cmd: String) -> Dictionary:
 		if cmd == "lt loaded":
@@ -779,6 +779,20 @@ func test_bake() -> void:
 		now_ms += LiveBake.IDLE_MS
 		await pump.call(func() -> bool: return not bk.busy())
 		return stub.lines.slice(n0).filter(func(l: String) -> bool: return l.begins_with("world water"))
+	print("  the roads' ground in the game's own sculpt")
+	var paths: Array = []
+	var meshed := [false]
+	bk.show_roads = func(path: String, then: Callable) -> void:
+		paths.append(path)
+		then.call(meshed[0])
+	var lists := stub.lines.count("s3d bake list")
+	await waves.call()
+	check(paths == ["OUT/roads.jsonl"] and stub.lines.count("s3d bake list") == lists + 1, "each cycle hands them over; the game has them: on it goes")
+	meshed[0] = true
+	await waves.call()
+	check(paths.size() == 2 and stub.lines.count("s3d bake list") == lists + 3, "the game made patches for them: what it shows is asked again, so this cycle finishes those too")
+	bk.show_roads = Callable()
+
 	sea[0] = "w2"
 	check(await waves.call() == ["world water OUT/water_w2"], "an edit that changes them sends them")
 	sea.assign(["", "the installed build has no water_mod.ddsc"])

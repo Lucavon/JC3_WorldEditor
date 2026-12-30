@@ -253,6 +253,14 @@ impl Memo {
     }
 }
 
+/// A number for the words `q`, the same for the same words.
+pub fn key_of(q: impl Iterator<Item = u64>) -> u64 {
+    q.fold(0x9e37_79b9_7f4a_7c15, |h, v| {
+        let h = (h ^ v).wrapping_mul(0xff51_afd7_ed55_8ccd);
+        h ^ (h >> 32)
+    })
+}
+
 /// The box of the whole column at (x, z).
 pub fn column(x: f64, z: f64) -> Box6 {
     [x, f64::MIN, z, x, f64::MAX, z]

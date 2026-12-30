@@ -67,9 +67,12 @@ func apply(doc: Document, w: Vector2) -> bool:
 	if is_nan(g):
 		last_info = "The ground there is unknown (outside the island, or no build yet): the level stays."
 		return false
-	doc.set_property(target, "pos", WaterCheck.level_pos(doc, target, g), false)
 	last_info = "%s: water at %.1f m (ground %.1f m + %.1f m)." % [doc.display_name(target),
 		g + WaterCheck.LEVEL_ABOVE_GROUND - HeightField.SEA, g - HeightField.SEA, WaterCheck.LEVEL_ABOVE_GROUND]
+	doc.begin_interaction("Set the water level of %s" % doc.display_name(target))
+	WaterFit.set_level(doc, WaterFit.lake_of(doc, target), g + WaterCheck.LEVEL_ABOVE_GROUND)
+	WaterFit.refit(doc, target, probe.heights)
+	doc.end_interaction()
 	return true
 
 

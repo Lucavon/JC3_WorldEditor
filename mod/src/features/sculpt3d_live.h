@@ -105,6 +105,9 @@ bool ReadPatch(int lod, int px, int pz, OwnedPatchMesh* out, std::string* err);
 // Does the game show (or keep, for its next stream-in) a mesh from Submit for the patch, and not its file or a finished patch (`s3d bake`)?
 bool ShowsLiveMesh(int lod, int px, int pz);
 
+// ... or a mesh from Submit or a finished patch, and not its file?
+bool ShowsSwap(int lod, int px, int pz);
+
 // Pipe / editor link: `s3d swap FILE` (an S3M1 mesh file, tools/re/s3d_mesh.py), `s3d status [TICKET]`, `s3d read LOD PX PZ FILE`,
 // `s3d revert LOD PX PZ` (re-stream the patch from its file), `s3d stats`.
 std::string Handle(const std::vector<std::string>& args);

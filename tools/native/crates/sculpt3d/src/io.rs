@@ -6,7 +6,7 @@
 
 use crate::brush::{Brush, Dab, Falloff, Shape, Tool, FALLOFF_NAMES};
 use crate::hash::fnv1a;
-use crate::volume::{Brick, OptRegion, Volume};
+use crate::volume::{Brick, Delta, OptRegion, Volume};
 use crate::B3;
 use jc3_core::KernelError;
 use serde_json::{json, Value};
@@ -119,9 +119,18 @@ pub fn parse_stroke(line: &str) -> Result<(f64, Brush, Vec<Dab>), KernelError> {
     Ok((num("vs", 0.0)?, brush, dabs))
 }
 
-/// Apply one op-log line as a stroke (it lands on the undo stack like a live one). A stroke drawn at another voxel size is
-/// refused: its bricks would differ.
+/// Apply one op-log line as a stroke. It is one step on the undo stack, also when it changes nothing (over another ground, say): the log's owner counts its lines.
+/// A stroke drawn at another voxel size is refused: its bricks would differ.
 pub fn apply_stroke(vol: &mut Volume, line: &str) -> Result<usize, KernelError> {
+    let was = vol.pushed;
+    let n = apply(vol, line)?;
+    if vol.pushed == was {
+        vol.push(Delta::default());
+    }
+    Ok(n)
+}
+
+fn apply(vol: &mut Volume, line: &str) -> Result<usize, KernelError> {
     if let Some(r) = crate::stamp::try_apply(vol, line) {
         return r; // S3D-X: a mesh stamp (Blender import into the terrain) is a record of its own, tool "stamp"
     }
@@ -190,14 +199,15 @@ const VERSION: u32 = 1;
 /// u32 bricks, u32 regions, u32 payload bytes; then the zlib payload: per brick (sorted by key) i32 bx, by, bz, u8 kind
 /// (0 uniform + one i16, 1 dense + 512 i16, x fastest), then per optimize region 5 f64 (cx, cy, cz, r, tol).
 pub fn snapshot(vol: &Volume, log: (u64, u32)) -> Vec<u8> {
-    let mut keys: Vec<&[i32; 3]> = vol.bricks.keys().collect();
+    // (the log's own bricks: the roads' beds are not in it)
+    let mut keys: Vec<&[i32; 3]> = vol.bricks.keys().filter(|k| vol.own(k).is_some()).collect();
     keys.sort();
     let mut p = Vec::with_capacity(keys.len() * 1040);
     for k in &keys {
         for c in k.iter() {
             p.extend_from_slice(&c.to_le_bytes());
         }
-        match &vol.bricks[*k] {
+        match vol.own(k).expect("a stored brick") {
             Brick::Uniform(v) => {
                 p.push(0);
                 p.extend_from_slice(&v.to_le_bytes());
@@ -275,6 +285,7 @@ pub fn load_snapshot(vol: &mut Volume, b: &[u8], expect_log: Option<(u64, u32)>)
         Ok(&p[o - n..o])
     };
     vol.clear();
+    let mut bricks = Vec::with_capacity(nb);
     for _ in 0..nb {
         let h = take(13)?;
         let k = [i32::from_le_bytes(h[0..4].try_into().unwrap()), i32::from_le_bytes(h[4..8].try_into().unwrap()), i32::from_le_bytes(h[8..12].try_into().unwrap())];
@@ -290,8 +301,9 @@ pub fn load_snapshot(vol: &mut Volume, b: &[u8], expect_log: Option<(u64, u32)>)
             }
             k => return Err(KernelError::Io(format!("bricks.bin: brick kind {k}"))),
         };
-        vol.put_raw(k, Some(brick));
+        bricks.push((k, Some(brick)));
     }
+    vol.put_raw(bricks);
     for _ in 0..nr {
         let d = take(40)?;
         let f = |i: usize| f64::from_le_bytes(d[i * 8..i * 8 + 8].try_into().unwrap());

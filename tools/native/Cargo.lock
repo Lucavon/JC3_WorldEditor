@@ -179,6 +179,7 @@ dependencies = [
  "jc3-patch",
  "jc3-sculpt3d",
  "jc3-surface",
+ "jc3-texel",
  "rayon",
  "serde_json",
 ]
@@ -201,6 +202,7 @@ dependencies = [
  "jc3-core",
  "jc3-mesher",
  "jc3-surface",
+ "jc3-texel",
  "rayon",
  "serde_json",
 ]

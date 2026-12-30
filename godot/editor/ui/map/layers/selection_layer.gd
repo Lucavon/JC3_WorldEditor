@@ -12,6 +12,7 @@ func _init() -> void:
 func draw(map: MapView) -> void:
 	var sel := map.selection
 	map.handles.draw(map)
+	map.boxes.draw(map)
 	if sel.size() <= 1 or not map.gizmos.group_members().is_empty():  # SN: with several selected, the group ring (a lone ring only for one)
 		map.gizmos.draw(map)
 	if sel.size() > 1:

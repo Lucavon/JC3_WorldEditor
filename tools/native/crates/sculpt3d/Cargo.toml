@@ -16,6 +16,8 @@ rayon.workspace = true
 # the bake's LOD 9 mesher: the game's live preview meshes a patch with the same call as the build (build/s3d/board/b-k-eng-one-mesher.md)
 jc3-mesher = { path = "../mesher" }
 jc3-surface = { path = "../surface" }
+# the rock rule of sculpted faces, as the build's texels have it (s3d_ground_texels op 3)
+jc3-texel = { path = "../texel" }
 # float_roundtrip: the op log reads back the exact doubles it printed (game, editor and builder replay the same bricks)
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 

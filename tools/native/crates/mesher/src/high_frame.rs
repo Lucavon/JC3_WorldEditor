@@ -270,6 +270,12 @@ impl HighFrame {
         Some(HighFrame { nn, on, y, n })
     }
 
+    /// A number for the levels: another frame of the same patch has another one.
+    pub fn key(&self) -> u64 {
+        let on = (0..self.on.len()).filter(|&c| self.on[c]); // (the other columns' levels are the ground's)
+        memo::key_of([self.n as u64].into_iter().chain(on.flat_map(|c| [c as u64].into_iter().chain(self.y[c * self.n..(c + 1) * self.n].iter().map(|y| y.to_bits())))))
+    }
+
     /// The highest level the frame holds.
     pub fn top(&self) -> i64 {
         self.n as i64

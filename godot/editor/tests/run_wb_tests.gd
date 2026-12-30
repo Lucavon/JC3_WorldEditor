@@ -32,6 +32,8 @@ func _run() -> void:
 	await process_frame
 	test_install(s)
 	test_schema()
+	test_fit()
+	test_resize(s)
 	if not FileAccess.file_exists(ws.path_join("build/verify_n/work/heightmap/heightmap.npy")):
 		print("  skip: no build/verify_n (the ground checks need its heightmap)")
 	else:
@@ -102,6 +104,109 @@ func test_schema() -> void:
 	check(names.count("yaw") == 1 and names.find("yaw") == Schemas.props_of("prop").map(func(x: Dictionary) -> String: return x["name"]).find("yaw"),
 		"one yaw row, where the common one is")
 	check(Schemas.prop_def("prop", "yaw").get("type") == "float", "other kinds keep the float yaw")
+
+
+## A volcano island: a crater (bed 60 m, rim `rim` m wide at 160 m, a notch to 140 m in the east) on slopes down to the sea.
+static func volcano(p: Vector2, rim: float) -> float:
+	var r := Vector2(p.x, p.y * 1.4).length()
+	var top := 160.0 - 20.0 * exp(-pow(p.angle() / 0.2, 2.0))
+	if r < 100.0:
+		return HeightField.SEA + 60.0 + (top - 60.0) * pow(r / 100.0, 3.0)
+	return HeightField.SEA + top - maxf(r - 100.0 - rim, 0.0) * 1.5
+
+
+func test_fit() -> void:
+	print("fill a crater (WaterFit)")
+	for rim: float in [2.0, 80.0]:
+		var ground := func(p: Vector2) -> float: return volcano(p, rim)
+		var many := func(pts: PackedVector2Array) -> PackedFloat64Array:
+			var out := PackedFloat64Array()
+			for p in pts:
+				out.append(ground.call(p))
+			return out
+		var t0 := Time.get_ticks_msec()
+		var res := WaterFit.plan(many, Vector2(20, 10))
+		var ms := Time.get_ticks_msec() - t0
+		check(res["ok"] and absf(float(res["spill"]) - HeightField.SEA - 140.0) < 2.5, "rim %d m: it holds up to the notch (%.1f m)" % [roundi(rim), float(res.get("spill", 0)) - HeightField.SEA])
+		var high := WaterFit.plan(many, Vector2(20, 10), HeightField.SEA + 135.0)
+		check(high["ok"] and float(high["left"]) < 0.03, "at 135 m: %d boxes, %.1f %% uncovered (%d ms)" % [high["rects"].size(), 100.0 * float(high["left"]), ms])
+		check(high["rects"].size() == 1 if rim > 10.0 else high["rects"].size() in range(2, 16), "a wide rim takes one box, a thin one several")
+		var doc := Document.new()
+		doc.load_entity("layer", "lyr", "", {"name": "isl", "origin": [0, 0]})
+		var id := doc.add_entity("water_box", "lyr", {"name": "lake", "pos": [20.0, HeightField.SEA, 10.0], "yaw": 0, "size": [100, 100], "depth": 20})
+		res = WaterFit.fill(doc, id, many, Vector2(20, 10))
+		WaterFit.set_level(doc, WaterFit.lake_of(doc, id), HeightField.SEA + 135.0)
+		res = WaterFit.refit(doc, id, many)
+		var all := doc.ids_of_kind("water_box")
+		check(res["ok"] and all.size() == high["rects"].size() and WaterFit.lake_of(doc, id).size() == all.size(), "the project has that lake: %d joined boxes" % all.size())
+		var hangs := 0
+		var low := 0.0
+		for b: String in all:
+			low = maxf(low, float(WaterCheck.check(doc, b, ground)["low_share"]))
+			var r := WaterCheck.rect(doc, b)
+			for i in 40:
+				for j in 40:
+					var p := r.position + r.size * Vector2((i + 0.5) / 40.0, (j + 0.5) / 40.0)
+					hangs += int(ground.call(p) < HeightField.SEA + 135.0 and Vector2(p.x, p.y * 1.4).length() > 100.0)
+		check(low <= WaterCheck.RIM_LOW_SHARE and hangs == 0, "no box ends in mid-air (rim %.1f %%) and none hangs over the slope (%d)" % [100.0 * low, hangs])
+		var rim_low := INF
+		for b: String in all:
+			rim_low = minf(rim_low, float(WaterCheck.check(doc, b, ground)["lowest"]))
+		check(rim_low > HeightField.SEA + 125.0, "the lake's lowest rim is its shore, not the bed under a shared edge (%.1f m)" % (rim_low - HeightField.SEA))
+		WaterFit.set_level(doc, WaterFit.lake_of(doc, id), HeightField.SEA + 90.0)
+		res = WaterFit.refit(doc, id, many)
+		check(res["ok"] and doc.ids_of_kind("water_box").size() == res["rects"].size() and WaterCheck.rect(doc, id).size.x < 160.0, "lower water: a smaller lake (%s)" % WaterCheck.rect(doc, id).size)
+		WaterFit.set_level(doc, WaterFit.lake_of(doc, id), HeightField.SEA + 150.0)
+		res = WaterFit.refit(doc, id, many)
+		check(not res["ok"] and "holds up to" in WaterFit.describe(res), "over the rim: '%s'" % WaterFit.describe(res))
+	var slope := func(pts: PackedVector2Array) -> PackedFloat64Array:
+		var out := PackedFloat64Array()
+		for p in pts:
+			out.append(HeightField.SEA + 50.0 + p.x * 0.1)
+		return out
+	check(not WaterFit.plan(slope, Vector2.ZERO)["ok"], "a slope holds nothing")
+
+
+func test_resize(s: Dictionary) -> void:
+	print("resize by an edge or a corner")
+	var map: MapView = s["map"]
+	var doc: Document = map.doc
+	map.tools.reset()
+	for k: Array in [["water_box", 0.0], ["water_box", 90.0], ["pad", 30.0]]:
+		var id := doc.add_entity(k[0], s["lid"], {"name": "bx", "pos": [1500.0, HeightField.SEA + 100.0, 2700.0], "yaw": k[1], "size": [100.0, 60.0], "depth": 20.0})
+		map.selection.set_single(id)
+		var p := BoxShape.pose(doc, id)
+		var far := BoxShape.point(p, Vector2(-1, 0))
+		var from := map.world_to_screen(BoxShape.point(p, Vector2(1, 0)))
+		var to := from + map.world_to_screen(Document.rot(Vector2(25, 0), k[1])) - map.world_to_screen(Vector2.ZERO)
+		check(map.boxes.cursor(from) >= 0 and map.boxes.cursor(map.world_to_screen(p["centre"])) < 0, "%s %d°: the pointer shows the edge" % [k[0], k[1]])
+		drag(map, from, to)
+		var q := BoxShape.pose(doc, id)
+		check((q["size"] as Vector2).is_equal_approx(Vector2(125, 60)) and BoxShape.point(q, Vector2(-1, 0)).distance_to(far) < 0.02,
+			"the dragged edge moves, the other stays (%s)" % q["size"])
+		doc.undo(doc.scope_of(id))
+		check((BoxShape.pose(doc, id)["size"] as Vector2).is_equal_approx(Vector2(100, 60)), "one undo step")
+		from = map.world_to_screen(BoxShape.point(p, Vector2(1, 1)))
+		drag(map, from, from + map.world_to_screen(Document.rot(Vector2(-20, 10), k[1])) - map.world_to_screen(Vector2.ZERO))
+		check((BoxShape.pose(doc, id)["size"] as Vector2).is_equal_approx(Vector2(80, 70)), "a corner moves both sides (%s)" % BoxShape.pose(doc, id)["size"])
+		doc.remove_entity(id)
+
+
+func drag(map: MapView, from: Vector2, to: Vector2) -> void:
+	for k in 4:
+		var e: InputEvent
+		if k in [0, 3]:
+			var b := InputEventMouseButton.new()
+			b.button_index = MOUSE_BUTTON_LEFT
+			b.pressed = k == 0
+			b.position = from if k == 0 else to
+			e = b
+		else:
+			var m := InputEventMouseMotion.new()
+			m.position = from.lerp(to, k / 2.0)
+			m.button_mask = MOUSE_BUTTON_MASK_LEFT
+			e = m
+		map._gui_input(e)
 
 
 func test_geometry(s: Dictionary) -> void:

@@ -1,6 +1,6 @@
 {
  "label": "Water box (lake, pond)",
- "tooltip": "Inland water at any height: one CWaterBox in the project's global water location (vanilla: 23, all lakes). The game treats the box as flat water: its top is the surface (rendered, swimmable, boats float, bullets splash), anything inside it from the bottom up counts as that water. pos = the centre of the water surface (y = world height of the surface, sea level 1024). The box is axis-aligned in the engine whatever the rotation, so yaw is 0 / 90 / 180 / 270 (90 and 270 swap the sides). Dig the basin with the Sculpt brush; the map shows the box's outline and warns live where the rim ground is below the surface (the water ends in mid-air) or the box is buried, and the Inspector's Water and ground section sets the level from the map. Vegetation under the water is cleared.",
+ "tooltip": "Inland water at any height: one CWaterBox in the project's global water location (vanilla: 23, all lakes). The game treats the box as flat water: its top is the surface (rendered, swimmable, boats float, bullets splash), anything inside it from the bottom up counts as that water. pos = the centre of the water surface (y = world height of the surface, sea level 1024). The box is axis-aligned in the engine whatever the rotation, so yaw is 0 / 90 / 180 / 270 (90 and 270 swap the sides). Click into a hollow and the water fills it (a lake that is not a rectangle gets several boxes; boxes that touch at the same level are one lake). Dig the basin with the Sculpt brush; the map shows the box's outline and warns live where the rim ground is below the surface (the water ends in mid-air) or the box is buried, and the Inspector's Water and ground section sets the level from the map. Vegetation under the water is cleared.",
  "transform": ["pos", "yaw"],
  "props": [
   {
@@ -52,6 +52,15 @@
     100
    ],
    "tooltip": "From the surface down to the box bottom; make it reach below the lake bed (below the bottom a point is out of the water). Vanilla 1-274 m; many vanilla boxes are 213 m tall."
+  },
+  {
+   "name": "fit",
+   "type": "bool",
+   "label": "Follows its basin",
+   "default": false,
+   "readonly": true,
+   "advanced": true,
+   "tooltip": "On for water that was fitted to the hollow it lies in: its shape is made again when its level changes. Set by placing it in a hollow or by Fit to the basin; resizing it by hand turns it off. The build does not read it."
   }
  ]
 }

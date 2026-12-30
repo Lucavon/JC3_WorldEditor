@@ -59,7 +59,7 @@ static func _load() -> Dictionary:
 
 ## R3-f: can a prop of this model be a chaos object (the build gives it a damage controller)? 1 = yes: a vanilla copy of it can be
 ## destroyed (catalogue `dmg` > 0) or it is the model of a whole vanilla chaos object (chaos_types.json `model`: the build places that
-## object, its controllers included); 0 = no (rocks, walls, houses: objects_place refuses it); -1 = not known (no catalogue, one made
+## object, its controllers included); 0 = no (rocks, walls, houses: objects_place makes it a plain prop); -1 = not known (no catalogue, one made
 ## before `dmg`, a model it does not list). Same rule as the builder's pre-check (tools/editor/steps/props.py check).
 static func chaos_capable(model: String) -> int:
 	if _by_model == null:
@@ -67,8 +67,7 @@ static func chaos_capable(model: String) -> int:
 		for e: Dictionary in _load().get("models", []):
 			if e.has("dmg"):
 				_by_model[str(e["v"])] = int(e["dmg"])
-		var o: Dictionary = Schemas.prop_def("prop", "chaos")
-		for t: Dictionary in o.get("options", []) if o.get("options") is Array else []:
+		for t: Dictionary in chaos_options():
 			if str(t.get("model", "")) != "":
 				_by_model[str(t["model"])] = -2
 	var d: int = _by_model.get(model, -1)
@@ -95,6 +94,8 @@ static func entries(kind: String) -> Array:
 			return _load().get("models", [])
 		"building":
 			return house_units() + _load().get("building", [])
+		"chaos_object":
+			return chaos_objects()
 	var key: String = Placement.BROWSER_KEY.get(kind, "")
 	if key == "":
 		return []
@@ -111,6 +112,84 @@ static func entries(kind: String) -> Array:
 		out.append({"v": o["value"], "label": lab, "cat": v.get_base_dir() if v.find("/") >= 0 else "", "n": n, "kb": 0, "dlc": "",
 			"col": true})
 	return out
+
+
+## Chaos types that are not offered for placing: in the game they stand in a shaft, on open ground nothing shows.
+const BURIED := ["FOW_TRANSPONDER"]
+
+
+## The whole vanilla chaos objects (chaos_types.json rows with a `model`: base, debris, damage controllers and points as the game has them) as
+## entries that are placed directly; most used first.
+static func chaos_objects() -> Array:
+	var out: Array = []
+	for o: Dictionary in chaos_options():
+		if str(o.get("model", "")) == "" or o["value"] in BURIED:
+			continue
+		var c := {"type": o["value"], "amount": int(o.get("amount", 0)), "required": true}
+		out.append({"v": str(o["model"]), "label": str(o["label"]), "cat": str(o.get("group", "")), "n": int(o.get("vanilla_count", 0)), "kb": 0, "dlc": "", "col": true, "preview": "chaos:" + str(o["value"]),
+			"detail": "%d points, about %d m across" % [c["amount"], int(o.get("size_m", 0))], "words": " ".join(PackedStringArray(o.get("keywords", []))),
+			"props": {"asset": str(o["model"]), "chaos": c}})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["n"] > b["n"] or (a["n"] == b["n"] and a["label"] < b["label"]))
+	return out
+
+
+## The chaos_types.json row of the whole vanilla chaos object a prop is (its model is the one of its chaos type: the build places the whole
+## object); {} = a plain prop, or another model with chaos points.
+static func whole_chaos(props: Dictionary) -> Dictionary:
+	var c: Variant = props.get("chaos")
+	if not (c is Dictionary) or (c as Dictionary).is_empty():
+		return {}
+	var t := str((c as Dictionary).get("type", "FUEL_TANK"))
+	for o: Dictionary in chaos_options():
+		if str(o["value"]) == t and str(o.get("model", "")) != "" and str(o["model"]) == str(props.get("asset", "")):
+			return o
+	return {}
+
+
+## The preview key of what an entity with these props shows: the whole chaos object once its preview is made, else its model.
+static func shown_key(kind: String, props: Dictionary, asset: String) -> String:
+	if kind == "building":
+		return building_key(props)
+	var o := whole_chaos(props) if kind == "prop" else {}
+	if not o.is_empty() and preview_meta("chaos:" + str(o["value"])).get("bbox") is Array:
+		return "chaos:" + str(o["value"])
+	return preview_key(kind, {"v": asset}) if asset != "" else ""
+
+
+const HOUSE := "house:"  ## preview keys of buildings (model_previews.HOUSE)
+const SELECTION := ["source", "boxes", "match", "src_axis", "ground_y"]  ## what a building without a `unit` is copied by
+
+
+## The preview key of a placed building: its house library unit, the catalogue building with the same selection, or the selection itself (JSON).
+static func building_key(props: Dictionary) -> String:
+	if str(props.get("unit", "")) != "":
+		return HOUSE + str(props["unit"])
+	if str(props.get("source", "")) == "" or not SELECTION.all(func(k: String) -> bool: return props.has(k)):
+		return ""
+	var sel := _selection(props)
+	for e: Dictionary in _load().get("building", []):
+		if _selection(e.get("props", {})) == sel:
+			return HOUSE + str(e["v"])
+	return HOUSE + sel
+
+
+## A building's selection as one line of JSON, whole numbers written alike however they are stored (1 / 1.0).
+static func _selection(props: Dictionary) -> String:
+	var d := {}
+	for k: String in SELECTION:
+		d[k] = _floats(props.get(k))
+	return JSON.stringify(d)
+
+
+static func _floats(v: Variant) -> Variant:
+	if v is Array:
+		return (v as Array).map(_floats)
+	return float(v) if v is int else v
+
+
+static func chaos_options() -> Array:
+	var o: Variant = Schemas.prop_def("prop", "chaos").get("options", [])
+	return o if o is Array else []
 
 
 ## HL-7: the house library (build/house_lib/index.json, tools/re/house_lib.py) as building entries: preset {unit}, most common first.
@@ -142,11 +221,16 @@ static func house_units() -> Array:
 	return out
 
 
+## "<kind> <entry>": what a picked entry is called in the hint, the recent and the favourite models (all after the first space is the name).
+static func pick_label(kind: String, e: Dictionary) -> String:
+	return "%s %s" % [kind, e["label"]]
+
+
 ## Preset props for a chosen entry (+ "_"-prefixed hints Placement reads: _n, _col, _name).
 static func preset_of(kind: String, e: Dictionary) -> Dictionary:
-	if kind == "building":
+	if kind in ["building", "chaos_object"]:
 		var p: Dictionary = (e.get("props", {}) as Dictionary).duplicate(true)
-		p["_name"] = e["v"]
+		p["_name"] = e["v"] if kind == "building" else e["label"]
 		return p
 	var key: String = Placement.BROWSER_KEY.get(kind, "")
 	if key == "":
@@ -156,9 +240,10 @@ static func preset_of(kind: String, e: Dictionary) -> Dictionary:
 
 # --- previews (U2) --------------------------------------------------------------------------------
 ## Thumbnails / 3D previews made by tools/editor/model_previews.py under build/cache/previews/<md5(key)[:16]>.{png,json,glb}.
-## key: the model's .lod (prop / static / plant), "building:<name>", or the decal's texture path.
+## key: the model's .lod (prop / static / plant), "house:<name>" (building), "chaos:<type>", or the decal's texture path.
 
-const PREVIEW_KINDS := ["prop", "static", "building", "plant", "decal"]
+const NAMED := ["building", "chaos_object"]  ## kinds whose entries have a readable name (the others: a file name, pretty_name makes it one)
+const PREVIEW_KINDS := ["prop", "static", "building", "plant", "decal", "chaos_object"]
 
 static var _previews_dir := ""
 
@@ -182,10 +267,10 @@ static func preview_key(kind: String, e: Dictionary) -> String:
 	if not kind in PREVIEW_KINDS:
 		return ""
 	if str(e.get("preview", "")) != "":
-		return str(e["preview"])  # S3D-X: a project model's built path
+		return str(e["preview"])  # S3D-X: a project model's built path; a whole chaos object's key
 	var v := str(e.get("v", ""))
 	if kind == "building":
-		return "building:" + v
+		return HOUSE + v
 	if kind == "decal":
 		return v if v.get_extension().to_lower() in ["dds", "tga", "ddsc"] else ""
 	return v if v.ends_with(".lod") else ""
@@ -199,6 +284,13 @@ static func has_thumb(key: String) -> bool:
 	return key != "" and FileAccess.file_exists(preview_file(key, ".png"))
 
 
+const NO_MESH := ["fallback", "failed", "texture"]  ## preview statuses that never get a .glb
+
+
+static func has_mesh(key: String) -> bool:
+	return key != "" and FileAccess.file_exists(preview_file(key, ".glb"))
+
+
 ## The preview's meta ({} until it is made): status ok / partial / fallback / failed / texture, dims [x, y, z] m, tris, ...
 static func preview_meta(key: String) -> Dictionary:
 	var p := preview_file(key, ".json")
@@ -208,8 +300,8 @@ static func preview_meta(key: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-## Makes thumbnails for keys (blocking: call it from a thread). True when python ran.
-static func make_thumbs(keys: Array, jobs: int = 4) -> bool:
+## Makes thumbnails (mesh: and .glb models) for keys (blocking: call it from a thread). True when python ran.
+static func make_thumbs(keys: Array, jobs: int = 4, mesh := false) -> bool:
 	if keys.is_empty() or not FileAccess.file_exists(previews_script()):
 		return false
 	DirAccess.make_dir_recursive_absolute(previews_dir())
@@ -221,7 +313,7 @@ static func make_thumbs(keys: Array, jobs: int = 4) -> bool:
 	f.close()
 	var out: Array = []
 	var code := OS.execute(Paths.python(), [previews_script(), "thumbs", "--list", list, "--jobs", str(jobs if keys.size() > 6 else 1),
-		"--out", previews_dir()], out, true)
+		"--out", previews_dir()] + (["--glb"] if mesh else []), out, true)
 	DirAccess.remove_absolute(list)
 	if code != 0:
 		push_warning("model previews: thumbs failed (exit %d): %s" % [code, "".join(PackedStringArray(out)).right(300)])
@@ -267,6 +359,8 @@ static func categories(list: Array) -> Array:
 
 
 static func category_of(e: Dictionary) -> String:
+	if e.has("words"):
+		return str(e["cat"])  # a chaos object's size group ("Small (up to 500 points)"), not a folder
 	var parts := str(e.get("cat", "")).split("/", false)
 	return "/".join(parts.slice(0, mini(2, parts.size()))) if parts.size() > 0 else "(none)"
 
@@ -286,7 +380,7 @@ static func filter(list: Array, text: String, category: String = "", templates_o
 			continue
 		if hide_pieces and is_piece(e):
 			continue
-		var hay := (str(e.get("label", "")) + " " + str(e.get("v", "")) + " " + pretty_name(str(e.get("label", "")))).to_lower()
+		var hay := (str(e.get("label", "")) + " " + str(e.get("v", "")) + " " + pretty_name(str(e.get("label", ""))) + " " + str(e.get("words", ""))).to_lower()
 		var ok := true
 		for w in words:
 			if hay.find(w) < 0:

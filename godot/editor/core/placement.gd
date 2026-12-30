@@ -8,13 +8,18 @@ const CELL := 4096.0
 
 ## Palette sections: [title, [kinds]]. Point kinds are placed by a click; CURVE_KINDS / AREA_KINDS are drawn point by point.
 const SECTIONS := [
-	["Objects", ["prop", "static", "building", "plant", "light", "bridge", "prefab"]],  # B1c: bridge = two clicks (BridgeTool); the button shows once schema/kinds/bridge.json exists
+	["Objects", ["prop", "static", "building", "plant", "light", "bridge", "prefab", "chaos_object"]],  # B1c: bridge = two clicks (BridgeTool); the button shows once schema/kinds/bridge.json exists
 	["Scenery", ["decal", "effect", "speaker", "ao_volume", "occluder"]],
 	["Curves (draw)", ["road", "rail", "sea_lane", "river", "patrol_path", "air_spline"]],
 	["Areas", ["region", "province", "settlement", "water_box", "water_area", "audio_zone", "detail_zone", "pad"]],
 	["Gameplay / AI", ["restart_point", "traffic_zone", "road_obstacle", "traffic_rule", "landmark", "group"]],
 	["Population", ["parked_vehicle", "parking_lot", "people_spot", "cover_point", "poi"]],  # X1: spawn rules and cover (population_place.py); SP: parking_lot
 ]
+## Entries of the list that are no entity kind of their own: a ready-made form of `kind`, picked and placed like one (user, 2026-12-29: a chaos
+## object was only to be had by placing another prop and turning it into one, which left sandbags that no build could destroy).
+const ENTRIES := {
+	"chaos_object": {"kind": "prop", "label": "Chaos object", "what": "chaos object", "tooltip": "A fuel tank, radar, generator, statue ... whose destruction counts for the settlement it stands in. It comes whole, with the game's own points. "},
+}
 ## UI-6: search words of the kinds (the Assets search and F3 find "car park" -> Parking lot / Parked vehicle, "house" -> Building).
 const KEYWORDS := {
 	"prop": ["object", "crate", "barrel", "rock", "box", "model"], "static": ["wall", "fence", "ruin", "model"],
@@ -29,6 +34,7 @@ const KEYWORDS := {
 	"restart_point": ["spawn", "respawn", "checkpoint", "start"], "traffic_zone": ["cars", "traffic"], "road_obstacle": ["barrier", "block"],
 	"traffic_rule": ["traffic", "speed"], "landmark": ["name", "label", "sign"], "group": ["folder", "collection"], "prefab": ["template", "blueprint", "saved", "reuse", "copy"],
 	"parked_vehicle": ["car park", "car", "vehicle", "truck", "parked"], "parking_lot": ["car park", "parking", "cars"],
+	"chaos_object": ["destroy", "destructible", "explode", "fuel tank", "radar", "generator", "statue", "transformer", "liberate", "chaos points"],
 	"people_spot": ["npc", "civilians", "people", "crowd"], "cover_point": ["cover", "combat"], "poi": ["point of interest", "interest", "spot"],
 }
 const CURVE_KINDS := Curves.CURVE_KINDS
@@ -40,7 +46,7 @@ const CLOSABLE := ["road", "sea_lane"]
 const FILE_NAMED := ["building", "rail", "road", "sea_lane", "region", "traffic_rule"]
 ## The prop the model browser fills, per kind (prop/static: the model catalogue; building: catalogue selections; the rest:
 ## the schema's enum options, which carry the vanilla use counts).
-const BROWSER_KEY := {"prop": "asset", "static": "asset", "building": "source", "plant": "species", "decal": "texture",
+const BROWSER_KEY := {"prop": "asset", "static": "asset", "chaos_object": "asset", "building": "source", "plant": "species", "decal": "texture",
 	"effect": "effect", "speaker": "sound", "ao_volume": "preset"}
 const MAX_BORDER_EDGE := 200.0  # m: drawn region / province borders are filled in to this spacing (the tool refuses > 256)
 const RAIL_GRADE := 0.03  # max rail grade and lowest bed above sea (the island rail: r6_track.py path rail)
@@ -96,7 +102,21 @@ static func has_polygon_mode(kind: String) -> bool:
 
 
 static func kind_available(kind: String) -> bool:
-	return Schemas.kinds().has(kind)
+	return Schemas.kinds().has(kind_of(kind)) and (kind != "chaos_object" or not ModelCatalog.entries(kind).is_empty())
+
+
+## The entity kind an entry of the list places (itself, but for ENTRIES).
+static func kind_of(entry: String) -> String:
+	return str(ENTRIES[entry]["kind"]) if ENTRIES.has(entry) else entry
+
+
+## The entry's name and first tooltip sentence in the list, the Add menu and the search.
+static func entry_label(entry: String) -> String:
+	return str(ENTRIES[entry]["label"]) if ENTRIES.has(entry) else Schemas.kind_label(entry)
+
+
+static func entry_tooltip(entry: String) -> String:
+	return str(ENTRIES[entry]["tooltip"]) if ENTRIES.has(entry) else str(Schemas.kinds().get(entry, {}).get("tooltip", ""))
 
 
 # --- layers -------------------------------------------------------------------------------------
@@ -221,7 +241,7 @@ static func unique_name(doc: Document, layer: String, base: String) -> String:
 ## Name stem of a new entity: the model / preset's stem when the browser chose one, else the kind.
 static func name_base(kind: String, preset: Dictionary) -> String:
 	var key: String = BROWSER_KEY.get(kind, "")
-	if kind == "building" and preset.has("_name"):
+	if preset.has("_name"):
 		return ident(str(preset["_name"]))
 	if key != "" and preset.get(key) is String and preset[key] != "":
 		var stem: String = str(preset[key]).get_file()

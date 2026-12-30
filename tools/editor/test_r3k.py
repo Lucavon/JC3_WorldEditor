@@ -68,6 +68,47 @@ class WholeChaosObject(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
 
+class Posture(unittest.TestCase):
+    """2026-12-29: a chaos object whose lead model lies in the object (the fuel tank's is a pipe elbow turned by 90 degrees) lay on its side."""
+
+    def place(self, ctype, **kw):
+        import objects_place as op
+        lod = {o["value"]: o for o in json.load(open(OPTIONS, encoding="utf-8"))["options"]}[ctype]["model"]
+        with tempfile.TemporaryDirectory() as d:
+            json.dump({"name": "r3p", "folder": "locations/world_locations/jc3mod_r3p/", "index": "dlc/w901_scorpiongun/w901_scorpiongun_world.bin",
+                       "objects": [dict({"asset": lod, "pos": [100, 1100, 100], "yaw": 40, "with": "prefab", "chaos": {"type": ctype}}, **kw)]},
+                      open(os.path.join(d, "s.json"), "w"))
+            op.build(os.path.join(d, "s.json"), os.path.join(d, "o", "out"))
+            from asset_bundles import sarc_entries
+            from asset_names import aaf_decompress
+            b = aaf_decompress(open(os.path.join(d, "o", "out", "locations", "world_locations", "jc3mod_r3p", "r3p.nl"), "rb").read())
+        name, o, n = next(e for e in sarc_entries(b) if e[0].endswith(".blo") and e[1])
+        return op, rtpc.parse(b[o:o + n]).children
+
+    def mats(self, op, nodes, cls):
+        import numpy as np
+        ms = [np.frombuffer(c.get(op.WORLD), "<f4").reshape(4, 4).astype(float) for c in nodes if c.get(op.CLASS) == cls and c.get(op.WORLD)]
+        for M in ms:
+            M[:3, :3] /= np.linalg.norm(M[:3, :3], axis=1, keepdims=True)                             # (a decal's size is in its matrix)
+        return ms
+
+    def test_a_fuel_tank_stands_upright_on_the_ground(self):
+        op, nodes = self.place("FUEL_TANK", stand=True)
+        decals = self.mats(op, nodes, b"CStaticDecalObject")
+        self.assertTrue(decals and all(abs(M[:3, 1]).max() > 0.999 for M in decals))                # its scorch marks lie flat
+        self.assertLess(abs(sorted(M[3, 1] for M in decals)[len(decals) // 2] - 1100), 0.01)          # at the height it was placed at
+        up = [abs(M[:3, 1]).max() > 0.999 for M in self.mats(op, nodes, b"CRigidObject")]
+        self.assertGreater(sum(up) / len(up), 0.75)
+
+    def test_what_stood_upright_is_placed_as_before(self):
+        import objects_place as op
+        st = op.Store(op.DB)
+        opts = {o["value"]: o for o in json.load(open(OPTIONS, encoding="utf-8"))["options"]}
+        for t, turned in (("SPHERE_TANK", False), ("SATELLITE_DISH", False), ("BAV_DUMP_TRAILER", False), ("FUEL_TANK", True), ("DOPPLER_RADAR", True)):
+            tpl = op.chaos_template(st, opts[t]["model"], t)[2]                                       # (the trailer stood on a slope: level)
+            self.assertEqual(op.chaos_posture(tpl, op.chaos_nodes(tpl)) is not None, turned, t)
+
+
 class Presets(unittest.TestCase):
     def test_preset_models_are_in_a_vanilla_chaos_object_of_their_type(self):
         import objects_place as op

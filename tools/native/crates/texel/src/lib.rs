@@ -24,6 +24,7 @@ pub mod coast;
 pub mod kernel;
 pub mod npx;
 pub mod paint;
+pub mod rock;
 pub mod seamio;
 pub mod sites;
 pub mod waters;

@@ -14,6 +14,7 @@ var view_box: SubViewportContainer
 var viewport: SubViewport
 var camera: Camera3D
 var pivot: Node3D
+var ground: MeshInstance3D  ## under a building: hides what the game has below the ground (foundations, downpipes)
 var still: TextureRect
 var stack: Control
 var key := ""
@@ -65,6 +66,19 @@ func _init() -> void:
 	viewport.add_child(sun)
 	pivot = Node3D.new()
 	viewport.add_child(pivot)
+	ground = MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.0001
+	disc.cap_bottom = false  # seen from below, the foundations show
+	ground.mesh = disc
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.3, 0.32, 0.28)
+	gm.roughness = 1.0
+	ground.material_override = gm
+	ground.visible = false
+	viewport.add_child(ground)
 	camera = Camera3D.new()
 	camera.fov = 35.0
 	camera.current = true
@@ -115,7 +129,7 @@ func show_entry(p_key: String, label: String, children: bool = false) -> void:
 	_update_info()
 	var glb := ModelCatalog.preview_file(key, ".glb")
 	var st := str(meta.get("status", ""))
-	var need_glb := not FileAccess.file_exists(glb) and not st in ["fallback", "failed", "texture"]
+	var need_glb := not FileAccess.file_exists(glb) and not st in ModelCatalog.NO_MESH
 	var need_children := children and int(meta.get("children_v", 0)) != CHILDREN_V and st != "failed"
 	if FileAccess.file_exists(glb):
 		_load_glb(glb)
@@ -239,6 +253,8 @@ func _load_glb(path: String) -> void:
 		aabb = _aabb_of(_model)
 	_centre = aabb.get_center()
 	radius = maxf(aabb.size.length() * 0.5, 0.05)
+	ground.visible = key.begins_with(ModelCatalog.HOUSE)
+	ground.scale = Vector3.ONE * radius * 4.0
 	_place_camera()
 	still.visible = false
 	_update_info()

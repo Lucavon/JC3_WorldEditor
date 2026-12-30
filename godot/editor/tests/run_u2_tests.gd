@@ -66,7 +66,20 @@ func test_keys() -> void:
 	check(ModelCatalog.preview_key("prop", {"v": SANDBAG}) == SANDBAG, "prop: key = the .lod")
 	check(ModelCatalog.preview_key("static", {"v": SANDBAG}) == SANDBAG, "static: key = the .lod")
 	check(ModelCatalog.preview_key("plant", {"v": BUSH}) == BUSH, "plant: key = the species .lod")
-	check(ModelCatalog.preview_key("building", {"v": "ridge_house"}) == "building:ridge_house", "building: building:<name>")
+	check(ModelCatalog.preview_key("building", {"v": "ridge_house"}) == "house:ridge_house", "building: house:<name>")
+	check(ModelCatalog.shown_key("building", {"unit": "u_1"}, "") == "house:u_1", "a placed house shows its library unit")
+	check(ModelCatalog.shown_key("building", {"name": "x"}, "") == "", "a building without unit or selection shows no model")
+	var sel := {"source": "locations/a/b", "boxes": [[1, 2, 3, 4]], "match": "^x_", "src_axis": [[0, 0], [1.0, 0.0]], "ground_y": 12}
+	var own := ModelCatalog.shown_key("building", sel, "")
+	check(own.begins_with("house:{") and not own.contains("\n") and JSON.parse_string(own.trim_prefix("house:")) is Dictionary,
+		"a selection of its own is its own key (one line of JSON)")
+	for e: Dictionary in ModelCatalog.entries("building"):
+		if e["v"] == "ridge_house":
+			var p: Dictionary = (e["props"] as Dictionary).duplicate(true)
+			p["ground_y"] = float(p["ground_y"])
+			p["src_axis"] = [[0, 0], [1, 0]]  # a saved project may hold whole numbers as 0 or 0.0
+			p["margin"] = 9.0
+			check(ModelCatalog.shown_key("building", p, "") == "house:ridge_house", "a catalogue selection shows the catalogue's model")
 	check(ModelCatalog.preview_key("decal", {"v": "a/b_dif.dds"}) == "a/b_dif.dds", "decal: the texture")
 	check(ModelCatalog.preview_key("effect", {"v": "x.effc"}) == "" and ModelCatalog.preview_key("speaker", {"v": "x"}) == "",
 		"effect / speaker: no preview")
@@ -146,7 +159,7 @@ func test_cached_kinds() -> void:
 		check(n > 0 and icons == n, "%s: the first %d entries have thumbnails (%d)" % [kind, n, icons])
 	b.show_kind("effect")
 	check(b.list.item_count > 0 and b.list.get_item_icon(0) == null, "effect: no icons")
-	var m := ModelCatalog.preview_meta("building:ridge_house")
+	var m := ModelCatalog.preview_meta("house:ridge_house")
 	check(str(m.get("status", "")) == "ok" and int(m.get("instances", 0)) > 0, "building preview: ok, %d pieces" % int(m.get("instances", 0)))
 	b.queue_free()
 	await process_frame
@@ -226,11 +239,9 @@ func test_footprints() -> void:
 	check(absf(ext0.size.x - ext90.size.y) < 0.01 and absf(ext0.size.y - ext90.size.x) < 0.01, "yaw 90 swaps width and depth")
 	check(w90[5].y < w90[4].y - 0.1, "facing tick: local +X turned to -Z (north) by yaw 90")
 	check(Footprint.world_points("models/none.lod", Vector2.ZERO, 0.0).is_empty(), "no meta, no footprint")
-	var doc := JC3ProjLoader.new().load_project(JC3ProjLoader.new().default_path())
-	var id := ""
-	for k: String in doc.entities:
-		if doc.get_entity(k).kind == "prop" and str(doc.get_prop(k, "asset")) == rock:
-			id = k
+	var doc := Document.new()
+	var id := "ent_rock"
+	doc.load_entity("prop", id, "", {"name": "rock", "pos": [300.0, 0.0, -200.0], "yaw": 30.0, "asset": rock})
 	var map := MapView.new()
 	map.size = Vector2(1000, 800)
 	root.add_child(map)

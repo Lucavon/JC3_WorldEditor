@@ -79,6 +79,15 @@ pub fn ground_sampler<'a>(vol: &'a Volume, flat: &'a mut [f32; 4]) -> Result<Hei
     })
 }
 
+/// Would `patch_preview` make the mesh of the LOD 9 patch with origin (ox, oz) again that it made last, with the same options? Only a volume that keeps its searches
+/// knows (`Volume::keep_searches`); false = no, or it cannot tell.
+pub fn patch_same(vol: &Volume, ox: f64, oz: f64) -> Result<bool, KernelError> {
+    let mut flat = [0f32; 4];
+    let h = ground_sampler(vol, &mut flat)?;
+    vol.ready_searches();
+    Ok(vol.run(|| jc3_mesher::sculpt::same_as_made(&h, vol, ox, oz)))
+}
+
 /// Mesh LOD `lod` patch (px, pz) with origin (ox, oz) (world metres) over the volume. The ground must be a grid stored north up (the
 /// builder's heightmaps; what `s3d_ground_grid` gets from the game) or flat; a callback ground has no grid to mesh from.
 pub fn patch_preview(vol: &Volume, lod: u8, px: i32, pz: i32, ox: f64, oz: f64, o: &PreviewOpts) -> Result<PreviewMesh, KernelError> {

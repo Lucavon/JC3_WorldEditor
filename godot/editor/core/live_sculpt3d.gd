@@ -9,7 +9,7 @@ extends Node
 ##                   (GameKeys), the game never undoes by itself.
 ##   editor -> game  `s3d mode on|off`, `s3d set tool=.. radius=.. strength=.. falloff=..` (streamed, latest wins), `s3d load PATH` (REPLACE
 ##                   the volume by the replay of the jsonl: connect, a refused undo), `s3d apply PATH` (APPEND records: a redo, a clear),
-##                   `s3d undo N` (the newest stroke, number N). The jsonl files go to the user-data folder and are deleted on the reply.
+##                   `s3d undo N` (the newest stroke, number N), `s3d roads PATH` (the strokes the build makes for the roads). The jsonl files go to the user-data folder and are deleted on the reply.
 ##   both ways       `paint` events and `s3d paint ...` lines: the game's Paint tool (GamePaint, `paint` below)
 ## This node is the only sender of `s3d ...` lines and the only receiver of `s3d` events. It creates no UI: GameSculpt3d (ui/play) shows it.
 
@@ -65,6 +65,8 @@ var out_dir := ""  ## where the jsonl files for the game go (default: <user data
 var ground_error := ""  ## why the game has no ground to sculpt on ("" = it has one or none was needed yet)
 var ground_sent := 0  ## `s3d ground` lines sent (tests, chip)
 var mesh_mode := ""  ## the build's terrain mesh mode from the last preview.json ("uniform" / "adaptive" / "" = not known: the older `s3d ground` path)
+var _roads := ""  # the roads' strokes the game has (road_strokes)
+var _no_roads := false  # its mod has no `s3d roads`
 var _ground_cache: Dictionary = {}  # Sculpt3dGround.cache_key -> the `s3d ground` line
 var _ground_thread: Thread
 var _serial := 0
@@ -533,7 +535,7 @@ func baked_in_install(text: String) -> bool:
 		return false
 	var bdir := str(ctx.project.get("build", "")).replace("\\", "/")
 	var copy := bdir.path_join("work/terrain/sculpt3d.jsonl")
-	if bdir == "" or not FileAccess.file_exists(copy) or own_strokes(FileAccess.get_file_as_string(copy)) != text:
+	if bdir == "" or not FileAccess.file_exists(copy) or split_log(FileAccess.get_file_as_string(copy))[0] != text:
 		return false
 	var copy_t := FileAccess.get_modified_time(copy)
 	var mods := mods_dir if mods_dir != "" else Paths.game_dir().path_join("special-mods")
@@ -552,14 +554,44 @@ func baked_in_install(text: String) -> bool:
 	return false
 
 
-## The lines of a build's copy of the log that are the project's own strokes.
-static func own_strokes(text: String) -> String:
-	var out := PackedStringArray()
+## The lines of a build's copy of the log: [the project's own strokes, those the build made for the roads].
+static func split_log(text: String) -> PackedStringArray:
+	var own := PackedStringArray()
+	var roads := PackedStringArray()
 	for line in text.split("\n", false):
 		var rec = JSON.parse_string(line) if '"road"' in line else null
-		if not (rec is Dictionary and rec.has("road")):
-			out.append(line)
-	return "" if out.is_empty() else "\n".join(out) + "\n"
+		if rec is Dictionary and rec.has("road"):
+			roads.append(line + "\n")
+		else:
+			own.append(line + "\n")
+	return PackedStringArray(["".join(own), "".join(roads)])
+
+
+# --- the roads' ground -----------------------------------------------------------------------
+
+## The strokes the build makes for the roads (the tunnels it bores, the beds that plane a strip into sculpted rock) are none of the project's, and without them the game's own meshes
+## would fill a tunnel and leave a road lying in the air or under the rock. The files of a new build are made with that build's strokes; LiveBake says when the live roads need others.
+func _send_build_roads() -> void:
+	var copy := str(ctx.project.get("build", "")).path_join("work/terrain/sculpt3d.jsonl") if ctx != null else ""
+	_roads = split_log(FileAccess.get_file_as_string(copy))[1] if FileAccess.file_exists(copy) else ""
+	var path := _write_text(_roads)
+	link.request("s3d roads --load %s" % path, func(r: Dictionary) -> void:
+		_drop(path)
+		_no_roads = not bool(r.get("ok", false)) and GameLink.is_unknown_command(str(r.get("error", ""))), 60000)
+
+
+## LiveBake: the strokes the roads need as they are live now (a jsonl). `done`(true) = the game got them and meshed the patches they change.
+func show_roads(path: String, done: Callable) -> void:
+	var text := split_log(FileAccess.get_file_as_string(path))[1]
+	if text == _roads or _no_roads or not connected() or old_mod or off_by_game != "":
+		done.call(false)
+		return
+	_roads = text
+	link.request("s3d roads %s" % path, func(r: Dictionary) -> void:
+		if not bool(r.get("ok", false)):
+			_roads = "?"  # (sent again with the next cycle)
+			SessionLog.trace("terrain", "the roads' strokes: the game did not take them (%s)" % str(r.get("error", "?")).left(200))
+		done.call(bool(r.get("ok", false)) and not bool(r.get("queued", false))), 60000)
 
 
 func _on_link_state(st: String) -> void:
@@ -609,6 +641,7 @@ func _begin_sync() -> void:
 ## come from the build's own tool (Sculpt3dGround runs `terrain_sculpt3d.py ground` on a thread), once per build; no build yet = no ground, and the state line says so. `next` runs after.
 func _send_ground(next: Callable) -> void:
 	ground_error = ""
+	_send_build_roads()
 	var lid := _ground_layer()
 	var bdir := str(ctx.project.get("build", "")) if ctx != null else ""
 	var psrc := Sculpt3dGround.source_of(bdir) if lid != "" else ""
@@ -762,11 +795,15 @@ func _dir() -> String:
 
 
 func _write_file(recs: Array) -> String:
+	return _write_text(Sculpt3dStore.text_of(recs))
+
+
+func _write_text(text: String) -> String:
 	_serial += 1
 	var p := _dir().path_join("s3d_%d.jsonl" % _serial)
 	var f := FileAccess.open(p, FileAccess.WRITE)
 	if f != null:
-		f.store_string(Sculpt3dStore.text_of(recs))
+		f.store_string(text)
 		f.close()
 	return p
 

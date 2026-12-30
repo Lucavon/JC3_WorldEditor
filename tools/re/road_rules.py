@@ -38,6 +38,7 @@ MIN_DRIVE = 3.0          # m: narrowest drivable flat strip
 CLEAR_MARGIN = 1.0       # m: trees / baked plants are cleared at least this far past the mesh edge
 MAT_VEG_MAX = 0.25       # share of vegetation-spawning material weight tolerated under the mesh (not at its edge band)
 EDGE_BAND = 1.0          # m: the mesh's outer band is not tested for material (the material edge ramp and the sheet's soft edge)
+UNDER_ROCK = 3.0         # m before sculpted rock over a road where VEG stops looking (an LOD 9 texel is 2.67 m)
 JUNCTION_R = 4.0         # m (+ twice the half width): round a junction the meshes overlap and the corridors are one union
 QUIET_VEG = {"asphalt_01"}   # vegetation sets of asphalt materials (vanilla roads carry them)
 
@@ -477,6 +478,8 @@ def check_network(hm, sites, cvs, nets, classes, spans=None, material=None, only
             if e and spans is not None:     # the strip / clearing is the road's own: the whole line
                 spans.append({"road": name, "rule": "VEG", "runs": runs(D, np.ones(len(D), bool))})
             if mat is not None:
+                if cv.get("caves") or cv.get("arches"):
+                    keep = keep & ~T.under_rock(cv, D, UNDER_ROCK)      # (the strip ends flat at the mouth, one texel; nothing grows under the rock)
                 e = mat.check(cv, D, name, keep)
                 own += e
                 errors += e

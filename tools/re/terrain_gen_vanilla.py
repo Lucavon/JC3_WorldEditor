@@ -812,7 +812,14 @@ def edit_patch(lod, px, pz, E, out_dir, cache=None):
     return dst, st
 
 
-BARE = 1009          # S3D: the material under rock and on the sculpt's own faces (terrain_gen's bed / pad: bare ground)
+BARE = 1009          # S3D: the material of a texel the old surface has none for (terrain_gen's bed / pad: bare ground)
+
+
+def fill_rock(mat):
+    """The rock of a sculpt on this patch (terrain_gen.rock_rule): of the kind the patch has most of, the mountain's where it has none. mat: its duplex words."""
+    ids, n = np.unique((mat >> 4) & 1023, return_counts=True)
+    seen = [(int(m), int(k)) for m, k in zip(ids, n) if terrain_gen.is_rock(int(m))]
+    return terrain_gen.rock_rule([*seen, *((m, 0) for m in terrain_gen.ROCK_FAMILIES[""])])
 
 
 def _tex(t, key):
@@ -869,7 +876,7 @@ def sculpt_fill(tp, phys, E, px, pz):
         "baked": np.frombuffer(_tex(tp["BakedDetailedDisplacementTexture"], "Data"), "<u2"),
         "indir": ind, "indir_w": ind_t["Width"], "indir_h": ind_t["Height"], "indir_new": new_ind,
         "mat_xz": np.stack([pp[:, 0] + ox, pp[:, 2] + oz], -1).ravel(), "mat_word": mat.ravel()[lin].astype(np.uint32),
-        "bare": 0xd | BARE << 4 | 6 << 14 | 1023 << 17, "grey": 127 | 127 << 8 | 127 << 16 | 255 << 24,
+        "bare": 0xd | BARE << 4 | 6 << 14 | 1023 << 17, "grey": 127 | 127 << 8 | 127 << 16 | 255 << 24, "rule": np.array(fill_rock(mat), np.int64).ravel(),
         # the displaced surface texel by texel (the band's 3-D ground in the kernel: a cliff stays a cliff)
         "surf_st": np.stack([e["i"], e["j"]], -1).astype(np.int32).ravel(), "surf_p": pts.astype(np.float64).ravel(), "surf_t": e["t"].astype(np.uint32),
     }

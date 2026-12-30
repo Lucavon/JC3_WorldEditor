@@ -68,6 +68,10 @@ impl Volume {
 
 impl Solid for Volume {
     fn dist(&self, p: V3, g: &dyn Ground) -> f64 {
+        // (samples a voxel around `p` in bricks: then a brick column stands within one voxel)
+        if let Some(d) = self.field_held(p) {
+            return d;
+        }
         if self.near_column(p[0], p[2]).is_some() {
             return self.field(p);
         }
@@ -113,6 +117,28 @@ impl Solid for Volume {
     fn bottom(&self, x: f64, z: f64) -> Option<f64> {
         let bw = self.bw();
         self.near_column(x, z)?.filter_map(|l| l.iter().next()).min().map(|&lo| lo as f64 * bw)
+    }
+
+    fn air(&self, x: f64, y: f64, z: f64, top: f64) -> f64 {
+        if self.near_column(x, z).is_none() {
+            return y;
+        }
+        // the field is trilinear, so it is air wherever all four lattice columns around (x, z) are, up to the last height index before the first rock
+        let at = |c: f64| (c / self.vs).floor() as i32;
+        let (i, j, k) = (at(x), at(y), at(z));
+        let mut to = at(top) + 1;
+        for (di, dk) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            to = self.first_rock(i + di, k + dk, j, to) - 1;
+            if to <= j {
+                return y;
+            }
+        }
+        to as f64 * self.vs
+    }
+
+    fn coarse_key(&self, x0: f64, z0: f64, x1: f64, z1: f64) -> u64 {
+        let near = self.opt.iter().filter(|r| r.c[0] + r.r >= x0 && r.c[0] - r.r <= x1 && r.c[2] + r.r >= z0 && r.c[2] - r.r <= z1);
+        jc3_core::memo::key_of(near.flat_map(|r| [r.c[0], r.c[1], r.c[2], r.r, r.tol].map(f64::to_bits)))
     }
 
     /// The largest tolerance of the optimize regions (the Optimize tool's spheres, restored by a replay too) that hold `p`; None outside them

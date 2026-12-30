@@ -13,6 +13,20 @@ extends SceneTree
 ## Run (from workspace/godot/editor):  ..\Godot_v4.8-stable_win64_console.exe --headless --path . -s res://tests/run_rl5_tests.gd
 
 const LT4 = preload("res://tests/run_lt4_tests.gd")
+
+
+## A live bake that only counts what it is asked for.
+class CountingBake:
+	extends LiveBake
+	var wants := 0
+
+	func want() -> void:
+		wants += 1
+
+	func busy() -> bool:
+		return wants > 0
+
+
 const TOKEN := "rl5-token"
 const S := "layer:ent_island"
 
@@ -40,6 +54,7 @@ var w_material := false  # `material_pending` in every roads reply
 var w_graph = null  # `graph` in every roads reply: "reload" | "settle" | null
 var w_material_fail := false
 var w_material_skipped := ""
+var w_beds := false  # the floor of a road in a tunnel moved, and nothing else of the ground
 var w_graph_settle := ""
 var w_graph_fail := false
 var rl_graph_probe := {"ok": false, "error": "usage: rl graph PATH (a roadgraphc file) | rl set PATH | rl status [OID ...]"}
@@ -278,6 +293,7 @@ func reset_stub() -> void:
 	w_graph = null
 	w_material_fail = false
 	w_material_skipped = ""
+	w_beds = false
 	w_graph_settle = ""
 	w_graph_fail = false
 	rl_graph_probe = {"ok": false, "error": "usage: rl graph PATH (a roadgraphc file) | rl set PATH | rl status [OID ...]"}
@@ -375,7 +391,8 @@ func _worker(req: Dictionary) -> Dictionary:
 		g.store_string("LTP1")
 		g.close()
 		rep["objects"] = w_objects
-		rep["payloads"] = [{"x": 8, "z": 40, "path": lp, "ms": 20.0}]
+		rep["payloads"] = [] if w_beds else [{"x": 8, "z": 40, "path": lp, "ms": 20.0}]
+		rep["beds"] = w_beds
 		rep["issues"] = [{"severity": "error", "rule": "FLAT", "kind": "road", "entity": "ra", "name": "A", "msg": "A is not flat there", "pos": [50.0, 0.0],
 			"runs": [[[40.0, 0.0], [60.0, 0.0]]], "segments": [0], "nodes": [1], "also": false}]
 	return rep
@@ -1651,6 +1668,26 @@ func test_lag() -> void:
 	rl_graph_set = {}
 	await edit_a(49.0)
 	check(lr.graph_why == "" and lr.plan_args().size() == 2, "and a good answer after it is")
+
+	print("  a road in a tunnel moves: only its floor changes, which the finished patches bring")
+	w_graph = null
+	w_material = true
+	lt.settle_pending = false
+	lt.bake = CountingBake.new()
+	w_beds = true
+	w_material_skipped = "unchanged"
+	await edit_a(49.5)
+	check((lt.bake as CountingBake).wants == 1, "they are asked for, once: %d" % (lt.bake as CountingBake).wants)
+	check(lt.settle_pending, "the settle is pending for it")
+	check(lt.chip_text() == "Live terrain: ground follows...", "the chip does not say no change, after the material round either: " + lt.chip_text())
+	(lt.bake as CountingBake).wants = 0
+	check(lt.chip_text() == "Live terrain: ground on", "they are there: " + lt.chip_text())
+	w_beds = false
+	lt.settle_pending = false
+	w_material = false
+	await edit_a(49.7)
+	check((lt.bake as CountingBake).wants == 1 and lt.settle_pending, "a road that moves the island's ground: as before")
+	lt.bake = null
 
 	print("  the material cannot be made, is refused, or the worker breaks")
 	w_material = true

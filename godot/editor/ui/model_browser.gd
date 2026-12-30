@@ -28,6 +28,7 @@ const VEHICLE_WORDS := ["car", "cars", "vehicle", "truck", "jeep", "bus", "van",
 const VEHICLE_NOTE := ("Vehicles are not props (the search finds wrecks and parts). Parked cars: Add > Parking lot. To test-drive: " +
 	"right-click a road > Drive here (with the game running).")
 const SEARCH_DEBOUNCE_S := 0.2  ## MB2: the list is rebuilt once typing pauses (rebuilding per key dropped typed characters)
+const CHAOS_NOTE := "The game's own chaos objects, whole: they explode and give their points. Place them inside a settlement's border."
 const BUILDING_NOTE := "Vanilla houses and churches, each cut out of its location with its walls, roof and yard. Single building parts: Static model."
 
 var kind := ""
@@ -162,12 +163,12 @@ func show_kind(p_kind: String) -> void:
 	if p_kind != kind:
 		search.text = ""  # a search for one kind's models means nothing for another's
 	kind = p_kind
-	title.text = "%s: pick a model" % Schemas.short_label(kind)
-	title.tooltip_text = "%s: pick a model or preset, then click the map" % Schemas.kind_label(kind)
+	title.text = "%s: pick a model" % AssetsPanel.short_label(kind)
+	title.tooltip_text = "%s: pick a model or preset, then click the map" % Placement.entry_label(kind)
 	templates_only.visible = kind == "prop"
 	base_only.visible = kind in ["prop", "static"]
 	pieces.visible = kind in ["prop", "static"]
-	note.text = BUILDING_NOTE if kind == "building" else ""
+	note.text = str({"building": BUILDING_NOTE, "chaos_object": CHAOS_NOTE}.get(kind, ""))
 	note.visible = note.text != ""
 	_entries = ModelCatalog.project_entries(kind, str(project_dir.call()) if project_dir.is_valid() else "") + ModelCatalog.entries(kind)
 	refresh_recent()
@@ -203,14 +204,14 @@ func refresh() -> void:
 			info.append("hull")
 		var lab := str(e["label"])
 		# readable name first, the file name as secondary text (buildings already have readable labels)
-		var nice := lab if kind == "building" else ModelCatalog.pretty_name(lab)
+		var nice := lab if kind in ModelCatalog.NAMED else ModelCatalog.pretty_name(lab)
 		var text := nice
-		if not grid and kind != "building":
+		if not grid and not kind in ModelCatalog.NAMED:
 			text = "%s   (%s)" % [nice, ", ".join(PackedStringArray([lab]) + info)]
 		var i := list.add_item(text)
 		var tip := PackedStringArray([nice, str(e.get("v", ""))])
-		if kind == "building":
-			tip.append(str(e.get("cat", "")))
+		if kind in ModelCatalog.NAMED:
+			tip.append(str(e.get("detail", e.get("cat", ""))))
 		elif not info.is_empty():
 			tip.append(", ".join(info))
 		list.set_item_tooltip(i, "\n".join(tip))
@@ -262,7 +263,7 @@ func refresh_recent() -> void:
 		var lab := str(r.get("label", ""))
 		var b := Button.new()
 		var stem := lab.substr(lab.find(" ") + 1) if lab.find(" ") >= 0 else lab
-		b.text = ModelCatalog.pretty_name(stem.get_file().get_basename()) if kind != "building" else stem
+		b.text = ModelCatalog.pretty_name(stem.get_file().get_basename()) if not kind in ModelCatalog.NAMED else stem
 		b.tooltip_text = lab
 		b.clip_text = true
 		b.custom_minimum_size.x = 60
@@ -288,11 +289,11 @@ func _on_item(i: int) -> void:
 		return
 	var e: Dictionary = _shown[i]
 	var lab := str(e["label"])
-	preview.show_entry(ModelCatalog.preview_key(kind, e), lab if kind == "building" else "%s   %s" % [ModelCatalog.pretty_name(lab), lab],
-		kind == "prop" and int(e.get("n", 0)) > 0)
+	preview.show_entry(ModelCatalog.preview_key(kind, e), "%s   %s" % [lab, e["detail"]] if e.has("detail") else lab if kind == "building" else "%s   %s" % [ModelCatalog.pretty_name(lab), lab],
+		kind in ["prop", "chaos_object"] and int(e.get("n", 0)) > 0)
 	if preview.visible and window == null:
 		reveal(preview)
-	var lab2 := "%s %s" % [kind, e["label"]]
+	var lab2 := ModelCatalog.pick_label(kind, e)
 	remember(kind, ModelCatalog.preset_of(kind, e), lab2)
 	chosen.emit(kind, ModelCatalog.preset_of(kind, e), lab2)
 

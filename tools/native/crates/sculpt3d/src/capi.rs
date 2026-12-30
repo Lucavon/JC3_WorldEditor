@@ -224,7 +224,7 @@ pub unsafe extern "C" fn s3d_ground_callback(v: *mut Volume, f: Option<HeightsFn
         let f = f.ok_or_else(|| bad("callback: null"))?;
         v.ground = Ground::Callback { f, user };
         v.ground_key = key;
-        v.new_ground();
+        v.new_ground(None);
         Ok(())
     })
 }
@@ -235,7 +235,7 @@ pub unsafe extern "C" fn s3d_ground_flat(v: *mut Volume, h: f64, key: u64) -> i3
         let v = obj(v, "volume")?;
         v.ground = Ground::Flat(h);
         v.ground_key = key;
-        v.new_ground();
+        v.new_ground(None);
         Ok(())
     })
 }
@@ -296,18 +296,16 @@ pub unsafe extern "C" fn s3d_stroke_dabs(v: *mut Volume, n: u64, d: *const S3dDa
     })
 }
 
-/// End the stroke. Its op-log line (UTF-8, no newline, NUL-terminated if it fits) goes to `json` (may be NULL) and its
+/// End the stroke. One that changed nothing is none: no undo step, an empty line (`s3d_last_stroke_json` has it all the same). Else its op-log line (UTF-8, no newline, NUL-terminated if it fits) goes to `json` (may be NULL) and its
 /// length to `*len` (may be NULL); a buffer too small gets nothing (call again is not possible: use `s3d_last_stroke_json`).
 #[no_mangle]
 pub unsafe extern "C" fn s3d_stroke_end(v: *mut Volume, json: *mut c_char, cap: usize, len: *mut usize) -> i32 {
     guard(|| {
         let v = obj(v, "volume")?;
-        let line = match v.end_stroke() {
-            Some((b, dabs)) => io::stroke_json(v.vs, &b, &dabs),
-            None => String::new(),
-        };
-        LAST_STROKE.with(|s| *s.borrow_mut() = line.clone());
-        write_str(&line, json, cap, len);
+        let was = v.pushed;
+        let line = v.end_stroke().map_or(String::new(), |(b, dabs)| io::stroke_json(v.vs, &b, &dabs));
+        write_str(if v.pushed > was { &line } else { "" }, json, cap, len);
+        LAST_STROKE.with(|s| *s.borrow_mut() = line);
         Ok(())
     })
 }
@@ -326,7 +324,7 @@ unsafe fn write_str(s: &str, buf: *mut c_char, cap: usize, len: *mut usize) {
     }
 }
 
-/// The op-log line of the last stroke this thread ended.
+/// The op-log line of the last stroke this thread ended, whether it changed something or not.
 #[no_mangle]
 pub unsafe extern "C" fn s3d_last_stroke_json(json: *mut c_char, cap: usize, len: *mut usize) -> i32 {
     guard(|| {
@@ -355,6 +353,18 @@ pub unsafe extern "C" fn s3d_replay(v: *mut Volume, text: *const c_char, strokes
             *strokes = n;
         }
         Ok(())
+    })
+}
+
+/// The roads' beds that lie over the strokes from now on, in place of the last ones: an op log (text) of tunnel strokes, "" or null = none. Every stroke, undo
+/// and redo ends up under them, as in the build, which lays them last; they are no strokes (no undo, not in a snapshot), and `s3d_clear` drops them. The field is the
+/// one a replay of the strokes' log and then of this one gives, bit for bit. `s3d_changed_chunks` names what it changed. Refused: any other tool, another voxel size
+/// (the last beds stay).
+#[no_mangle]
+pub unsafe extern "C" fn s3d_beds(v: *mut Volume, text: *const c_char) -> i32 {
+    guard(|| {
+        let v = obj(v, "volume")?;
+        v.set_beds(if text.is_null() { "" } else { cstr(text, "text")? })
     })
 }
 
@@ -483,7 +493,7 @@ pub unsafe extern "C" fn s3d_raycast(v: *mut Volume, o: *const f64, dir: *const 
 /// Sphere-trace (steps of 0.9·|d|, at least half a voxel, at most 4 m), then bisect the crossing.
 pub fn raycast(v: &Volume, o: V3, d: V3, max_dist: f64) -> Option<(V3, V3)> {
     if v.stroke.as_ref().is_some_and(|s| s.brush.on_old_surface()) {
-        let f = |p: V3| v.field_before(p);
+        let f = |p: V3| v.field_seen_before(p);
         let e = 0.5 * v.vs;
         march(v.vs, o, d, max_dist, f, |p| {
             std::array::from_fn(|c| {
@@ -638,6 +648,18 @@ pub unsafe extern "C" fn s3d_patch_preview(v: *mut Volume, lod: i32, px: i32, pz
     })
 }
 
+/// `*out` = 1 when `s3d_patch_preview` would make the mesh of the LOD 9 patch at (ox, oz) again that it made last, bit for bit, with the same options: nothing to mesh. 0: another
+/// one, or none was made, or the volume keeps no searches (`s3d_keep_searches`). A stroke at tall rock has far patches asked for again (`s3d_mesh_reach`) that mostly stay
+/// as they are.
+#[no_mangle]
+pub unsafe extern "C" fn s3d_patch_same(v: *mut Volume, ox: f64, oz: f64, out: *mut i32) -> i32 {
+    guard(|| {
+        let v: &Volume = shared(v, "volume")?;
+        *out.as_mut().ok_or_else(|| bad("out: null"))? = crate::preview::patch_same(v, ox, oz)? as i32;
+        Ok(())
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn s3d_preview_free(p: *mut crate::preview::PreviewMesh) {
     if !p.is_null() {
@@ -709,12 +731,13 @@ pub unsafe extern "C" fn s3d_preview_read_dirs(p: *const crate::preview::Preview
     })
 }
 
-/// `*out` = 1 when the newest stroke moved the surface anywhere by `least` m or more, else 0: what the tool tells a user whose stroke did nothing.
+/// `*out` = 1 when the stroke ended last moved the surface anywhere by `least` m or more, 0 when it did not, 2 when it shows nothing since a road's bed lies there
+/// (`s3d_beds`): what the tool tells a user whose stroke did nothing.
 #[no_mangle]
 pub unsafe extern "C" fn s3d_stroke_moved(v: *mut Volume, least: f64, out: *mut i32) -> i32 {
     guard(|| {
         let v = obj(v, "volume")?;
-        *out.as_mut().ok_or_else(|| bad("out: null"))? = v.moved(least) as i32;
+        *out.as_mut().ok_or_else(|| bad("out: null"))? = v.outcome(least);
         Ok(())
     })
 }
@@ -784,8 +807,9 @@ pub unsafe extern "C" fn s3d_solve_texels(v: *mut Volume, n: u64, nquads: u64, o
 /// The bake's height-field texels of the ground quads over this volume's sampler (the one `s3d_solve_texels` uses, the solid included): the
 /// live converter's `PmGroundFn` (`PmIn::ground_fn`, user = the volume; S3D-ENG). op 0: `heightsurface::displace` per tile (`tile_off` =
 /// ntiles + 1 offsets into the n texels; `a` / `b` = 3 x n patch-local bases / directions; `out` = d, n). op 1: `heightsurface::normal` at
-/// each point (`a` = 3 x n patch-local points, `b` = eps per point; `out` = 3 x n). `ox` / `oz` make the points world, as in the writer. Runs
-/// on the volume's pool, many tiles a thread; call it on the thread that owns the volume, between strokes.
+/// each point (`a` = 3 x n patch-local points, `b` = eps per point; `out` = 3 x n). op 2: the live LOD 10's colour. op 3: what the build knows of the rock at each
+/// drawn point (`b` = 3 x n unit normals; `tile_off` as in op 0, each tile's rows are kept with the volume's searches; `out` = 11 x n: 1 under a roof of the sculpt, then
+/// `jc3_texel::rock::Texel::to_row`). `ox` / `oz` make the points world, as in the writer. Runs on the volume's pool, many tiles a thread; call it on the thread that owns the volume, between strokes.
 #[no_mangle]
 pub unsafe extern "C" fn s3d_ground_texels(v: *mut Volume, op: u32, n: u64, ntiles: u64, tile_off: *const u64, ox: f64, oz: f64, a: *const f64, b: *const f64, out: *mut f64) -> i32 {
     guard(|| {
@@ -803,15 +827,19 @@ pub unsafe extern "C" fn s3d_ground_texels(v: *mut Volume, op: u32, n: u64, ntil
         let mut flat = [0f32; 4];
         let h = crate::preview::ground_sampler(v, &mut flat)?;
         let pa = std::slice::from_raw_parts(a as *const V3, n);
+        let tiles = || {
+            if tile_off.is_null() || ntiles == 0 {
+                return Err(bad("ground_texels: no tiles"));
+            }
+            let off = std::slice::from_raw_parts(tile_off, ntiles as usize + 1);
+            if off[0] != 0 || off[ntiles as usize] as usize != n || off.windows(2).any(|w| w[1] < w[0]) {
+                return Err(bad("ground_texels: tile offsets"));
+            }
+            Ok(off)
+        };
         match op {
             0 => {
-                if tile_off.is_null() || ntiles == 0 {
-                    return Err(bad("ground_texels: no tiles"));
-                }
-                let off = std::slice::from_raw_parts(tile_off, ntiles as usize + 1);
-                if off[0] != 0 || off[ntiles as usize] as usize != n || off.windows(2).any(|w| w[1] < w[0]) {
-                    return Err(bad("ground_texels: tile offsets"));
-                }
+                let off = tiles()?;
                 let dv = std::slice::from_raw_parts(b as *const V3, n);
                 let parts: Vec<Vec<f64>> = v.run(|| {
                     use rayon::prelude::*;
@@ -851,6 +879,31 @@ pub unsafe extern "C" fn s3d_ground_texels(v: *mut Volume, op: u32, n: u64, ntil
                 for i in 0..n {
                     *out.add(i) = c.colour(pa[i][0] + ox, pa[i][2] + oz, fl[i][0] != 0.0, fl[i][1]) as f64;
                 }
+            }
+            3 => {
+                use jc3_texel::rock;
+                let nv = std::slice::from_raw_parts(b as *const V3, n);
+                let off = tiles()?;
+                // (a tile's own part of `out`)
+                let mut rest = std::slice::from_raw_parts_mut(out as *mut [f64; 1 + rock::ROW], n);
+                let mut to = Vec::with_capacity(ntiles as usize);
+                for w in off.windows(2) {
+                    let (a, b) = rest.split_at_mut((w[1] - w[0]) as usize);
+                    to.push((w[0] as usize, a));
+                    rest = b;
+                }
+                v.run(|| {
+                    use rayon::prelude::*;
+                    to.into_par_iter().with_min_len(32).for_each(|(at, to)| {
+                        let p: Vec<V3> = pa[at..at + to.len()].iter().map(|p| [p[0] + ox, p[1], p[2] + oz]).collect();
+                        let rows = rock::rows(v, &h, &p, &nv[at..at + to.len()]);
+                        for (i, q) in to.iter_mut().enumerate() {
+                            let (r, t) = rows.get(i).copied().unwrap_or_default();
+                            q[0] = r as u8 as f64;
+                            q[1..].copy_from_slice(&t.to_row());
+                        }
+                    });
+                });
             }
             _ => return Err(bad(&format!("ground_texels: op {op}"))),
         }

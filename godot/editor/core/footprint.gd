@@ -4,7 +4,7 @@ extends RefCounted
 ## build/cache/previews/<hash>.json, made by tools/editor/model_previews.py) as a rectangle turned by the entity's world yaw,
 ## with a tick along the model's local +X (the axis the yaw gizmo turns); the entity's `scale` (x, z) enlarges the rectangle. MapView draws them for placed entities once a
 ## rectangle is MIN_PX on screen (else the dot stays); PlaceTool draws one under the cursor while placing.
-## Buildings are not drawn yet: their selection boxes are in the source location's frame (src_axis) and need that turn.
+## Buildings are not drawn yet.
 
 const KEY_PROP := {"prop": "asset", "static": "asset", "plant": "species"}
 const MIN_PX := 8.0  # the rectangle's longer side on screen below which only the dot is drawn
@@ -26,7 +26,7 @@ static func preset_key(kind: String, props: Dictionary) -> String:
 	if k == "":
 		return ""
 	var v = props.get(k, props.get("asset", ""))
-	return ModelCatalog.preview_key(kind, {"v": v}) if v is String and v != "" else ""
+	return ModelCatalog.shown_key(kind, props, v if v is String else "")
 
 
 ## Model-space x/z bounds of a preview key, or null when its meta is missing / has no bounds.

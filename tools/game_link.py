@@ -75,6 +75,10 @@ import subprocess
 import sys
 import time
 
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:      # python -P
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from heavy import pid_alive  # noqa: E402
+
 WS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.dirname(WS)
 LINK_FILE = os.path.join(GAME, "jc3mod_link.json")
@@ -371,11 +375,6 @@ def read_link_file(path=LINK_FILE):
             return json.load(f)
     except OSError:
         raise Unreachable("no %s (game not running, or [editor_link] enabled=0)" % path)
-
-
-def pid_alive(pid):
-    r = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True)
-    return str(pid) in r.stdout
 
 
 def opt(args, name, default=None, cast=str):

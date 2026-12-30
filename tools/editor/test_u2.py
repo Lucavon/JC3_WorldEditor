@@ -175,11 +175,45 @@ class Vanilla(unittest.TestCase):
         self.assertEqual(g["materials"][0].get("alphaMode"), "MASK")      # leaf cards are alpha-tested
 
     def test_building_selection(self):
-        m = mp.make(self.read, "building:ridge_house")
+        m = mp.make(self.read, "house:ridge_house")
         self.assertEqual(m["status"], "ok")
         self.assertGreater(m["instances"], 1)
-        self.assertAlmostEqual(m["bbox"][1], 0.0, places=3)               # re-centred: lowest point at y 0
+        self.assertAlmostEqual(m["bbox"][1], 0.0, places=3)               # the ground is y 0: what is below does not count
         self.assertGreater(min(m["dims"]), 3)
+
+    def test_building_stands_as_the_build_places_it(self):
+        """The model moved by the entity's pose alone = the build's clone (buildings_spec pivot + yaw, location_clone.placement)."""
+        import buildings_spec
+        import location_clone as lc
+        props = mp.building_props("romanesque_church")                      # its source stands at 45.5 degrees
+        store = lc.LibStore(self.read.store, os.path.join(mp.WS, "build", "house_lib"))
+        c, length, width, src_deg = buildings_spec.footprint(store, props)
+        parts, bbox, _ = mp.building_parts(self.read, "romanesque_church")
+        F, _ = lc.placement([c[0], props["ground_y"], c[1]], [0, 0, 0], src_deg)
+        at, yaw = [700.0, 1050.0, -300.0], 30.0
+        built, _ = lc.placement([c[0], props["ground_y"], c[1]], at, src_deg + yaw)    # axis = -yaw: item yaw = src_deg - axis
+        pose, _ = lc.placement([0, 0, 0], at, yaw)
+        V = np.vstack([p["V"] for p in parts])
+        src = (V - F[3, :3]) @ np.linalg.inv(F[:3, :3])
+        np.testing.assert_allclose(V @ pose[:3, :3] + pose[3, :3], src @ built[:3, :3] + built[3, :3], atol=1e-6)
+        self.assertLess(bbox[1], -1.0)                                      # foundations stay in the model, below the ground
+        np.testing.assert_allclose([bbox[3] - bbox[0], bbox[5] - bbox[2]], [length, width], atol=1.0)
+
+    def test_house_library_units_are_readable(self):
+        keys = [k for k in mp.catalogue_keys() if k.startswith(mp.HOUSE)]
+        units = [k for k in keys if "_" in k and k[len(mp.HOUSE):] not in ("ridge_house", "rural_house")][-3:]
+        if len(keys) <= 5:
+            self.skipTest("no house library")
+        for k in units:
+            m = mp.make(self.read, k, glb=True)
+            self.assertEqual((m["status"], m["reason"]), ("ok", ""), k)
+            self.assertTrue(os.path.exists(mp.out_path(k, ".glb")))
+
+    def test_selection_given_as_json(self):
+        props = mp.building_props("town_fountain")
+        a = mp.make(self.read, "house:town_fountain")
+        b = mp.make(self.read, "house:" + json.dumps({k: props[k] for k in ("source", "boxes", "match", "src_axis", "ground_y")}))
+        self.assertEqual((a["bbox"], a["tris"]), (b["bbox"], b["tris"]))
 
     def test_decal_texture(self):
         keys = [k for k in mp.catalogue_keys() if mp.is_texture(k)]

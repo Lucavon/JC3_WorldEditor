@@ -30,6 +30,7 @@ var mode := Drag.NONE
 var _id := ""
 var _lift_y0 := 0.0
 var _lift_py0 := 0.0
+var _lake: Array = []  ## the boxes whose level the height handle moves (a water box: the whole lake)
 var group_angle := 0.0  ## degrees: where the group ring's handle sits (turned by the drag; back to 0 when the selection changes)
 var _g_key := ""  ## the selection the group angle belongs to
 var _g_start: Dictionary = {}  ## root id -> [world X/Z, yaw] at the press
@@ -89,6 +90,13 @@ func can_lift(id: String) -> bool:
 func height_of(id: String) -> float:
 	var p = view.doc.get_entity(id).props.get("pos")
 	return p.y if p is Vector3 else float(p[1])
+
+
+## What the shown height counts from: water says its level in metres above the sea (as everything else about it does), the rest its own pos.
+func height_zero(id: String) -> float:
+	if view.doc.get_entity(id).kind != "water_box":
+		return 0.0
+	return height_of(id) - (WaterCheck.surface(view.doc, id) - HeightField.SEA)
 
 
 ## World X/Z the handles of an entity are drawn at (see the class comment).
@@ -185,6 +193,7 @@ func press(screen: Vector2) -> bool:
 	if can_lift(id) and lift_handle(id).distance_to(screen) <= HIT_PX:
 		mode = Drag.LIFT
 		_id = id
+		_lake = WaterFit.lake_of(view.doc, id)
 		_lift_y0 = height_of(id)
 		_lift_py0 = screen.y
 		return true
@@ -205,11 +214,29 @@ func motion(screen: Vector2, snap: bool) -> void:
 		view.doc.set_property(_id, "points", BorderOps.turned_points(e, border_turn))
 	elif mode == Drag.YAW:
 		view.doc.set_property(_id, "yaw", yaw_for(_id, screen, snap))
+	elif not _lake.is_empty():
+		WaterFit.set_level(view.doc, _lake, WaterCheck.surface(view.doc, _id) + lift_for(screen.y, snap) - height_of(_id))
 	else:
 		MoveRules.move(view.doc, _id, with_height(_id, lift_for(screen.y, snap)))  # a height change is a move: kinds with a rule see it
 
 
+## The end of a drag, still inside its undo step: a lake that follows its basin gets the shape of its new level.
+func finish_drag() -> void:
+	if mode == Drag.LIFT and not _lake.is_empty():
+		_refit(_id)
+
+
+func _refit(id: String) -> void:
+	var wl := view.layer("water") as WaterLayer
+	if wl == null or wl.probe == null:
+		return
+	var res := WaterFit.refit(view.doc, id, wl.probe.heights)
+	if not res.is_empty() and not res["ok"]:  # said at the water: its shape stays as it was
+		MapCallout.refuse(view, view.doc.world_pos(id), WaterFit.describe(res))
+
+
 func release() -> void:
+	_lake = []
 	_b_points = []
 	mode = Drag.NONE
 	_id = ""
@@ -294,7 +321,7 @@ func edit_height() -> bool:
 		_height_box.focus_exited.connect(func() -> void: _height_box.visible = false)
 		view.add_child(_height_box)
 	_height_box.set_meta("id", id)
-	_height_box.text = "%.2f" % height_of(id)
+	_height_box.text = "%.2f" % (height_of(id) - height_zero(id))
 	_height_box.position = r.position - Vector2(2, 4)
 	_height_box.size = Vector2(76, 26)
 	_height_box.visible = true
@@ -308,7 +335,14 @@ func _height_typed(text: String) -> void:
 	_height_box.visible = false
 	view.grab_focus()
 	if text.strip_edges().is_valid_float() and view.doc.has_entity(id) and can_lift(id):
-		view.doc.set_property(id, "pos", with_height(id, text.strip_edges().to_float()), false)
+		var y := text.strip_edges().to_float()
+		if view.doc.get_entity(id).kind == "water_box":
+			view.doc.begin_interaction("Set the water level of %s" % view.doc.display_name(id))
+			WaterFit.set_level(view.doc, WaterFit.lake_of(view.doc, id), HeightField.SEA + y)
+			_refit(id)
+			view.doc.end_interaction()
+		else:
+			view.doc.set_property(id, "pos", with_height(id, y), false)
 		view.queue_redraw()
 
 
@@ -336,7 +370,7 @@ func draw(canvas: CanvasItem) -> void:
 		var col := Color("ffd060") if mode == Drag.LIFT else Color.WHITE
 		canvas.draw_colored_polygon(PackedVector2Array([l + Vector2(0, -10), l + Vector2(-5, -4), l + Vector2(5, -4)]), col)
 		canvas.draw_colored_polygon(PackedVector2Array([l + Vector2(0, 10), l + Vector2(-5, 4), l + Vector2(5, 4)]), col)
-		canvas.draw_string(font, l + Vector2(8, 4), "y %.2f" % height_of(id), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 0.8, 0.9))
+		canvas.draw_string(font, l + Vector2(8, 4), ("%.1f m" if height_zero(id) != 0.0 else "y %.2f") % (height_of(id) - height_zero(id)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 0.8, 0.9))
 
 
 func _draw_group(canvas: CanvasItem, members: Array) -> void:

@@ -6,7 +6,10 @@ docs/sculpt3d.md) has made a tunnel, a cave or an overhang, a column has more th
 same kernel and log the bake and the game replay) is asked for the floors of each column, and the road takes, point by point, the floor that keeps it
 most level from its neighbours (one shortest path over the floors: the portal's ground leads into the bore, so the bore floor wins). Stretches with
 rock over the road become the curve's `"caves"` (the bake, the corridor sites and the road rules leave them alone, as an RD-11 bore: r6_track.in_bore):
-without that the bake would level the hill top over the tunnel down to the road.
+without that the bake would level the hill top over the tunnel down to the road. A graded road that runs through such a tunnel at its own height gets them
+too: without them its asphalt was painted on the hill top, bare and cleared of trees (2026-12-29). Under sculpted rock that stands over the 2D ground (an
+arch pulled out of the land) the stretch is one of the curve's `"arches"`: its ground is the bake's as anywhere, only the corridor sites leave it out,
+for what they paint lands on the arch too.
 
 A road ON sculpted ground (an extruded ledge, an arch's top, a dug hollow) keeps that ground too: the 2D ground under it is not the road's, so a bake
 there would raise an embankment through the rock, and the strokes replayed over it would bury the road. Those stretches of every road (following or
@@ -227,15 +230,20 @@ class Surfaces:
             hit = self.floors(x, z)
         return min(hit, key=lambda f: abs(f - want))
 
-    def roofed(self, x, y, z):
-        """Rock over the height y in the column (x, z): the column has more than one floor and y lies on a lower one (nearer to it than to the top
-        floor, and CAVE_CLEAR under the top). One floor is never a cave: a road a little under a sculpted mound is a cut, the bake's."""
+    def roofed(self, x, y, z, reach=np.inf):
+        """What is over the height y in the column (x, z): None (open sky), "caves" (y is in a tunnel: the 2D ground is the hill over it) or "arches" (y is on the
+        2D ground, with sculpted rock over it). Rock is over it when the column has more than one floor and y lies on a lower one (nearer to it than to the top
+        floor, and CAVE_CLEAR under the top), at most `reach` m from it. One floor is never a cave: a road a little under a sculpted mound is a cut, the bake's."""
         if not self.covered(x, z):
             return False
         fl = self.floors(x, z)
         if len(fl) < 2 or fl[0] <= y + CAVE_CLEAR:
             return False
-        return int(np.argmin(np.abs(np.asarray(fl) - y))) > 0
+        off = np.abs(np.asarray(fl) - y)
+        k = int(np.argmin(off))
+        if k == 0 or off[k] > reach:
+            return None
+        return "arches" if abs(fl[k] - float(self.hm(x, z))) < CAVE_CLEAR else "caves"
 
     # -- a terrain-following road
     def ground(self, P, xs, zs, base, max_grade, want=None):
@@ -271,10 +279,11 @@ class Surfaces:
             out[i] = float(np.median([f] + [self.nearest(x, z, f) for x, z in zip(xs[i][1:], zs[i][1:])]))
         return out, True
 
-    def caves(self, P, closed=False):
+    def caves(self, P, closed=False, graded=False):
         """The stretches of the road through P (n, 3: the road's points, at the road's height) with rock over them, as bore-like records
-        [{"line": [[x, y, z], ...]}] (every CAVE_LINE m, both ends kept): r6_track.in_bore leaves them alone. Found every CAVE_STEP m along the
-        straight segments between the points."""
+        {"caves": [{"line": [[x, y, z], ...]}], "arches": the same} (every CAVE_LINE m, both ends kept; see roofed): r6_track.in_bore leaves the caves
+        alone, the corridor sites both. Found every CAVE_STEP m along the straight segments between the points. A graded road keeps its own height: where
+        the tunnel's floor is further from it than its bed can be planed (BED_REACH), it runs through the rock over or under the tunnel, not in it."""
         Q = np.vstack([P, P[:1]]) if closed else np.asarray(P, float)
         pts = []
         for i in range(len(Q) - 1):
@@ -284,19 +293,23 @@ class Surfaces:
             pts.append(a[None] + t * (b - a)[None])
         pts.append(Q[-1:])
         S = np.concatenate(pts)
-        m = np.zeros(len(S), bool)
+        over = np.full(len(S), "", object)
         cov = self.covered(S[:, 0], S[:, 2])
         for j in np.flatnonzero(cov):
-            m[j] = self.roofed(S[j, 0], S[j, 1], S[j, 2])
-        out = []
-        edges = np.flatnonzero(np.diff(np.r_[0, m.astype(np.int8), 0]))
+            over[j] = self.roofed(S[j, 0], S[j, 1], S[j, 2], BED_REACH if graded else np.inf) or ""
+        out = {"caves": [], "arches": []}
         step = int(round(CAVE_LINE / CAVE_STEP))
-        for k0, k1 in zip(edges[0::2], edges[1::2]):
-            a, b = max(0, k0 - 1), min(len(S), k1 + 1)              # (one sample into the open each side: the portal itself is under the face)
-            if b - a < 2:
-                continue
-            idx = np.unique(np.r_[np.arange(a, b, step), b - 1])
-            out.append({"line": np.round(S[idx], 3).tolist()})
+        for kind, rows in out.items():
+            edges = np.flatnonzero(np.diff(np.r_[0, (over == kind).astype(np.int8), 0]))
+            for k0, k1 in zip(edges[0::2], edges[1::2]):
+                a, b = max(0, k0 - 1), min(len(S), k1 + 1)          # (one sample into the open each side: the portal itself is under the face)
+                if b - a < 2:
+                    continue
+                line = S[np.unique(np.r_[np.arange(a, b, step), b - 1])]
+                # where the road itself ends under the rock the line goes on one step, or the road's last sample would count as in the open
+                first = [2 * S[0] - S[1]] if k0 == 0 else []
+                last = [2 * S[-1] - S[-2]] if k1 == len(S) else []
+                rows.append({"line": np.round(np.vstack([*first, line, *last]), 3).tolist()})
         return out
 
     # -- a road on sculpted ground

@@ -30,7 +30,7 @@ static func make(p_doc: Document, p_kind: String, p_preset: Dictionary = {}, p_l
 	if poly:
 		(t as DrawCurveTool).polygon = true
 	t.doc = p_doc
-	t.kind = p_kind
+	t.kind = Placement.kind_of(p_kind)  # (an entry of the list that is a ready-made form of a kind places that kind)
 	t.preset = p_preset
 	t.label = p_label if p_label != "" else Schemas.kind_label(p_kind)
 	return t

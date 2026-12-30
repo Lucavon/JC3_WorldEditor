@@ -25,16 +25,25 @@ func use_project(project: Dictionary) -> void:
 ## Ground height in metres above sea at world X/Z, sculpt included; NAN = no sculpt here (use the baked heightmap).
 func height(doc: Document, w: Vector2) -> float:
 	var layer := Placement.layer_at(doc, w)
-	if layer == "":
-		return NAN
+	return heights(doc, layer, PackedVector2Array([w]))[0] if layer != "" else NAN
+
+
+## height() at many points of one layer (its store and source are looked up once).
+func heights(doc: Document, layer: String, pts: PackedVector2Array) -> PackedFloat64Array:
+	var out := PackedFloat64Array()
+	out.resize(pts.size())
+	out.fill(NAN)
 	var st := store_of(doc, layer)
-	if st == null:
-		return NAN
-	var hs := _source(layer)
+	var hs := _source(layer) if st != null else null
 	if hs == null:
-		return NAN
-	var e: Entity = doc.get_entity(layer)
-	st.origin = Document.xz(e.props.get("origin", [0, 0]))  # as HeightChannel keeps it: the layer may have moved
+		return out
+	st.origin = Document.xz(doc.get_entity(layer).props.get("origin", [0, 0]))  # as HeightChannel keeps it: the layer may have moved
+	for i in pts.size():
+		out[i] = _at(st, hs, pts[i])
+	return out
+
+
+static func _at(st: TileStore, hs: HeightSource, w: Vector2) -> float:
 	var c := (w - st.origin) / TileStore.STEP  # bilinear between the 4 nodes around w (slopes stay smooth for tilt-to-slope)
 	var n := Vector2i(floori(c.x), floori(c.y))
 	var f := c - Vector2(n)

@@ -35,6 +35,7 @@ func _run() -> void:
 	test_paged_build()
 	test_camera()
 	test_ribbon()
+	await test_houses()
 	await test_scene()
 	print("\n%d checks, %d failed" % [checks, fails])
 	EditorTeardown.run()
@@ -260,6 +261,48 @@ func test_ribbon() -> void:
 	check(is_equal_approx(pos[2].z, -3.0) and is_equal_approx(pos[3].z, 3.0), "the sides are across the road")
 
 
+## Placed houses are drawn as their own models, at the size, turn and height the build gives them; a model no one has made is made.
+func test_houses() -> void:
+	print("Houses in the 3D view")
+	var units := ModelCatalog.house_units()
+	if units.is_empty():
+		print("  skip: no house library")
+		return
+	var prev := tmp.path_join("previews")
+	_wipe(prev)
+	ModelCatalog.use_previews_dir(prev)
+	var unit := str(units[0]["v"])
+	var d := Document.new()
+	d.load_entity("building", "ent_a", "", {"name": "a", "pos": [100.0, 55.0, 200.0], "yaw": 90.0, "unit": unit})
+	d.load_entity("building", "ent_b", "", {"name": "b", "pos": [150.0, 0.0, 200.0], "yaw": 0.0, "unit": unit, "pad_y": 1040.5})
+	d.load_entity("building", "ent_c", "", {"name": "c", "pos": [200.0, 0.0, 200.0], "yaw": 0.0})
+	var o := View3DObjects.new()
+	o.setup(d, func(_p: Vector2) -> float: return 1100.0)
+	root.add_child(o)
+	o.rebuild_all()
+	check(not o.has_model("ent_a") and o.world_box("ent_a").size.y > 1.0, "a box stands there until the model is made")
+	var t0 := Time.get_ticks_msec()
+	while not (o.has_model("ent_a") and o.has_model("ent_b")) and Time.get_ticks_msec() - t0 < 60000:
+		await process_frame
+		o.update(Vector3(100, 1100, 200))
+	check(o.has_model("ent_a") and o.has_model("ent_b"), "the missing model is made and drawn (%d ms)" % (Time.get_ticks_msec() - t0))
+	check(not o.has_model("ent_c"), "a building without a model stays a box")
+	var dims: Array = ModelCatalog.preview_meta("house:" + unit)["dims"]
+	var a := o.world_box("ent_a")
+	var b := o.world_box("ent_b")
+	check(absf(b.size.x - float(dims[0])) < 0.05 and absf(b.size.z - float(dims[2])) < 0.05 and absf(b.size.y - float(dims[1])) < 0.05,
+		"true size: %.1f x %.1f m, %.1f m high" % [b.size.x, b.size.z, b.size.y])
+	check(absf(a.size.x - b.size.z) < 0.05 and absf(a.size.z - b.size.x) < 0.05, "yaw 90 turns it")
+	var tf := View3DObjects.world_transform(d, "ent_a", o.ground)
+	check(tf.basis.x.is_equal_approx(Vector3(0, 0, -1)), "... +X to -Z, as the build does (location_clone.placement)")
+	check(is_equal_approx(tf.origin.y, 1100.0), "it stands on the ground (its own height does not count)")
+	check(is_equal_approx(b.position.y, 1040.5), "... or at its Pad height")
+	var mesh: AABB = ModelPreview._aabb_of((o._nodes["ent_b"] as Node).get_node("model"))
+	check(mesh.end.y > b.end.y - 0.05 and mesh.end.y < b.end.y + 0.05, "the mesh's top is the box's top (%.2f)" % mesh.end.y)
+	o.free()
+	ModelCatalog.use_previews_dir("")
+
+
 func _copy_dir(from: String, to: String) -> void:
 	DirAccess.make_dir_recursive_absolute(to)
 	for f: String in DirAccess.get_files_at(from):
@@ -307,7 +350,12 @@ func test_scene() -> void:
 	check(acts.available("view3d.go_to_in_game")["reason"].begins_with("Needs the game"), "Go to in game greyed without a game")
 	check(v.terrain.tile_count() == 0, "hidden: no tiles made")
 	v.sculpt.out_root = tmp.path_join("sculpt")
-	acts.run("view.3d_view")
+	var btn: Button = shell.bar.get_node("view_3d")
+	check(btn.get_index() + 1 == shell.bar.get_node("play").get_index() and btn.text == "3D" and not btn.button_pressed, "the 3D button stands left of Play")
+	btn.pressed.emit()
+	await process_frame
+	await process_frame
+	check(btn.button_pressed, "... and is pressed while the 3D view shows")
 	check(shell.centre_view() == "3d" and v.is_visible_in_tree(), "the action shows the 3D view in the centre")
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 20000:
@@ -361,13 +409,73 @@ func test_scene() -> void:
 	await process_frame
 	check(v.info.text.contains("(62 m over the ground)"), "the bar's height over the ground is the ground under the eye (game: 1419.87): %s" % v.info.text)
 	await _sculpt_checks(main, v)
+	await _level_checks(main, v)
 	acts.run("view3d.show_objects")
 	check(not v.objects.visible and not v.show_objects, "Show objects in 3D toggles them")
 	acts.run("view3d.show_objects")
 	acts.run("view.3d_view")
-	check(shell.centre_view() == "map", "again: back to the map")
+	await process_frame
+	await process_frame
+	check(shell.centre_view() == "map" and not btn.button_pressed, "again: back to the map")
 	h.queue_free()
 	await process_frame
+
+
+func _mouse(v: View3D, at: Vector2, kind: int) -> void:  # 0 press, 1 move, 2 release
+	if kind == 1:
+		var m := InputEventMouseMotion.new()
+		m.position = at
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT
+		v._on_input(m)
+		return
+	var b := InputEventMouseButton.new()
+	b.button_index = MOUSE_BUTTON_LEFT
+	b.pressed = kind == 0
+	b.position = at
+	v._on_input(b)
+
+
+func _level_checks(main: Control, v: View3D) -> void:
+	var doc: Document = main.doc
+	var lid: String = doc.ids_of_kind("layer")[0]
+	var o := Document.xz(doc.get_entity(lid).props["origin"])
+	var y0 := snappedf(v.probe.height(o + Vector2(2000, 2000)) + 30.0, 0.1)
+	var m0 := y0 - HeightField.SEA
+	var a := doc.add_entity("water_box", lid, {"name": "l1", "pos": [2000.0, y0, 2000.0], "yaw": 0, "size": [80, 80], "depth": 5})
+	var b := doc.add_entity("water_box", lid, {"name": "l2", "pos": [2080.0, y0, 2000.0], "yaw": 0, "size": [80, 80], "depth": 5})
+	main.ctx.selection.set_single(a)
+	await process_frame
+	main.ctx.actions.run("view3d.frame_selection")
+	await process_frame
+	await process_frame
+	check(v.water.selected == a, "a selected water box shows the level arrow")
+	var sc := v.container.size / Vector2(v.viewport.size)
+	var from := v.camera.unproject_position(v.water.handle_at()) * sc
+	var to := v.camera.unproject_position(v.water.handle_at() + Vector3(0, 12, 0)) * sc
+	for cancel in [true, false]:
+		_mouse(v, from, 0)
+		_mouse(v, from.lerp(to, 0.5), 1)
+		_mouse(v, to, 1)
+		var up := WaterCheck.surface(doc, a) - HeightField.SEA
+		if cancel:
+			var k := InputEventKey.new()
+			k.keycode = KEY_ESCAPE
+			k.pressed = true
+			v._on_input(k)
+			check(absf(up - m0 - 12.0) < 0.3 and absf(WaterCheck.surface(doc, a) - HeightField.SEA - m0) < 0.01, "Esc puts the level back (%.1f m)" % up)
+		else:
+			_mouse(v, to, 2)
+	check(absf(WaterCheck.surface(doc, a) - HeightField.SEA - m0 - 12.0) < 0.3 and absf(WaterCheck.surface(doc, a) - WaterCheck.surface(doc, b)) < 0.01,
+		"dragging the arrow sets the level of the whole lake (%.1f / %.1f m)" % [WaterCheck.surface(doc, a) - HeightField.SEA, WaterCheck.surface(doc, b) - HeightField.SEA])
+	doc.undo(doc.scope_of(a))
+	check(absf(WaterCheck.surface(doc, a) - HeightField.SEA - m0) < 0.01 and absf(WaterCheck.surface(doc, b) - HeightField.SEA - m0) < 0.01, "one undo step for both")
+	await process_frame
+	await process_frame
+	main.ctx.selection.clear()
+	var c := v.camera.unproject_position(v.water.handle_at() if v.water.selected != "" else Vector3(doc.world_pos(a).x, WaterCheck.surface(doc, a), doc.world_pos(a).y)) * sc
+	check(v.click(c) == a, "a click on the water selects its box")
+	doc.remove_entity(a)
+	doc.remove_entity(b)
 
 
 func _sculpt_checks(main: Control, v: View3D) -> void:

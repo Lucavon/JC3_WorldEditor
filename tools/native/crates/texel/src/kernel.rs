@@ -4,6 +4,7 @@ use crate::climate::{self, Raster, ZoneTables, BANK_EDGES};
 use crate::coast::{self, DistWindow, KindWindow};
 use crate::npx::{argmax, np_max};
 use crate::paint::{Look, PaintTables};
+use crate::rock::{self, RockRule};
 use crate::sites::{self, Part, SitePrep, Sites};
 use crate::waters::Waters;
 use crate::{Palette, Result, BANK_CLASSES, BEACH, FLAT, FOREST, GRAVEL, MAX_LAYERS, MAX_VARIANTS, MAX_ZONES, MID, N_CLASSES, PAD, ROAD, ROCK, SEA, YARD, ZONE_CLASSES};
@@ -44,6 +45,23 @@ pub struct ClimateTables<'a> {
     pub raster: Raster<'a>,
 }
 
+/// What the kernel needs to know of the materials for sculpted rock (`terrain_gen.rock_tables`).
+#[derive(Clone, Debug, Default)]
+pub struct RockTables {
+    /// Per material id (1,024): it grows plants or trees or shows grass (`terrain_gen.living`); it is a rock of a palette, whose place the rule takes.
+    pub grows: Vec<bool>,
+    pub rock: Vec<bool>,
+    /// The rule of the layer's own rock class and of each climate zone's (None: that palette holds no rock).
+    pub base: Option<RockRule>,
+    pub zones: Vec<Option<RockRule>>,
+}
+
+impl RockTables {
+    fn is(set: &[bool], m: i64) -> bool {
+        usize::try_from(m).is_ok_and(|m| set.get(m) == Some(&true))
+    }
+}
+
 /// Everything a worker holds for the whole run (`H`, `apply_style`, sites, waters, climate, paint). Call `prepare` once after filling it.
 pub struct Tables<'a> {
     pub ground: &'a dyn Ground,
@@ -71,6 +89,8 @@ pub struct Tables<'a> {
     pub boxes: bool,
     pub climate: Option<ClimateTables<'a>>,
     pub paint: Option<PaintTables<'a>>,
+    /// The materials of the rock on sculpted faces (`rock.rs`); a run without a sculpt never reads them.
+    pub rock: Option<Arc<RockTables>>,
     /// What `prepare` computes once from `sites` (or what `set_sites` was given), and the table it was made for.
     site_prep: Option<Arc<SitePrep>>,
     prep_for: usize,
@@ -110,6 +130,7 @@ impl<'a> Tables<'a> {
             boxes: false,
             climate: None,
             paint: None,
+            rock: None,
             site_prep: None,
             prep_for: 0,
             prepared: false,
@@ -178,6 +199,8 @@ pub struct PatchData<'a> {
     pub coast: &'a [DistWindow<'a>],
     pub boxes: &'a [DistWindow<'a>],
     pub kinds: &'a [KindWindow<'a>],
+    /// The patch takes the rock rule's materials (its `MATS` hold them). Off: a far LOD that stores a colour only, and every patch no sculpt reaches.
+    pub rock: bool,
 }
 
 /// One call of `texel_classes`: the texels' world X, Z, surface Y and the Y of the world normal, and which window of each list serves the call.
@@ -188,9 +211,11 @@ pub struct BlockIn<'a> {
     pub ny: &'a [f64],
     /// The call's first texel in the flat arrays of the call list (for `Ground`).
     pub off: usize,
-    /// Per texel: under a roof of rock (a 3D sculpt's bore floor or the ground under an overhang, not the column top): the bare pad class, which spawns no
-    /// near vegetation. Empty = no texel is (every call without a sculpt).
+    /// Per texel: under a roof of rock (a 3D sculpt's bore floor or the ground under an overhang, not the column top): the ground it would have in the open, but
+    /// rock in the place of every material that grows something. Empty = no texel is (every call without a sculpt).
     pub roofed: &'a [bool],
+    /// Per texel: what the rock rule says of it (`rock::texel`). Empty = no sculpt reaches the call.
+    pub rock: &'a [rock::Texel],
     pub coast: u32,
     pub boxes: u32,
     pub kinds: u32,
@@ -283,7 +308,7 @@ impl Kernel {
             if n == 0 {
                 continue;
             }
-            if b.z.len() != n || b.y.len() != n || b.ny.len() != n || !(b.roofed.is_empty() || b.roofed.len() == n) {
+            if b.z.len() != n || b.y.len() != n || b.ny.len() != n || !(b.roofed.is_empty() || b.roofed.len() == n) || !(b.rock.is_empty() || b.rock.len() == n) {
                 return Err(KernelError::BadInput("a call's arrays differ in length".into()));
             }
             let (c, m) = (&mut cls[at..at + n], if t.soft { &mut mem[at * nm..(at + n) * nm] } else { &mut mem[..0] });
@@ -408,11 +433,7 @@ impl Kernel {
         // ---- memberships
         sc.m.resize(n * N_CLASSES, 0.0);
         for i in 0..n {
-            let mut row = memberships(&bk, sc, i);
-            if b.roofed.get(i) == Some(&true) {
-                row = [0.0; N_CLASSES];
-                row[PAD] = 1.0;
-            }
+            let row = memberships(&bk, sc, i);
             sc.m[i * N_CLASSES..(i + 1) * N_CLASSES].copy_from_slice(&row);
             cls[i] = argmax(&row) as u8;
         }
@@ -485,6 +506,9 @@ impl Kernel {
         weights(&bk, sc, cols, &active_zones, single, has_bank, has_bed, mem)?;
         if let Some(pt) = &t.paint {
             paint_apply(&bk, sc, cols, pt, mem)?;
+        }
+        if b.roofed.contains(&true) {
+            clear_under_roofs(&bk, sc, cols, single, &active_zones, mem)?;
         }
         Ok(())
     }
@@ -623,7 +647,7 @@ fn memberships(bk: &Blk, sc: &Scratch, i: usize) -> [f64; N_CLASSES] {
     let (x, z, ny) = (b.x[i], b.z[i], b.ny[i]);
     let h = b.y[i] - t.sea;
     let nz = &t.n101;
-    let sea = 1.0 - smoothstep(-5.0, -1.0, h);
+    let mut sea = 1.0 - smoothstep(-5.0, -1.0, h);
     let hb = h + 0.8 * nz.fbm(x / 14.0, z / 14.0, 4, 2.0, 0.5);
     let width = 0.5 + 1.0 * smoothstep(-0.3, 0.4, nz.fbm(x / 25.0 + 57.1, z / 25.0 - 13.7, 3, 2.0, 0.5));
     let mut land = smoothstep(3.0, 5.0, hb);
@@ -632,6 +656,13 @@ fn memberships(bk: &Blk, sc: &Scratch, i: usize) -> [f64; N_CLASSES] {
         let k = coast::beach_factor(r, sc.dcoast[i], nz, x, z, ny);
         land = 1.0 - (1.0 - land) * k;
         s1 = 1.0 - (1.0 - s1) * k;
+    }
+    // a steep face of a sculpt is rock down into the water, with the slopes of the coast's banks (`coast::beach_factor`): no sand on the wall of a sea cave or an arch's leg
+    let wall = b.rock.get(i).map_or(0.0, |r| r.share * (1.0 - smoothstep(0.8, 0.92, ny)));
+    if wall > 0.0 {
+        sea *= 1.0 - wall;
+        land = 1.0 - (1.0 - land) * (1.0 - wall);
+        s1 = 1.0 - (1.0 - s1) * (1.0 - wall);
     }
     let band = (1.0 - sea) * max_np(s1 - land, 0.0);
     let beach = (1.0 - sea) * (1.0 - s1);
@@ -658,11 +689,14 @@ fn memberships(bk: &Blk, sc: &Scratch, i: usize) -> [f64; N_CLASSES] {
         }
         m[SEA] += wm;
     }
-    if t.sites.is_some() {
-        // Building pads and clearings are land only; a road's bed and asphalt follow the track over any ground above the sea
-        let ground = 1.0 - sea;
+    // (a building or a road at (x, z) is on the hill, not in the bore under it)
+    if t.sites.is_some() && b.roofed.get(i) != Some(&true) {
+        // Building pads and clearings are land only; a road's bed and asphalt follow the track over any ground above the sea, but not up a steep face of a sculpt (its strip is
+        // a stripe of the map: the wall over a tunnel's mouth stands right on the end of it). The face's border is the rock class's.
+        let bed = 1.0 - b.rock.get(i).map_or(0.0, |r| r.share * (1.0 - smoothstep(0.64, 0.76, nyy)));
+        let ground = (1.0 - sea) * bed;
         let fc = sites_floor(bk, sc, i, false) * ground;
-        let c = max_np(max_np(sites_clear(bk, sc, i, Part::Sites), sites_clear(bk, sc, i, Part::YardCorridors)) * land, fc);
+        let c = max_np(max_np(sites_clear(bk, sc, i, Part::Sites), sites_clear(bk, sc, i, Part::YardCorridors) * bed) * land, fc);
         let fl = max_np(sites_floor(bk, sc, i, true) * land, fc);
         for v in m.iter_mut() {
             *v *= 1.0 - c;
@@ -727,6 +761,67 @@ fn spread(bk: &Blk, fcache: &mut [f64], nm: usize, cols: &Cols, i: usize, pal: &
     softmax(bk, fcache, nm, cols, i, pal, &mut s)?;
     for (j, &(m, _)) in pal.items.iter().enumerate() {
         row[cols.of(m)?] += w * s[j];
+    }
+    Ok(())
+}
+
+/// `spread` of the rock class at a texel of a sculpted face: the share of the palette's rocks that follows the rule goes to the rule's materials, the rest (snow on the rock, and
+/// all of it where the sculpt moved nothing) stays the palette's.
+#[inline]
+fn spread_rock(bk: &Blk, fcache: &mut [f64], nm: usize, cols: &Cols, i: usize, pal: &Palette, rule: Option<&RockRule>, w: f64, row: &mut [f64]) -> Result<()> {
+    let at = bk.b.rock.get(i).filter(|t| t.share > 0.0);
+    let (Some(at), Some(rule), Some(tables), true) = (at, rule, bk.t.rock.as_deref(), bk.p.rock) else {
+        return spread(bk, fcache, nm, cols, i, pal, w, row);
+    };
+    let mut s = [0.0f64; MAX_VARIANTS];
+    softmax(bk, fcache, nm, cols, i, pal, &mut s)?;
+    let mut ruled = 0.0;
+    for (j, &(m, _)) in pal.items.iter().enumerate() {
+        let r = if RockTables::is(&tables.rock, m) { s[j] * at.share } else { 0.0 };
+        ruled += r;
+        row[cols.of(m)?] += w * (s[j] - r);
+    }
+    add_rock(bk, cols, i, rule, w * ruled, row)
+}
+
+/// Adds `w` of rock at texel `i` to `row`, as its forms by the rule.
+fn add_rock(bk: &Blk, cols: &Cols, i: usize, rule: &RockRule, w: f64, row: &mut [f64]) -> Result<()> {
+    let mats = if bk.b.roofed.get(i) == Some(&true) { &rule.bare } else { &rule.open };
+    for (f, &m) in mats.iter().enumerate() {
+        let v = bk.b.rock[i].w[f];
+        if v > 0.0 {
+            row[cols.of(m)?] += w * v;
+        }
+    }
+    Ok(())
+}
+
+/// Nothing grows under a roof of rock: every material that grows something or shows grass gives its weight to the rock there (the rule's; the pad's where the patch has no rule), whatever put it
+/// there, the ground's own look or paint. The others stay: sand runs on under an arch.
+fn clear_under_roofs(bk: &Blk, sc: &Scratch, cols: &Cols, single: bool, active: &[usize], mem: &mut [f64]) -> Result<()> {
+    let (t, nm) = (bk.t, bk.p.mats.len());
+    let tables = t.rock.as_deref().ok_or_else(|| KernelError::BadInput("a sculpt without the table of what grows (rock_tables)".into()))?;
+    let grows: Vec<bool> = bk.p.mats.iter().map(|&m| RockTables::is(&tables.grows, m)).collect();
+    for i in (0..bk.n).filter(|&i| bk.b.roofed[i]) {
+        let row = &mut mem[i * nm..(i + 1) * nm];
+        let mut w = 0.0;
+        for j in 0..nm {
+            if grows[j] {
+                w += row[j];
+                row[j] = 0.0;
+            }
+        }
+        if w == 0.0 {
+            continue;
+        }
+        let rule = match &t.climate {
+            Some(_) => tables.zones.get(if single { active[0] } else { sc.zone[i] as usize }).and_then(|z| z.as_ref()),
+            None => tables.base.as_ref(),
+        };
+        match rule {
+            Some(rule) if bk.p.rock && !bk.b.rock.is_empty() => add_rock(bk, cols, i, rule, w, row)?,
+            _ => row[cols.of(t.class_mat[PAD])?] += w,
+        }
     }
     Ok(())
 }
@@ -811,14 +906,26 @@ fn weights(bk: &Blk, sc: &mut Scratch, cols: &Cols, active: &[usize], single: bo
                         }
                     }
                     let pal = &zone_t.variants[ci];
+                    let rule = t.rock.as_deref().filter(|_| ci == ROCK).and_then(|r| r.zones.get(zi)).and_then(|z| z.as_ref());
                     for i in 0..n {
                         if nonzero(wz[i]) || wz[i].is_nan() {
-                            spread(bk, fcache, nm, cols, i, pal, wz[i], &mut mem[i * nm..(i + 1) * nm])?;
+                            spread_rock(bk, fcache, nm, cols, i, pal, rule, wz[i], &mut mem[i * nm..(i + 1) * nm])?;
                         }
                     }
                 }
                 continue;
             }
+        }
+        if ci == ROCK && bk.p.rock && !bk.b.rock.is_empty() {
+            let one = Palette { items: vec![(t.class_mat[ci], 0.0)] };
+            let pal = t.class_pal[ci].as_ref().filter(|p| !p.items.is_empty()).unwrap_or(&one);
+            let rule = t.rock.as_deref().and_then(|r| r.base.as_ref());
+            for i in 0..n {
+                if nonzero(w[i]) || w[i].is_nan() {
+                    spread_rock(bk, fcache, nm, cols, i, pal, rule, w[i], &mut mem[i * nm..(i + 1) * nm])?;
+                }
+            }
+            continue;
         }
         match &t.class_pal[ci] {
             Some(pal) if !pal.items.is_empty() => {
@@ -887,6 +994,11 @@ fn paint_apply(bk: &Blk, sc: &mut Scratch, cols: &Cols, pt: &PaintTables, mem: &
             look.iter_mut().for_each(|v| *v = 0.0);
             match &pt.layers[k].look {
                 Look::Class(c) => match &bk.t.class_pal[*c] {
+                    // (painted rock on a sculpted face is that face's rock)
+                    Some(pal) if *c == ROCK && !pal.items.is_empty() => {
+                        let rule = bk.t.rock.as_deref().and_then(|r| r.base.as_ref());
+                        spread_rock(bk, &mut sc.fcache, nm, cols, i, pal, rule, 1.0, &mut look)?;
+                    }
                     Some(pal) if !pal.items.is_empty() => {
                         softmax(bk, &mut sc.fcache, nm, cols, i, pal, &mut s)?;
                         for (j, &(mt, _)) in pal.items.iter().enumerate() {

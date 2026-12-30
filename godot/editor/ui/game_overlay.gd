@@ -119,6 +119,7 @@ func setup(p_view: Control, p_doc: Document, ctx: EditorContext = null) -> void:
 		add_child(bake)
 		bake.setup(terrain)
 		bake.log_file = sculpt3d.log_of
+		bake.show_roads = sculpt3d.show_roads
 		bake.refused.connect(sculpt3d.on_patches_refused)
 		if view.has_method("add_layer"):
 			var s3_layer := Sculpt3dLayer.new()

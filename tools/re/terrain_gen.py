@@ -885,6 +885,72 @@ def tree_mix(entries):
     return {h: max(1, int(round(v * 1000))) for h, v in mix.items()}
 
 
+# The rock on sculpted faces (docs/sculpt3d.md "Rock on sculpted faces"): where a 3D sculpt moved the ground, the rocks of the rock class give their place
+# to the materials the game itself uses for each form of rock; the kernel picks the form from the slope and the curvature (crates/texel/src/rock.rs).
+# Per kind of rock (`group` of terrain_gen_materials.json; "" = every other): the material of each of ROCK_FORMS.
+ROCK_FORMS = ("convex", "concave", "eroded", "smooth", "stripes", "rough")
+ROCK_FAMILIES = {"": (1008, 1009, 1011, 1012, 1013, 1014), "master_vulcano": (201, 204, 206, 207, 208, 209), "master_snow": (969, 968, 966, 966, 966, 967)}
+ROCK_TEMPLATES = ("new_rock_chipped", "new_rock_eroded", "new_rock_rough", "new_rock_smooth", "new_rock_stripes", "new_volcano_eroded_rock")
+
+
+def is_rock(m):
+    """Solid rock (not rubble, not snow): a material whose place the rock rule takes."""
+    return str((material_table().get(m) or {}).get("template")).startswith(ROCK_TEMPLATES)
+
+
+def grows(m):
+    """Does the game grow anything on material m (small plants, stones and trees of its vegetation sets)?"""
+    e = material_table().get(m) or {}
+    return bool(e.get("veg") or e.get("trees"))
+
+
+def living(m):
+    """Ground that needs the open sky: something grows on material m, or its texture shows grass though nothing does (158 "eroded rock with grass", 613). Under a roof it gives
+    way to bare rock."""
+    return grows(m) or "grass" in str((material_table().get(m) or {}).get("template"))
+
+
+def rock_rule(entries):
+    """(open, bare): the materials of ROCK_FORMS on sculpted faces for a rock palette [(material, weight, ...)], in the open and under a roof, where nothing may grow.
+    A palette on which nothing grows has none in the open either. None: no rule, the palette stays (it holds no rock, or it is one material: chosen on purpose)."""
+    kinds = {}
+    for m, w in ((e[0], e[1]) for e in entries):
+        if is_rock(m):
+            g = material_table()[m].get("group")
+            kinds[g if g in ROCK_FAMILIES else ""] = kinds.get(g if g in ROCK_FAMILIES else "", 0.0) + w
+    if len(entries) < 2 or not kinds:
+        return None
+    fam = ROCK_FAMILIES[max(kinds, key=kinds.get)]
+    bare = tuple(fam[ROCK_FORMS.index("smooth")] if grows(m) else m for m in fam)
+    return (fam if any(grows(e[0]) for e in entries) else bare), bare
+
+
+def rock_rules(climate=None):
+    """The rules of a run: the layer's own rock class, then each climate zone's."""
+    own = VARIANTS.get("rock") or [(MAT["rock"], 1.0)]
+    return [rock_rule(own)] + [rock_rule(z.variants["rock"]) for z in (climate.zones if climate is not None else [])]
+
+
+def rock_materials(H, box):
+    """The materials the rock rule adds to the patch on world box (x0, z0, x1, z1): none where no sculpt reaches it."""
+    touches = getattr(H, "touches", None)
+    if touches is None or not touches(box):
+        return []
+    rules = rock_rules(getattr(H, "climate", None))
+    if getattr(H, "climate", None) is not None:
+        rules = rules[:1] + [r for r, on in zip(rules[1:], H.climate.active) if on]
+    return sorted({m for r in rules if r for part in r for m in part})
+
+
+def rock_look(climate=None):
+    """The rock on sculpted faces for the game's quick view (preview.json `rock`): the first rule of the run (one for the whole world: a zone's differs from the next one's only
+    where one is a volcano's or snow's), what gives way under a roof (`living`), and the materials of the ground's own looks (a texel of any other is painted)."""
+    rule = next((r for r in rock_rules(climate) if r), None)
+    own = {e[0] for c in CLASSES for e in VARIANTS.get(c) or [(MAT[c],)]} | {m for z in (climate.zones if climate is not None else []) for m in z.materials()}
+    return {"open": list(rule[0]) if rule else None, "bare": list(rule[1]) if rule else [MAT["pad"]] * len(ROCK_FORMS), "own": sorted(own | set(rule[0] + rule[1] if rule else ())),
+            "grows": [m for m in range(1023) if living(m)], "weight_max": WEIGHT_MAX, "grade_k": GRADE_K}
+
+
 CLIMATE = None            # CZ2: the parsed terrain.climate (terrain_climate.parse), or None
 _FIXED = None             # the layer's own MATS, captured at the first patch (climate_scope)
 PAINT_GROUND = {}         # {class: [[material, weight], ...]}: what a painted biome look is made of where the island's own class is bare

@@ -74,6 +74,9 @@ func test_catalogue() -> void:
 	check(cats.size() > 50 and cats.all(func(e: Dictionary) -> bool: return e.get("kind") == "cat"), "the default view is categories first (%d rows)" % cats.size())
 	check(cats[0]["v"] == "cat:roads", "roads before the model categories")
 	cats = cats.slice(1)
+	if not GamePlace.chaos_entries().is_empty():
+		check(cats[0]["v"] == "cat:chaos", "then the chaos objects")
+		cats = cats.slice(1)
 	check(int(cats[0]["uses"]) >= int(cats[1]["uses"]) and str(cats[0]["v"]).begins_with("cat:"), "most used category first: %s" % str(cats[0]["label"]))
 	var first_cat := str(cats[0]["v"]).trim_prefix("cat:")
 	var in_cat := p.matches("", first_cat, false, "")
@@ -161,6 +164,14 @@ func test_roads() -> void:
 	if ModelCatalog.available():
 		check(p.matches("", "", false, "").any(func(e: Dictionary) -> bool: return e["label"] == "Roads"), "Roads is a category of the selector")
 		check(p.matches("", "roads", false, "").size() == GamePlace.road_entries().size(), "its page lists every road type")
+	if not GamePlace.chaos_entries().is_empty():  # the whole vanilla chaos objects: a category of their own, found by name, placed with type and points
+		check(p.matches("", "", false, "").any(func(e: Dictionary) -> bool: return e["label"] == "Chaos objects"), "Chaos objects is a category of the selector")
+		check(p.matches("", "chaos", false, "").size() == GamePlace.chaos_entries().size(), "its page lists every whole chaos object")
+		var st: Dictionary = p.matches("", "", false, "chaos:SPHERE_TANK")[0]
+		check(p.matches("sphere tank", "", false, "")[0]["v"] == "chaos:SPHERE_TANK" and GamePlace.thumb_key_of(st) == "chaos:SPHERE_TANK" and p.token(st).ends_with("|chaos"),
+			"the sphere tank comes first in its search, with the picture of the whole object")
+		var pre := GamePlace.preset_for(str(st["v"]), st)
+		check(str(pre["asset"]).ends_with("spheretank_spheretank.lod") and pre["chaos"]["type"] == "SPHERE_TANK" and not GamePlace.preset_for("models/x.lod", {}).has("chaos"), "a click gives the model, type and points")
 		check(p.matches("highway", "", false, "").any(func(e: Dictionary) -> bool: return e.get("kind") == "road"), "a search finds a road type too")
 	check(GamePlace.road_entries().size() >= 10 and p.token(GamePlace.road_entries()[0]).split("|")[7] == "road", "a token of kind road")
 	check(not p.entry_of("road:Asphalt 2 Lanes").is_empty(), "a road type is an entry of its own (recent picks)")

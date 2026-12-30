@@ -105,12 +105,23 @@ func place_at(map: MapView, w: Vector2) -> String:
 		if tr != Vector2.ZERO:
 			props["tilt"] = tr.x
 			props["roll"] = tr.y
+	doc.begin_interaction("Add %s" % label)
 	var id_ := doc.add_entity(kind, parent, props)
+	var more := _fill_basin(map, id_, at) if kind == "water_box" else ""
+	doc.end_interaction()
 	map.selection.set_single(id_)
 	added.emit(id_)
-	message.emit("Added %s %s (Ctrl+Z on the map undoes it)" % [kind, props["name"]])
+	message.emit("Added %s %s%s (Ctrl+Z on the map undoes it)" % [kind, props["name"], more])
 	MapCallout.after_place(map, at, id_)  # R3: placed but marked (a landmark without its building): the problem and its fixes, here
 	return id_
+
+
+## A new water box fills the hollow it was clicked into; on open ground it stays the plain box.
+func _fill_basin(map: MapView, id_: String, at: Vector2) -> String:
+	var wl := map.layer("water") as WaterLayer
+	if wl == null or wl.probe == null:
+		return ""
+	return ". " + WaterFit.describe(WaterFit.fill(doc, id_, wl.probe.heights, at))
 
 
 ## S3D-F: a copy of the picked prefab (its parts come with it: one undo step).
@@ -174,7 +185,7 @@ func icon() -> String:
 
 
 func help() -> String:
-	return "Click the map to place one (repeat); R turns it."
+	return "Click into a hollow: the water fills it." if kind == "water_box" else "Click the map to place one (repeat); R turns it."
 
 
 func key_hints(_mods: Dictionary) -> Array:

@@ -15,11 +15,13 @@
 
 pub mod capi;
 mod projections;
-pub use projections::Projections;
+pub use projections::{Projections, RockLook};
 
 use jc3_buffers::collision::build_collision;
 use jc3_buffers::quad_metric;
 use jc3_core::KernelError;
+use jc3_patch::textures::{shaded, LOD9_COLOUR};
+use jc3_texel::rock;
 // One definition of the quantisers and vector forms: the build's (S3D-R D-2).
 pub use jc3_surface::{dequant_xz, dequant_y, quant_xz, quant_y};
 use rayon::prelude::*;
@@ -46,7 +48,15 @@ pub trait GroundTexels {
     fn colours(&self, _ox: f64, _oz: f64, _p: &[V3], _flags: &[V3]) -> Result<Option<Vec<u32>>, KernelError> {
         Ok(None)
     }
+    /// What the build knows of the rock at each drawn patch-local point with its unit normal; `tile_off` (ntiles + 1) splits them into the quads' own, whose answers may be kept
+    /// from one step of a stroke to the next. None: nothing (the file's rock is carried on).
+    fn rock(&self, _tile_off: &[usize], _ox: f64, _oz: f64, _p: &[V3], _n: &[V3]) -> Result<Option<Vec<RockRow>>, KernelError> {
+        Ok(None)
+    }
 }
+
+/// A texel under a roof of the sculpt, and what the rock rule says of it.
+pub type RockRow = rock::Row;
 
 /// Vanilla's texel step target (m) and the minimum that renders (terrain.md "Finer quads under roads").
 pub const TEXEL_STEP: f64 = 2.2;
@@ -806,7 +816,7 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
     let words = jc3_core::matwords::NearestWords::new(m.old_xz, m.old_yn, m.old_word);
     let duplex = |mat: u32| 0xdu32 | (mat & 1023) << 4 | 7 << 14 | 1023 << 17;
     out.material = vec![duplex(m.default_mat); mw * mh];
-    out.color = vec![u32::from_le_bytes([115, 115, 115, 255]); mw * mh];
+    out.color = vec![u32::from_le_bytes(LOD9_COLOUR); mw * mh];
     out.baked = vec![32768u16; mw * mh];
     out.iw = aw.div_ceil(15) as u32;
     out.ih = ah.div_ceil(15) as u32;
@@ -922,8 +932,10 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
     }
     let mut indices_u32: Vec<u32> = Vec::with_capacity(6 * nq);
     // LOD 10+ colour (the bake's shading data): every colour texel's tile texel point and flags, coloured after the loop in one call
-    let want_col = lod >= 10 && m.ground.is_some();
-    let (mut col_at, mut col_p, mut col_f): (Vec<usize>, Vec<V3>, Vec<V3>) = (Vec::new(), Vec::new(), Vec::new());
+    // the drawn points of the half-resolution texels (colour, material), and where each quad's begin (none: `usize::MAX`)
+    let want_half = m.ground.is_some();
+    let mut half_from = vec![usize::MAX; nq];
+    let (mut half_of, mut half_off) = (Vec::with_capacity(nq), vec![0usize]); // (the quads that have some, in their order, and where each one's begin; the end)
     for (r, &k) in order.iter().enumerate() {
         let k = k as usize;
         let q = quads[k];
@@ -981,21 +993,51 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
         qi.extend_from_slice(&sphere[k].to_le_bytes());
         qi.extend_from_slice(&(metric[k] as f32).to_le_bytes());
         out.quad_infos.extend_from_slice(&qi);
-        if want_col {
-            if let Some(s) = &solved[k] {
-                let pl = s.tile.pl;
-                let sc = if k < m.quad_solid.len() && m.quad_solid[k] != 0 { 1.0 } else { 0.0 };
-                for mt in t0 / 2..=(t0 + sg) / 2 {
-                    for ms in s0 / 2..=(s0 + sg) / 2 {
-                        let idx = (2 * mt).saturating_sub(t0).min(pl - 1) * pl + (2 * ms).saturating_sub(s0).min(pl - 1);
-                        col_at.push(mt * mw + ms);
-                        col_p.push(s.pp[idx]);
-                        col_f.push([sc, s.n[idx][1], 0.0]);
-                    }
-                }
-            }
+        if want_half && solved[k].is_some() {
+            half_from[k] = half_off[half_of.len()];
+            half_of.push(k);
+            half_off.push(half_from[k] + ((t0 + sg) / 2 + 1 - t0 / 2) * ((s0 + sg) / 2 + 1 - s0 / 2));
         }
     }
+    // a quad's half-resolution texels, row by row: where each lies in the half-resolution textures and its texel in the quad's tile
+    let halves = |k: usize| {
+        let ((s0, t0), sg, pl) = (place[k], tile[k] as usize - 1, solved[k].as_ref().map_or(1, |s| s.tile.pl));
+        (t0 / 2..=(t0 + sg) / 2).flat_map(move |mt| {
+            (s0 / 2..=(s0 + sg) / 2).map(move |ms| (mt * mw + ms, (2 * mt).saturating_sub(t0).min(pl - 1) * pl + (2 * ms).saturating_sub(s0).min(pl - 1)))
+        })
+    };
+    let (mut col_p, mut col_n) = (vec![[0.0f64; 3]; half_off[half_of.len()]], vec![[0.0f64; 3]; half_off[half_of.len()]]);
+    {
+        let (mut p, mut n, mut to) = (&mut col_p[..], &mut col_n[..], Vec::with_capacity(half_of.len()));
+        for (&k, w) in half_of.iter().zip(half_off.windows(2)) {
+            let ((a, b), (c, d)) = (p.split_at_mut(w[1] - w[0]), n.split_at_mut(w[1] - w[0]));
+            to.push((k, a, c));
+            (p, n) = (b, d);
+        }
+        to.into_par_iter().with_min_len(64).for_each(|(k, p, n)| {
+            let Some(s) = &solved[k] else { return };
+            for ((p, n), (_, idx)) in p.iter_mut().zip(n).zip(halves(k)) {
+                (*p, *n) = (s.pp[idx], s.n[idx]);
+            }
+        });
+    }
+    // (LOD 10+: where they lie, and what its colour asks)
+    let (mut col_at, mut col_f): (Vec<usize>, Vec<V3>) = Default::default();
+    for &k in half_of.iter().filter(|_| lod >= 10) {
+        let sc = if k < m.quad_solid.len() && m.quad_solid[k] != 0 { 1.0 } else { 0.0 };
+        for (at, _) in halves(k) {
+            col_f.push([sc, col_n[col_at.len()][1], 0.0]);
+            col_at.push(at);
+        }
+    }
+    let rocks = match m.ground {
+        Some(gt) if !col_p.is_empty() => gt.rock(&half_off, m.ox, m.oz, &col_p, &col_n)?,
+        _ => None,
+    };
+    if rocks.as_ref().is_some_and(|r| r.len() != col_p.len()) {
+        return Err(bad("ground rock: not a row per texel"));
+    }
+    let look = m.projections;
     // the atlas tiles' texels, each quad on its own thread (`pack` gives every quad its own texels), beside the collision tree
     let (template, margin) = (m.template, m.margin);
     let collision = || match template {
@@ -1003,6 +1045,7 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
         _ => Ok(None),
     };
     let (disp, tmap, normal, material) = (Texels::of(&mut out.disp), Texels::of(&mut out.tmap), Texels::of(&mut out.normal), Texels::of(&mut out.material));
+    let colour = Texels::of(&mut out.color);
     let texels_of = |k: usize| {
         let q = quads[k];
         let c = q.map(|i| p[i as usize]);
@@ -1051,6 +1094,7 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
         // steep ground of the file around; the nearest corner's material where no file texels are given
         let mats = q.map(mat_of);
         let bares = q.map(bare_of);
+        let mut row = rocks.as_ref().filter(|_| half_from[k] != usize::MAX).map(|r| r[half_from[k]..].iter());
         for mt in t0 / 2..=(t0 + sg) / 2 {
             for ms in s0 / 2..=(s0 + sg) / 2 {
                 let (u, v) = (((2 * ms) as f64 - s0 as f64) / sg as f64, ((2 * mt) as f64 - t0 as f64) / sg as f64);
@@ -1066,14 +1110,23 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
                 let at = |a: usize| (0..4).map(|j| w[j] * c[j][a]).sum::<f64>();
                 let share = |b: u8| (0..4).filter(|&j| bares[j] == b).map(|j| w[j]).sum::<f64>();
                 let rock = || (0..4).filter(|&j| bares[j] != 0).max_by(|&a, &b| w[a].total_cmp(&w[b])).map(|j| duplex(mats[j]));
-                let word = if words.is_empty() {
+                let (x, y, z) = (at(0) + ox, at(1), at(2) + oz);
+                let up = ny[(2 * mt).saturating_sub(t0).min(sg) * n + (2 * ms).saturating_sub(s0).min(sg)];
+                let like = |cliff| words.alike(x, y, z, up, cliff);
+                let of = row.as_mut().and_then(|r| r.next());
+                let built = of.zip(look).filter(|_| lod == 9).and_then(|((roofed, t), l)| l.sculpted_word(*roofed, t, up, like));
+                if let (Some((_, t)), 9) = (of, lod) {
+                    let [r, g, b, a] = LOD9_COLOUR;
+                    let c = shaded([r, g, b].map(f32::from), t.shade.map(|v| v as f32));
+                    colour.set(mt * mw + ms, u32::from_le_bytes([c[0], c[1], c[2], a]));
+                }
+                let word = if built.is_some() {
+                    built
+                } else if words.is_empty() {
                     None
                 } else if share(ROOFED) >= 0.5 {
                     rock()
                 } else {
-                    let (x, y, z) = (at(0) + ox, at(1), at(2) + oz);
-                    let up = ny[(2 * mt).saturating_sub(t0).min(sg) * n + (2 * ms).saturating_sub(s0).min(sg)];
-                    let like = |cliff| words.alike(x, y, z, up, cliff);
                     if jc3_core::matwords::steep(y, up) { like(true).or_else(rock).or_else(|| like(false)) } else { like(false) }
                 };
                 material.set(mt * mw + ms, word.unwrap_or_else(|| duplex(mats[cidx])));
@@ -1088,13 +1141,21 @@ pub fn convert(m: &MeshIn<'_>) -> Result<PatchArrays, KernelError> {
         let at: Vec<u32> = (0..mw * mh).map(|i| out.normal[2 * (i / mw) * aw + 2 * (i % mw)]).collect();
         pr.trim(&mut out.material, mw, &at);
     }
-    if let (true, Some(gt)) = (!col_at.is_empty(), m.ground) {
+    if let (true, Some(gt)) = (lod >= 10 && !col_at.is_empty(), m.ground) {
         if let Some(cv) = gt.colours(m.ox, m.oz, &col_p, &col_f)? {
             if cv.len() != col_at.len() {
                 return Err(bad(format!("ground colours returned {} values for {} texels", cv.len(), col_at.len())));
             }
             for (i, &at) in col_at.iter().enumerate() {
-                out.color[at] = cv[i];
+                // the rock of a sculpt's walls is darker in the hollows, as the build's (A = 0: a colour, no tint)
+                let [r, g, b, a] = cv[i].to_le_bytes();
+                out.color[at] = match rocks.as_ref().map(|r| r[i].1) {
+                    Some(t) if a == 0 && col_f[i][0] != 0.0 && col_f[i][1] < 0.7 => {
+                        let c = shaded([r, g, b].map(f32::from), t.shade.map(|v| v as f32));
+                        u32::from_le_bytes([c[0], c[1], c[2], a])
+                    }
+                    _ => cv[i],
+                };
             }
             st.colour_texels = cv.len() as u32;
             out.colour_only = true;
@@ -1264,7 +1325,7 @@ mod tests {
         (mi.old_xz, mi.old_yn, mi.old_word) = (&xz, &flat, &word);
         let raw = convert(&mi).unwrap();
         assert!(over(&raw) > 100, "the test's ground needs the limit: {}", over(&raw));
-        let p = Projections { types: types.clone(), lists: up() };
+        let p = Projections { types: types.clone(), lists: up(), rock: None };
         mi.projections = Some(&p);
         let o = convert(&mi).unwrap();
         assert_eq!(over(&o), 0);

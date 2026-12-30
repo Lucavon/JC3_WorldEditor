@@ -65,13 +65,13 @@ static func summary(p_doc: Document, p_id: String, loops = null) -> Dictionary:
 	if not (c is Dictionary) or (c as Dictionary).is_empty():
 		return {"text": "A plain prop. Make it a chaos object to let destroying it count towards a settlement's liberation (the model must be destructible).", "warn": false}
 	if ModelCatalog.chaos_capable(str(p_doc.get_entity(p_id).props.get("asset", ""))) == 0:
-		return {"text": "This model can never be destroyed (no vanilla copy has a damage controller): the build refuses it. Pick a preset or another model.",
+		return {"text": "This model can never be destroyed (no vanilla copy has a damage controller): in the game it is a plain prop. Pick a preset or another model.",
 			"warn": true, "rule": "chaos.not_destructible", "field": "chaos",
-			"problem": "This model can never be destroyed, so it cannot be a chaos object: the build refuses it. Pick a Chaos object preset or a destructible model."}
+			"problem": "This model can never be destroyed, so in the game it is a plain prop, not a chaos object. Pick a preset or a destructible model, or place one from Assets › Chaos object."}
 	var sid := settlement_of(p_doc, p_id, loops)
 	if sid == "":
-		return {"text": "Outside every settlement border: the build refuses. Draw a settlement round it.", "warn": true, "rule": "chaos.outside_settlement",
-			"field": "chaos", "problem": "This chaos object lies inside no settlement border: the build refuses it. Draw a settlement round it."}
+		return {"text": "Outside every settlement border: it can be destroyed, but counts for nothing. Draw a settlement round it.", "warn": true, "rule": "chaos.outside_settlement",
+			"field": "chaos", "problem": "This chaos object lies inside no settlement border: it can be destroyed, but counts for nothing. Draw a settlement round it."}
 	var s: Entity = p_doc.get_entity(sid)
 	var nm := str(s.props.get("label", s.props.get("name", "")))
 	if not bool(s.props.get("counted", true)):
@@ -86,12 +86,4 @@ static func summary(p_doc: Document, p_id: String, loops = null) -> Dictionary:
 ## by tools/re/r3_chaos_parts.py); 0 otherwise (a plain prop, another model: its own footprint is all the editor knows).
 static func whole_size(p_doc: Document, p_id: String) -> float:
 	var e: Entity = p_doc.get_entity(p_id)
-	var c: Variant = e.props.get("chaos") if e != null else null
-	if not (c is Dictionary) or (c as Dictionary).is_empty():
-		return 0.0
-	var t := str((c as Dictionary).get("type", "FUEL_TANK"))
-	var defs: Variant = Schemas.prop_def("prop", "chaos").get("options", [])
-	for o: Dictionary in defs if defs is Array else []:
-		if str(o["value"]) == t:
-			return float(o.get("size_m", 0)) if str(o.get("model", "")) == str(e.props.get("asset", "")) else 0.0
-	return 0.0
+	return float(ModelCatalog.whole_chaos(e.props).get("size_m", 0)) if e != null else 0.0

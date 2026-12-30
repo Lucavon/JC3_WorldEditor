@@ -282,7 +282,8 @@ func on_sculpt(w: Vector2) -> bool:
 ## {kind: "steep" | "flat" | "low" | "high" | "water" | "pad" | "road", text}. The builder's own limits (terrain_paint.py: Slopes and Heights
 ## of the layer with their fades, the sea, the ground of buildings and roads). On 3D-sculpted ground the builder takes the sculpt's own height
 ## and slope (an arch over the sea grows a forest): nothing is claimed there from the heights under it, unless `seen` says what the surface is
-## like: {h: m above sea, slope: degrees, roof: rock over it (the builder keeps that ground bare)}, measured in the game (GamePaint).
+## like: {h: m above sea, slope: degrees, roof: rock over it}, measured in the game (GamePaint). Under a roof only ground on which nothing grows shows (a look's `bare`);
+## of a custom mix nothing is claimed there: its materials decide.
 func blocked_at(w: Vector2, pid: String, looks_table: Dictionary, seen: Dictionary = {}) -> Dictionary:
 	if _doc == null or (not pid.begins_with(NEW) and not _doc.has_entity(pid)):
 		return {}
@@ -306,7 +307,9 @@ func blocked_at(w: Vector2, pid: String, looks_table: Dictionary, seen: Dictiona
 		if seen.is_empty():
 			return {}
 		if bool(seen.get("roof", false)):
-			return {"kind": "roof", "text": "under a roof of rock"}
+			var look := pid.trim_prefix(NEW) if pid.begins_with(NEW) else str(_doc.get_entity(pid).props.get("look", "forest"))
+			if look != "custom" and not bool((looks_table.get(look, {}) as Dictionary).get("bare", false)):
+				return {"kind": "roof", "text": "under a roof of rock (sand and rock show there)"}
 		h = float(seen["h"])
 		if h < 0.0:
 			return {"kind": "water", "text": "under water"}
@@ -434,7 +437,7 @@ func painted_area(pid: String) -> float:
 	return total / 255.0 * TileStore.STEP * TileStore.STEP
 
 
-## The looks catalogue (tools/editor/schema/constants/ground_looks.json): {name: {label, class | ground, slope, height, color, grows}}.
+## The looks catalogue (tools/editor/schema/constants/ground_looks.json): {name: {label, class | ground, slope, height, color, grows, bare}}.
 static func looks() -> Dictionary:
 	if _looks_table.is_empty():
 		var p := Paths.workspace().path_join("tools/editor/schema/constants/ground_looks.json")

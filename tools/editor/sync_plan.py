@@ -35,9 +35,10 @@ if RE not in sys.path:
     sys.path.insert(0, RE)
 
 FORMAT, VERSION = "jc3-sync-plan", 1
-LOCMOVE_MIN = 25.0          # m: an index row whose centre moved less keeps its old row live (near radius >= 500 m)
+LOCMOVE_MIN = 25.0          # m: with a DLL that has no `world locbox`, a row whose centre moved less keeps its old row live
 NOT_GAME = {"objects.json", "mod.json"}
 ROW_FILE, ROW_POS, ROW_MAX, ROW_MIN = "6F57DC91", "01DFC541", "B37D021F", "ABFB1DC7"   # location index row values (propfile)
+ROW_NEAR, ROW_FAR = "31534BC7", "4915C6F8"                                              # near_load_distance, far_load_distance
 
 # path rules, first match wins: (regex, kind, detail). kind: restart (detail = reason), cmd (detail = link line),
 # manual (detail = how), later (detail = what waits: applied at the next game start, listed in the notes, no restart prompt;
@@ -253,6 +254,23 @@ def row_vec(row, key):
     return list(v[1]) if v and v[0] == 5 else None
 
 
+def row_num(row, key):
+    v = row["values"].get(key)
+    return float(v[1]) if v and v[0] in (1, 2) else None
+
+
+def locbox_line(old, new):
+    """The `world locbox` line that gives the running game the row `new` in place of `old` (0 0 = the distances did not change), or None for a
+    row without a box (global locations store an inverted one)."""
+    t, lo, hi = row_title(new), row_vec(new, ROW_MIN), row_vec(new, ROW_MAX)
+    if not t or not lo or not hi or any(a > b for a, b in zip(lo, hi)):
+        return None
+    dist = [row_num(new, k) for k in (ROW_NEAR, ROW_FAR)]
+    if None in dist or dist == [row_num(old, k) for k in (ROW_NEAR, ROW_FAR)]:
+        dist = [0.0, 0.0]
+    return "world locbox %s %s" % (t, " ".join("%.2f" % v for v in (*lo, *hi, dist[0], max(dist))))
+
+
 def unique(title, titles):
     """`world locmove/locenable` act on every info whose title CONTAINS the substring: refuse an ambiguous one."""
     return not any(t != title and title.lower() in t.lower() for t in titles)
@@ -305,7 +323,7 @@ def plan(old, new, out_dir=None, live=None, patches_kept=False, stand_ins=()):
     doc = {"format": FORMAT, "version": VERSION, "old": A.dir, "new": B.dir, "changed": [], "commands": [], "restart": [],
            "deferred": [], "manual": [], "notes": [], "entities": {}}
     reload_titles, global_titles, cmds, after_titles = {}, {}, {}, {}
-    locenable, locadd_rows, locmove = {}, {}, []
+    locenable, locadd_rows, locmove, locbox = {}, {}, [], []
     restart = doc["restart"]
 
     def want_reload(title, path, store=None):
@@ -410,7 +428,7 @@ def plan(old, new, out_dir=None, live=None, patches_kept=False, stand_ins=()):
             else:
                 want_reload(m.group(1), rel, global_titles)
         elif kind == "index":
-            _index(A, B, c, doc, locenable, locadd_rows, locmove, removed_locs, need_restart)
+            _index(A, B, c, doc, locenable, locadd_rows, locmove, locbox, removed_locs, need_restart, dll_cache)
         elif kind == "base_edit":
             _base_edits(A, B, c, doc, want_reload, after_titles, need_restart)
         elif kind in ("revolution", "regions_bl", "settle_later"):
@@ -445,6 +463,8 @@ def plan(old, new, out_dir=None, live=None, patches_kept=False, stand_ins=()):
         C.append({"cmd": "world locadd " + os.path.abspath(p), "phase": "reload",
                   "why": sorted(row_title(r) for r in locadd_rows.values()),
                   "what": "index rows of new locations (ReadLocationInfos + reset, R4b)"})
+    for line, why in locbox:
+        C.append({"cmd": line, "phase": "reload", "why": why, "what": "the location's index row as built: box, centre, distances"})
     for t, d, why, pb in locmove:
         if pb and dll_live("world locpos", dll_cache):   # SL-B6: absolute, so a live far drag (house locsync) never adds to it
             C.append({"cmd": "world locpos %s %.3f %.3f %.3f" % (t, *pb), "phase": "reload", "why": why,
@@ -529,8 +549,10 @@ def _title(rel):
     return m.group(1) if m else None
 
 
-def _index(A, B, c, doc, locenable, locadd_rows, locmove, removed_locs, need_restart):
-    """Location index rows: new -> world locadd, gone -> world locenable 0, centre moved >= LOCMOVE_MIN -> world locmove."""
+def _index(A, B, c, doc, locenable, locadd_rows, locmove, locbox, removed_locs, need_restart, cache):
+    """Location index rows: new -> world locadd, gone -> world locenable 0, changed -> world locbox: the whole row, however little it changed,
+    because the engine culls a location's models by the row's box when it loads (CLocation::LoadModelCollection), so a house rebuilt a few
+    metres up or turned on the spot vanished in plain view with the old one. An older DLL: centre moved >= LOCMOVE_MIN -> world locmove."""
     rel = c["path"]
     da, db = A.read(c["key"]), B.read(c["key"])
     if c["change"] == "changed" and da is None:
@@ -553,13 +575,16 @@ def _index(A, B, c, doc, locenable, locadd_rows, locmove, removed_locs, need_res
             pa, pb = row_vec(ra[k], ROW_POS), row_vec(r, ROW_POS)
             d = [y - x for x, y in zip(pa, pb)] if pa and pb else [0.0, 0.0, 0.0]
             dist = sum(v * v for v in d) ** 0.5
-            if dist >= LOCMOVE_MIN and t and unique(t, titles):
+            line = locbox_line(ra[k], r)
+            if line and dll_live("world locbox", cache):
+                locbox.append((line, [rel]))
+            elif dist >= LOCMOVE_MIN and t and unique(t, titles):
                 locmove.append((t, d, [rel], pb))
             elif dist >= LOCMOVE_MIN:
                 need_restart(rel, "index row of %s moved %.0f m but its title is not unique for locmove" % (t, dist))
             else:
                 doc["notes"].append("index row of %s changed (AABB / distances, centre %.1f m): the running game keeps the old "
-                                    "row until the next start" % (t, dist))
+                                    "row until the next start: what it holds can vanish while in view" % (t, dist))
     for k, r in ra.items():
         if k not in rb:
             t = row_title(r)

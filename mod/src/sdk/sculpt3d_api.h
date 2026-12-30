@@ -11,7 +11,11 @@
 // s3d_mesh_reach (added within ABI 2 in the same way): how far (m, x and z) a change of the field in a world box that reaches down to y0 (or to the
 // sculpt's lowest point there now) can alter a sculpted LOD 9 patch's mesh; it grows with the rock's height over the change. Preview every sculpted patch within it
 // of a stroke, else the two sides of a patch border differ. For an undo ask before and after it.
-// s3d_stroke_moved (added within ABI 3 in the same way): did the newest stroke move the surface anywhere by that many metres.
+// s3d_stroke_moved (added within ABI 3 in the same way): did the stroke ended last move the surface anywhere by that many metres: 0 no, 1 yes, 2 = nothing shows, a road's
+// bed (s3d_beds) lies there.
+// s3d_patch_same (added within ABI 3 in the same way): 1 = s3d_patch_preview would make the mesh of the LOD 9 patch at (ox, oz) again that it made last, bit for bit (same options):
+// nothing to mesh. 0 = another one, or none was made. For a volume that keeps its searches (s3d_keep_searches); costs a tenth of the mesh, nothing where the field near the patch changed.
+// s3d_beds (added within ABI 3 in the same way): the roads' beds, tunnel strokes that lie over every stroke, undo and redo until the next s3d_beds / s3d_clear.
 // ABI 3: s3d_solve_texels takes the quads' offsets into the texels (nquads + 1, or null); s3d_keep_searches: the mesher's searches are kept between
 // two previews, so a stroke's step costs what it changed (same meshes, bit for bit).
 // Limits (refused with code 2 or 3, never an abort): s3d_set_threads 0..256 (0 = all cores; it also caps s3d_patch_preview), s3d_raycast
@@ -117,6 +121,7 @@ typedef void (*s3d_heights_fn)(void* user, const double* xz, double* out, int64_
     X(int32_t, s3d_stroke_moved, (s3d_volume * v, double least, int32_t* out))                                               \
     X(int32_t, s3d_apply_json, (s3d_volume * v, const char* line))                                                           \
     X(int32_t, s3d_replay, (s3d_volume * v, const char* text, uint32_t* strokes))                                           \
+    X(int32_t, s3d_beds, (s3d_volume * v, const char* text))                                                                \
     X(int32_t, s3d_undo, (s3d_volume * v, int32_t * done))                                                                   \
     X(int32_t, s3d_redo, (s3d_volume * v, int32_t * done))                                                                   \
     X(int32_t, s3d_clear, (s3d_volume * v))                                                                                  \
@@ -131,6 +136,7 @@ typedef void (*s3d_heights_fn)(void* user, const double* xz, double* out, int64_
     X(int32_t, s3d_snapshot_load, (s3d_volume * v, const char* path_utf8, const char* log_text))                            \
     X(int32_t, s3d_patch_preview, (s3d_volume * v, int32_t lod, int32_t px, int32_t pz, double ox, double oz,                \
                                    const s3d_preview_opts* o, s3d_preview** out))                                            \
+    X(int32_t, s3d_patch_same, (s3d_volume * v, double ox, double oz, int32_t* out))                                         \
     X(int32_t, s3d_preview_counts, (const s3d_preview* p, int64_t* nv, int64_t* nq))                                         \
     X(int32_t, s3d_preview_read, (const s3d_preview* p, const double* origin, float* pos, uint32_t* quads, uint8_t* solid))  \
     X(int32_t, s3d_preview_read_dirs, (const s3d_preview* p, float* dirs, uint8_t* tiles))                                   \
